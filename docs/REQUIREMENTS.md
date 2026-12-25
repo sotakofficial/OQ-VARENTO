@@ -1,38 +1,38 @@
-# Core requirements and acceptance criteria
+# OQ VARENTO — requirements traceability
 
-This is the initial traceability baseline. Expand it as implementation decisions are verified.
+Status labels are evidence-based: **partial** means some behavior exists but acceptance is incomplete; **blocked** means a required provider/credential is absent; **not implemented** means no end-to-end path exists.
 
-| ID | Requirement | Acceptance evidence |
-|---|---|---|
-| ID-01 | Secure registration, login, logout, and session expiry | Automated auth tests; expired/revoked sessions rejected |
-| AUTH-01 | Server-side role and permission enforcement | Negative tests prove unauthorized actions are denied |
-| TEN-01 | Strict tenant/user/project isolation | Cross-tenant and IDOR tests return no foreign data |
-| PM-01 | Personal AI manager is the primary user interface | Authenticated user can create and inspect a conversation |
-| SM-01 | System AI manager is distinct from personal manager | Separate role/policy boundary and audit events |
-| AG-01 | Specialized agents have explicit capabilities and tool grants | Agent cannot invoke an ungranted tool |
-| TASK-01 | Tasks support assignment, status, retry, and execution history | Lifecycle integration tests |
-| OWNER-01 | Owner console exposes platform operations securely | Owner-only endpoints reject normal users |
-| SAN-01 | Staging is isolated from production | Staging writes cannot mutate production records |
-| APP-01 | User can review proposed changes before promotion | Promotion blocked until required checks and approval |
-| AUD-01 | Privileged actions are auditable | Actor, action, target, timestamp, and outcome recorded |
-| WAL-01 | Wallet uses a ledger rather than mutable balance-only records | Ledger reconciliation and idempotency tests |
-| PAY-01 | Payment events are verified and idempotent | Duplicate/invalid callback tests |
-| PRIV-01 | Retention, export, and deletion policies are explicit | Documented flows and tests for each supported operation |
-| SAFE-01 | Reports and moderation actions are tracked | Report lifecycle and escalation tests |
-| OPS-01 | Deployments are tested and observable | CI checks, staging smoke test, release evidence |
+| ID | Requirement | Current status | Evidence / remaining acceptance |
+|---|---|---|---|
+| ID-01 | Secure registration, login, logout, and session expiry | Partial / blocked | Tenant-bound sessions, login/logout, password hashing, and email-verification registration flow exist. Registration and recovery remain closed until Brevo is configured and delivery is tested. |
+| AUTH-01 | Server-side role and permission enforcement | Partial | Owner-only routes, method allowlist, origin checks, and protected APIs exist. Complete role matrix and IDOR test coverage remain. |
+| TEN-01 | Strict tenant/user/project isolation | Partial | Session tenant binding plus database triggers for projects, tasks, managers, agents, runs, approvals, audit actors, and environments. Staging negative tests cover selected cross-tenant writes; full API-level cross-tenant read/write suite remains. |
+| PM-01 | Personal AI manager is the primary user interface | Partial | Verified-user text chat and personal tenant membership exist. The full personal-manager orchestration, memory/context, and action routing are not complete. |
+| SM-01 | System AI manager is distinct from personal manager | Partial | Separate manager records and owner-side manager administration exist. Independent system-manager runtime/policy orchestration remains. |
+| AG-01 | Specialized agents have explicit capabilities and tool grants | Blocked | Agent registry and role records exist. Per-user OAuth/tool grants and executable tool adapters are not configured; agents must not be described as autonomous executors. |
+| TASK-01 | Tasks support assignment, status, retry, and execution history | Partial | Queue, assignment records, atomic claiming, run history, and AI planning exist. Actual repository/app tool execution, retries/timeouts, and completion verification remain. |
+| OWNER-01 | Owner console exposes platform operations securely | Partial / blocked | Protected owner console, feature controls, manager/project/environment screens, wallet/treasury views, and audit records exist. Production owner bootstrap is incomplete. |
+| SAN-01 | Staging is isolated from production | Partial | Separate Workers and D1 databases are verified. Project environment rows are metadata only; per-project isolated runtime provisioning remains. |
+| APP-01 | User can review proposed changes before promotion | Not implemented | No end-to-end preview artifact, required test gate, approval, and promotion pipeline exists yet. |
+| AUD-01 | Privileged actions are auditable | Partial | Manager/project/environment/feature/payout/task actions write audit records. Full coverage, immutable retention, and audit review/export tests remain. |
+| WAL-01 | Wallet uses a ledger rather than mutable balance-only records | Partial | Ledger and treasury foundations exist; balances are derived. Real provider settlement, reconciliation, and idempotent event tests are absent. |
+| PAY-01 | Payment events are verified and idempotent | Blocked | No verified payment provider/webhook integration. Real collection, subscriptions, deposits, refunds, and withdrawals remain disabled. |
+| PRIV-01 | Retention, export, and deletion policies are explicit | Not implemented | Data classification, retention automation, export, and deletion workflows need implementation and acceptance tests. |
+| SAFE-01 | Reports and moderation actions are tracked | Not implemented | Provider-backed video/live moderation, report lifecycle, and escalation are not complete. |
+| OPS-01 | Deployments are tested and observable | Partial | CI runs typecheck, Vitest, staging/production syntax, runtime tests, and live smoke gates. Rollback drills, SLOs, incident response, and recovery tests remain. |
 
 ## Product experience
 
-- Responsive web application designed for phone and desktop.
-- Installable PWA where supported; no app-store publication requirement.
-- Arabic RTL and English-ready localization.
-- Approved dark visual system with gold primary accent and cyan AI accent.
-- Free tier retains OQ VARENTO branding. Paid entitlements may remove/customize branding only after verified payment and rights checks.
-- AI video creation and original character animation are planned premium differentiators; they are not considered implemented until tested end-to-end.
+- Responsive Arabic RTL web/PWA experience: foundation deployed.
+- PWA install manifest and service-worker assets: present; verify install behavior on supported devices.
+- Dark visual system: background `#0B1220`, gold `#D4AF37`, cyan `#38BDF8`.
+- Free tier branding and paid entitlements: policy defined; billing and entitlement activation are not live.
+- AI video creation, original character animation, and live audio/video: planned differentiators, not implemented end-to-end.
 
-## Constraints
+## Release constraints
 
 - Free-first infrastructure and dependencies.
 - No paid API or subscription commitment without explicit approval.
-- No deployment before test completion and staging review.
-- Do not claim Google indexing until verified with public URLs and Search Console or equivalent evidence.
+- No production promotion before latest staging smoke passes.
+- No enabling provider-dependent feature flags without credentials, security checks, and end-to-end tests.
+- No claim of Google indexing until verified with public URLs and Search Console or equivalent evidence.
