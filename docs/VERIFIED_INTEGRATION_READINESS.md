@@ -91,3 +91,10 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Staging Worker v131 is active at 100% and includes the owner-facing missing-GitHub-secret setup guidance plus the specialist-only employee dispatch safeguard.
 - Cloudflare read-back reports no Staging Worker secrets configured. GitHub repository writes remain blocked pending owner-managed `GITHUB_TOKEN` setup and a project repository connection.
 - Production Worker and D1 remain unchanged.
+
+
+## 2026-12-26 — Staging Worker v134
+
+- Worker v134 includes the Personal Director send-path reliability fix: draft text remains in the composer until a successful API response, and failed inference removes the orphan user message while releasing reserved quota.
+- Cloudflare read-back confirms v134 is active at 100% on Staging. Production remains unchanged.
+- PR #68 and main CI runtime tests passed. A post-v134 public smoke run is pending.
