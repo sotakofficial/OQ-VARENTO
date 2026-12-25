@@ -1,0 +1,43 @@
+name: OQ VARENTO CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check staging Worker syntax
+        run: node --check cloudflare/worker-staging.js
+      - name: Prepare production Worker
+        run: node scripts/prepare-production.mjs
+      - name: Check production Worker syntax
+        run: node --check cloudflare/worker-production.js
+
+  production-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production health endpoint
+        env:
+          BASE_URL: https://oq-varento-core.sotakofficial1.workers.dev
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/api/health" -o health.json
+          node -e "const h=require('./health.json'); if(!h.ok || h.database!=='connected' || h.environment!=='production') { console.error(h); process.exit(1); } console.log('Production health OK:', h.service, h.schema_tables, 'tables');"
+      - name: Verify owner API is protected
+        env:
+          BASE_URL: https://oq-varento-core.sotakofficial1.workers.dev
+        run: |
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/auth/me")
+          test "$status" = "401"
