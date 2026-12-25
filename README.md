@@ -1,63 +1,56 @@
 # OQ VARENTO
 
-OQ VARENTO is an independent, free-first Universal AI workspace for orchestrating specialized AI agents, projects, tools, and workflows across web and app experiences.
+OQ VARENTO is a free-first Universal AI workspace for coordinating specialist AI agents, projects, tools, and workflows across web and installable PWA experiences.
 
-> This repository is independent of Sotak. Do not import, modify, or deploy Sotak code from this repository.
+This repository is independent of Sotak. Do not import, modify, or deploy Sotak code from this repository.
 
-## Non-negotiable engineering principles
+## Live infrastructure
 
-- Build a complete, secure, testable product; never label unfinished work production-ready.
-- Prefer free/open-source infrastructure and free tiers. Any paid dependency requires explicit approval.
-- Separate development, staging, and production. Test changes in staging before production deployment.
-- Enforce tenant, user, project, and role isolation server-side.
-- Never commit secrets, tokens, credentials, private user data, or production exports.
-- Audit privileged actions, agent activity, approvals, and financial operations.
-- Agents operate only within explicit permissions, budgets, and policy boundaries.
-- Use original project assets and the approved OQ VARENTO visual direction.
+- Production: https://oq-varento-core.sotakofficial1.workers.dev
+- Staging: https://oq-varento-staging.sotakofficial1.workers.dev
+- Production D1: `oq-varento-core` (`909286da-a8ee-4883-bd5f-8e6db2e02839`)
+- Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
+- Both Workers have Cloudflare AI and D1 bindings. Their databases are isolated.
 
-## Existing infrastructure (inspect before modifying)
+## Platform modules
 
-- Cloudflare Worker: `oq-varento-core`
-- Worker URL: https://oq-varento-core.sotakofficial1.workers.dev
-- Cloudflare D1 database: `oq-varento-core`
-- Database ID: `909286da-a8ee-4883-bd5f-8e6db2e02839`
-- Region: Europe
-
-These resources were provisioned before repository initialization. Inspect deployed configuration and the live schema before changing code, bindings, or migrations.
-
-## Product domains
-
-1. Identity, authentication, sessions, and account recovery.
-2. Personal AI manager: the user's primary conversational interface.
-3. System AI manager: platform-wide operations, policy, and oversight, separate from the personal manager.
-4. Specialized agent workforce, roles, permissions, assignments, and audit trails.
-5. Projects, tasks, schedules, approvals, and execution history.
-6. Owner console and mobile-friendly administration.
-7. Isolated development/staging sandbox with preview and approval gates.
-8. Knowledge, files, connectors, and tool permissions.
-9. Usage metering, wallet ledger, deposits, withdrawals, and subscription entitlements.
-10. Security, privacy, retention, export, deletion, incident response, and observability.
+1. Identity, owner authentication, sessions, and recovery.
+2. Personal AI manager and separate system AI manager.
+3. Specialist agent registry, task delegation, execution history, and audit events.
+4. Projects, private manager workspaces, and explicit project access.
+5. Owner dashboard, agent/task/approval views, treasury, and system controls.
+6. Isolated staging and production environments.
+7. Usage metering, subscription plans, entitlements, and branding rules.
+8. Wallet ledger and double-entry treasury foundation.
+9. Trend intelligence and creator workflow foundations.
+10. Security, tenant isolation, privacy, retention, and release controls.
 
 ## Repository layout
 
-- `src/` — Worker/API source.
-- `migrations/` — reviewed, versioned D1 migrations.
-- `docs/` — architecture, requirements, security, and operations.
-- `tests/` — automated tests and acceptance checks.
+- `cloudflare/worker-staging.js` — complete Worker source synced from the deployed staging environment.
+- `scripts/prepare-production.mjs` — deterministic staging-to-production configuration transform.
+- `cloudflare/worker-production.js` — generated production Worker (created by the preparation script).
+- `migrations/` — reviewed D1 migrations (being consolidated from the deployed schema history).
+- `docs/` — architecture, requirements, deployment, and status.
+- `tests/` — automated tests.
+- `wrangler.staging.toml`, `wrangler.production.toml` — isolated deployment targets.
 
-## Local development
+## Local commands
 
 Requirements: Node.js 20+ and npm.
 
 ```sh
 npm install
+npm run check:worker
 npm run typecheck
 npm test
-npm run dev
+npm run dev:staging
 ```
 
-Never run migrations against production from a developer workstation. Use the documented migration and release procedure after schema review and staging verification.
+Deploy staging with `npm run deploy:staging`. Production deployment runs syntax checks, type checks, and tests before invoking Wrangler: `npm run deploy:production`.
+
+Never point a deployment at the wrong D1 database. Never commit secrets, bootstrap tokens, passwords, password hashes, API keys, or session tokens.
 
 ## Current status
 
-Repository baseline is being established. Authentication, agent execution, owner console, billing, and production readiness are not yet verified. See `docs/STATUS.md`.
+The complete staging Worker has been deployed to the production Worker after mapping the production tenant/project/cookie namespace and binding the production D1 database. The production Worker is deployed; runtime smoke verification and owner bootstrap are tracked in `docs/STATUS.md`.
