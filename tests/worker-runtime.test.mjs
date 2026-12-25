@@ -265,16 +265,18 @@ test('owner create APIs bind tenant id into every inserted business and audit re
     ['/api/owner/manager-access', { manager_id: 'manager-zeta', project_id: 'project-zeta', access_level: 'work' }, 'INSERT INTO manager_project_access'],
     ['/api/owner/workspaces', { project_id: 'project-zeta', workspace_type: 'repository', location_uri: 'https://github.com/example/repo', label: 'Repository' }, 'INSERT INTO project_workspaces'],
   ];
-  for (const [path, body, marker] of cases) {
-    const env = mockTenantScopeEnv('tenant-zeta');
-    const response = await stagingWorker.fetch(ownerRequest(path, 'POST', body), env, {});
-    assert.ok([200, 201].includes(response.status), path + ': ' + response.status + ' ' + JSON.stringify(await response.clone().json()));
-    const insert = env.calls.find(x => x.sql.includes(marker));
-    assert.ok(insert, path + ': missing insert');
-    assert.ok(insert.params.includes('tenant-zeta'), path + ': insert missing tenant binding');
-    const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events')) ;
-    assert.ok(audit, path + ': missing audit insert');
-    assert.ok(audit.params.includes('tenant-zeta'), path + ': audit insert missing tenant binding');
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    for (const [path, body, marker] of cases) {
+      const env = mockTenantScopeEnv('tenant-zeta');
+      const response = await worker.fetch(ownerRequest(path, 'POST', body, cookie), env, {});
+      assert.ok([200, 201].includes(response.status), name + ' ' + path + ': ' + response.status + ' ' + JSON.stringify(await response.clone().json()));
+      const insert = env.calls.find(x => x.sql.includes(marker));
+      assert.ok(insert, name + ' ' + path + ': missing insert');
+      assert.ok(insert.params.includes('tenant-zeta'), name + ' ' + path + ': insert missing tenant binding');
+      const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events')) ;
+      assert.ok(audit, name + ' ' + path + ': missing audit insert');
+      assert.ok(audit.params.includes('tenant-zeta'), name + ' ' + path + ': audit insert missing tenant binding');
+    }
   }
 });
 
