@@ -79,9 +79,42 @@ async function runScheduledJobs(env,tenant){
   try{
    const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
    const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
+   let managerBrief=String(c.manager_instructions||""),managerPlan=null;
+   if(c.manager_id){
+    const manager=await env.DB.prepare("SELECT id,display_name,role_title,persona_json,private_owner_notes FROM ai_managers WHERE id=? AND tenant_id=? AND status='active'").bind(c.manager_id,tenant).first();
+    if(!manager)throw new Error("assigned_manager_unavailable");
+    const managerDirectives=await loadOwnerDirectives(env,tenant,"all_managers");
+    const managerOut=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
+     {role:"system",content:"أنت المدير المسؤول في OQ VARENTO. قبل التفويض، حلل طلب المالك وحدد نطاقًا آمنًا قابلًا للتنفيذ. أخرج JSON فقط: {\"decision\":\"delegate|clarify|block\",\"instructions\":\"تعليمات دقيقة للموظف\",\"acceptance_criteria\":[\"...\"],\"risks\":[\"...\"]}. لا تعتبر النقاش موافقة. لا تطلب صلاحيات غير متاحة ولا تسمح بالنشر أو الدمج. تعليمات المالك: "+(managerDirectives||"لا توجد")+" ملاحظات المالك الداخلية: "+String(manager.private_owner_notes||"لا توجد")+"."},
+     {role:"user",content:JSON.stringify({manager:manager.display_name,role:manager.role_title,task:{id:c.task_id,title:c.title,description:c.description||""},assigned_employee:{name:agent.name,role:agent.role},owner_instructions:managerBrief})}
+    ],max_tokens:1800,temperature:0.15});
+    let managerRaw=String(managerOut?.choices?.[0]?.message?.content||managerOut?.response||"").trim();
+    const tick=String.fromCharCode(96);if(managerRaw.startsWith(tick+tick+tick)){managerRaw=managerRaw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"")}
+    try{managerPlan=JSON.parse(managerRaw)}catch{throw new Error("manager_plan_invalid_json")}
+    const decision=String(managerPlan.decision||"");
+    if(decision!=="delegate"){
+     const end=new Date().toISOString(),reason=decision==="clarify"?"manager_needs_clarification":"manager_blocked_task";
+     await env.DB.batch([
+      env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"manager_preflight",manager:manager.display_name,manager_plan:managerPlan}),end,runId),
+      env.DB.prepare("UPDATE tasks SET status='blocked',updated_at=? WHERE id=? AND tenant_id=?").bind(end,c.task_id,tenant),
+      env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=?,updated_at=? WHERE id=? AND status='running'").bind(reason,end,c.job_id),
+      env.DB.prepare("UPDATE manager_assignments SET status='blocked',updated_at=? WHERE task_id=? AND tenant_id=?").bind(end,c.task_id,tenant),
+      env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),tenant,c.job_id,reason,JSON.stringify({run_id:runId,manager_id:manager.id,manager_plan:managerPlan}))
+     ]);
+     processed++;
+     continue;
+    }
+    const managerInstructions=String(managerPlan.instructions||"").trim();
+    if(managerInstructions.length<12)throw new Error("manager_instructions_missing");
+    managerBrief=[managerBrief,managerInstructions,"معايير القبول: "+(Array.isArray(managerPlan.acceptance_criteria)?managerPlan.acceptance_criteria.join("؛ "):"راجع متطلبات المهمة")].filter(Boolean).join("\n\n");
+    await env.DB.batch([
+     env.DB.prepare("UPDATE manager_assignments SET status='running',instructions=?,updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('queued','blocked')").bind(managerBrief,new Date().toISOString(),c.task_id,tenant),
+     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'manager_delegated',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({manager_id:manager.id,manager_name:manager.display_name,employee_id:agent.id,manager_plan:managerPlan}))
+    ]);
+   }
    const repository=c.project_id?await env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(tenant,c.project_id).first():null;
    if(repository){
-    const execution=await executeGithubPullRequest(env,{...repository},{id:c.task_id,title:c.title,description:[c.description||"",c.manager_instructions||""].filter(Boolean).join("\n\n"),manager_name:c.manager_name,manager_role:c.manager_role},agent,directiveContext);
+    const execution=await executeGithubPullRequest(env,{...repository},{id:c.task_id,title:c.title,description:[c.description||"",managerBrief].filter(Boolean).join("\n\n"),manager_name:c.manager_name,manager_role:c.manager_role},agent,directiveContext);
     const end=new Date().toISOString();
     await env.DB.batch([
      env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"github_pull_request",execution}),end,runId),
@@ -96,7 +129,7 @@ async function runScheduledJobs(env,tenant){
    }
    const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
     {role:"system",content:"أنت وكيل متخصص في OQ VARENTO. حلل المهمة وأنتج خطة تنفيذ دقيقة بالعربية تشمل الملخص والخطوات والاعتماديات والمخاطر ومعايير القبول. لا تدّع تنفيذ تعديل ملفات أو نشر أو إجراء خارجي دون أداة فعلية. أوقف المهمة عند الحاجة إلى صلاحية أو موافقة غير متاحة."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة، التزم بها ما لم تتعارض مع الأمان أو القانون أو صلاحيات النظام:\n"+directiveContext:"")},
-    {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+c.title+". التفاصيل: "+(c.description||"غير محددة")}
+    {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+c.title+". تعليمات المدير: "+(managerBrief||"لا توجد")+". التفاصيل: "+(c.description||"غير محددة")}
    ],max_tokens:1800,temperature:0.2});
    const answer=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
    if(!answer)throw new Error("empty_model_response");
