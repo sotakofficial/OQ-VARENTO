@@ -61,6 +61,43 @@ test('staging dedicated Arabic user login page renders accessible credential and
   assert.match(html, /aria-live="polite"/);
 });
 
+test('user and owner login surfaces render on both Staging and Production', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const login = await worker.fetch(new Request('https://example.test/login'), mockEnv(), {});
+    assert.equal(login.status, 200, name + ': /login');
+    const loginHtml = await login.text();
+    assert.match(loginHtml, /userLoginPage/, name + ': dedicated user login form');
+    assert.match(loginHtml, /\\/api\\/user\\/auth\\/login/, name + ': dedicated user login endpoint');
+    const app = await worker.fetch(new Request('https://example.test/app'), mockEnv(), {});
+    assert.equal(app.status, 200, name + ': /app');
+    assert.match(await app.text(), /id=\\?"userLogin\\?"/, name + ': embedded user login form');
+    const owner = await worker.fetch(new Request('https://example.test/owner'), mockEnv(), {});
+    assert.equal(owner.status, 200, name + ': /owner');
+    const ownerHtml = await owner.text();
+    assert.match(ownerHtml, /id=\\?"loginForm\\?"/, name + ': owner login form');
+    assert.match(ownerHtml, /استعادة كلمة المرور غير متاحة مؤقتًا/, name + ': recovery must not appear available without email provider');
+    assert.match(ownerHtml, /disabled aria-disabled="true"/, name + ': unavailable recovery is disabled');
+  }
+});
+
+test('user and owner authentication APIs reject cross-origin login requests on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    for (const path of ['/api/auth/login', '/api/user/auth/login']) {
+      const response = await worker.fetch(new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@example.test', password: 'not-a-real-password' }),
+      }), mockEnv(), {});
+      assert.equal(response.status, 403, name + ': ' + path);
+      assert.equal((await response.json()).error, 'origin_rejected');
+    }
+    for (const path of ['/api/auth/me', '/api/user/auth/me']) {
+      const response = await worker.fetch(new Request('https://example.test' + path), mockEnv(), {});
+      assert.equal(response.status, 401, name + ': ' + path);
+    }
+  }
+});
+
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
   const bound = [];
   const env = mockOwnerEnv();
