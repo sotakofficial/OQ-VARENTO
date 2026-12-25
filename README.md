@@ -30,7 +30,7 @@ This repository is independent of Sotak. Do not import, modify, or deploy Sotak 
 - `cloudflare/worker-staging.js` — complete Worker source synced from the deployed staging environment.
 - `scripts/prepare-production.mjs` — deterministic staging-to-production configuration transform.
 - `cloudflare/worker-production.js` — generated production Worker (created by the preparation script).
-- `migrations/` — reviewed D1 migrations (being consolidated from the deployed schema history).
+- `migrations/` — versioned security and feature migrations; see `migrations/README.md` for historical reconciliation.\n- `schema/current-d1-schema.sql` — verified D1 DDL snapshot for recovery/review, not a migration.
 - `docs/` — architecture, requirements, deployment, and status.
 - `tests/` — automated tests.
 - `wrangler.staging.toml`, `wrangler.production.toml` — isolated deployment targets.
@@ -53,8 +53,8 @@ Never point a deployment at the wrong D1 database. Never commit secrets, bootstr
 
 ## Current status
 
-The complete staging Worker has been deployed to the production Worker after mapping the production tenant/project/cookie namespace and binding the production D1 database. The production Worker is deployed; runtime smoke verification and owner bootstrap are tracked in `docs/STATUS.md`.
+The staging and production Workers use separate D1 databases. The latest staging release includes verified registration scaffolding, owner feature controls, manager/project/environment administration, and expanded tenant-scope guards. It must pass the live staging smoke gate before promotion to production. The production Worker remains on the previous release until that gate passes. See `docs/STATUS.md` for exact deployment IDs and remaining blockers.
 
-## Production owner setup
+## Current implementation limits\n\nThe project is **not complete yet**. Public registration is closed until Brevo email delivery is configured; the production owner must complete one-time bootstrap; AI agents currently generate plans rather than execute external tools; and live payments, video generation, live media, moderation, and real sandbox runtimes are not connected. Feature flags keep those paths disabled. The evidence-based requirement matrix is in `docs/REQUIREMENTS.md`.\n\n## Production owner setup
 
 The owner setup helper is live at https://oq-varento-core.sotakofficial1.workers.dev/owner/bootstrap-helper. It generates the one-time token locally in the browser; follow `docs/OWNER_BOOTSTRAP.md` to store only the token hash in production D1 and create the owner account.
