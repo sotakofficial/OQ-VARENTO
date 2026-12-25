@@ -19,6 +19,13 @@ Staging now runs PR #11 (which includes PR #10):
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
 - GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
+## User login interface update (PR validation pending)
+
+- Added a dedicated Arabic RTL user login route at `/login`, visually based on the supplied reference: warm light page background, white rounded credential card, centered brand mark/title, accessible email/password fields, password visibility toggle, dark primary submit button, separator, provider-style rows, and account-creation link.
+- Login submits to the existing `/api/user/auth/login` endpoint and redirects to `/app#userChatPanel` only after the API confirms success. The existing authentication and session implementation was not bypassed or replaced.
+- Google, Apple, and SAML rows are visibly marked as coming soon and disabled because no verified identity-provider integrations are configured. Password recovery is shown as unavailable until a verified email delivery flow is configured. No fake authentication actions were added.
+- Public navigation and homepage now link to `/login`. Automated runtime rendering coverage was added. This change is not deployed; PR CI and Staging validation remain required.
+
 ## Database verification
 
 Migrations 16–20 are recorded and applied in both D1 databases. Migration 20 adds `agent_runtime_controls`, `agent_jobs`, and `agent_job_events`, plus tenant-scope triggers and indexes. Both databases were read back after application; the migration record and default control row exist.
@@ -118,3 +125,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - The added Worker runtime test drives an authenticated owner POST request with a deterministic AI stub, verifies the returned conversation ID/reply, and checks that both user and assistant message inserts carry the authenticated Staging tenant and owner IDs.
 - Staging and Production smoke jobs were skipped because this was a pull-request event. PR #16 changes tests only; no Worker deployment was performed.
 - This is mocked runtime coverage, not a live Cloudflare AI/D1 round-trip. Issue #15 remains open for live authenticated acceptance.
+
+## 2026-12-25 follow-up — login coverage across both applications and environments
+
+- Extended the dedicated Arabic `/login` experience to both Staging and Production Worker source so the user website and installable user PWA share the same entry point; the existing `/app` embedded login remains supported.
+- Kept the owner application login separate at `/owner`, with its own `/api/auth/login` and owner-scoped session. The user application continues to use `/api/user/auth/login` and a separate user session cookie.
+- Disabled the owner password-recovery control with an explicit unavailable state while Brevo credentials are absent. The previous UI exposed a recovery form even though the API necessarily returned `email_service_not_configured`.
+- Added Worker runtime coverage for both Workers: dedicated login route, embedded `/app` login, owner login page, unavailable recovery state, cross-origin rejection on both login APIs, and unauthenticated session checks.
+- These changes are source/test changes only until PR CI passes and both Staging smoke tests and real authenticated acceptance are completed. Production has not been deployed or changed.

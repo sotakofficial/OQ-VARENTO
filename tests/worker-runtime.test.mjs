@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 
@@ -44,6 +44,99 @@ function ownerRequest(path, method = 'GET', body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+
+test('staging dedicated Arabic user login page renders accessible credential and provider states', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/login'), mockEnv(), {});
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /تسجيل الدخول/);
+  assert.match(html, /عنوان البريد الإلكتروني/);
+  assert.match(html, /كلمة المرور/);
+  assert.match(html, /userLoginPage/);
+  assert.match(html, /href="\/register"/);
+  assert.match(html, /Google/);
+  assert.match(html, /Apple/);
+  assert.match(html, /SAML/);
+  assert.match(html, /disabled/);
+  assert.match(html, /aria-live="polite"/);
+});
+
+test('user and owner login surfaces render on both Staging and Production', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const login = await worker.fetch(new Request('https://example.test/login'), mockEnv(), {});
+    assert.equal(login.status, 200, name + ': /login');
+    const loginHtml = await login.text();
+    assert.match(loginHtml, /userLoginPage/, name + ': dedicated user login form');
+    assert.ok(loginHtml.includes('/api/user/auth/login'), name + ': dedicated user login endpoint');
+    const app = await worker.fetch(new Request('https://example.test/app'), mockEnv(), {});
+    assert.equal(app.status, 200, name + ': /app');
+    assert.ok((await app.text()).includes('id="userLogin"'), name + ': embedded user login form');
+    const owner = await worker.fetch(new Request('https://example.test/owner'), mockEnv(), {});
+    assert.equal(owner.status, 200, name + ': /owner');
+    const ownerHtml = await owner.text();
+    assert.ok(ownerHtml.includes('id="loginForm"'), name + ': owner login form');
+    assert.match(ownerHtml, /استعادة كلمة المرور غير متاحة مؤقتًا/, name + ': recovery must not appear available without email provider');
+    assert.match(ownerHtml, /disabled aria-disabled="true"/, name + ': unavailable recovery is disabled');
+  }
+});
+
+test('valid owner and user credentials establish separate secure sessions on both Workers', async () => {
+  for (const [name, worker, ownerCookie] of [
+    ['staging', stagingWorker, '__Host-oqv_stage_session'],
+    ['production', productionWorker, '__Host-oqv_prod_session'],
+  ]) {
+    for (const [path, expectedCookie] of [
+      ['/api/auth/login', ownerCookie],
+      ['/api/user/auth/login', '__Host-oqv_user_session'],
+    ]) {
+      const response = await worker.fetch(new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
+      }), mockAuthEnv(), {});
+      assert.equal(response.status, 200, name + ': ' + path);
+      assert.deepEqual(await response.json(), { ok: true });
+      const cookie = response.headers.get('set-cookie') || '';
+      assert.ok(cookie.startsWith(expectedCookie + '='), name + ': correct session cookie for ' + path);
+      assert.match(cookie, /HttpOnly/);
+      assert.match(cookie, /Secure/);
+      assert.match(cookie, /SameSite=Strict/);
+    }
+  }
+});
+
+test('incorrect passwords are rejected on both owner and user login APIs', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    for (const path of ['/api/auth/login', '/api/user/auth/login']) {
+      const response = await worker.fetch(new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@example.test', password: 'incorrect-password' }),
+      }), mockAuthEnv(), {});
+      assert.equal(response.status, 401, name + ': ' + path);
+      assert.equal((await response.json()).error, 'invalid_credentials');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+  }
+});
+
+test('user and owner authentication APIs reject cross-origin login requests on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    for (const path of ['/api/auth/login', '/api/user/auth/login']) {
+      const response = await worker.fetch(new Request('https://example.test' + path, {
+        method: 'POST',
+        headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@example.test', password: 'not-a-real-password' }),
+      }), mockEnv(), {});
+      assert.equal(response.status, 403, name + ': ' + path);
+      assert.equal((await response.json()).error, 'origin_rejected');
+    }
+    for (const path of ['/api/auth/me', '/api/user/auth/me']) {
+      const response = await worker.fetch(new Request('https://example.test' + path), mockEnv(), {});
+      assert.equal(response.status, 401, name + ': ' + path);
+    }
+  }
+});
 
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
   const bound = [];
@@ -116,6 +209,35 @@ test('staging owner assistant API rejects unauthenticated list and send requests
   }
 });
 
+
+const authTestSalt = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
+const authTestPassword = 'correct-horse-battery-staple';
+const authTestHash = 'pbkdf2$100000$' + authTestSalt.toString('hex') + '$' + pbkdf2Sync(authTestPassword, authTestSalt, 100000, 32, 'sha256').toString('hex');
+function mockAuthEnv() {
+  return {
+    DB: {
+      prepare(sql) {
+        let params = [];
+        const statement = {
+          bind(...values) { params = values; return statement; },
+          async first() {
+            if (sql.includes('SELECT COUNT(*) n FROM login_attempts')) return { n: 0 };
+            if (sql.includes('FROM users u JOIN tenant_memberships m') && sql.includes('lower(u.email)=?')) {
+              if (params[0] !== 'owner@example.test') return null;
+              if (sql.includes("m.role IN ('owner','admin','member','viewer')")) return { id: 'user-1', password_hash: authTestHash, tenant_id: 'personal-tenant' };
+              if (sql.includes("m.role='owner'")) return { id: 'owner-1', password_hash: authTestHash };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return statement;
+      },
+      async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+    },
+  };
+}
 function mockEnv() {
   return {
     DB: {
