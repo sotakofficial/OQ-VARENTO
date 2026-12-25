@@ -1314,3 +1314,15 @@ test('owner repository connection API reports only whether the GitHub secret is 
  assert.ok(source.includes('repositoryStatus'));
  assert.match(source, /مطلوب إضافة سر Worker باسم GITHUB_TOKEN/);
 });
+
+
+test('Personal Director tasks are user-scoped and separate from owner workforce tasks', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('u.pathname==="/api/user/tasks"&&request.method==="GET"'));
+ assert.ok(source.includes('WHERE tenant_id=? AND user_id=? ORDER BY CASE status'));
+ assert.ok(source.includes('user_personal_task_events'));
+ assert.ok(source.includes('أنت المدير الشخصي الذكي للمستخدم'));
+ assert.ok(source.includes('لا تملك صلاحيات لوحة المالك'));
+ assert.ok(source.includes('task_created:taskCreated'));
+});
