@@ -46,6 +46,7 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
  const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick)){raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"")}
  let plan;try{plan=JSON.parse(raw)}catch{throw new Error("agent_patch_invalid_json")};
  const byPath=new Map(files.map(f=>[f.path,f]));
+ const existingPaths=new Set(candidates.map(x=>x.path));
  const edits=Array.isArray(plan.edits)?plan.edits:[];
  const newFiles=Array.isArray(plan.new_files)?plan.new_files:[];
  if(!edits.length&&!newFiles.length)throw new Error("agent_proposed_no_file_changes");
@@ -61,7 +62,7 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
   modified.set(edit.path,content);total+=edit.old_text.length+edit.new_text.length;
  }
  for(const file of newFiles){
-  if(!safePath(file.path)||byPath.has(file.path)||modified.has(file.path)||typeof file.content!=="string"||file.content.length>15000)throw new Error("agent_new_file_rejected");
+  if(!safePath(file.path)||existingPaths.has(file.path)||modified.has(file.path)||typeof file.content!=="string"||file.content.length>15000)throw new Error("agent_new_file_rejected");
   modified.set(file.path,file.content);total+=file.content.length;
  }
  if(total>30000)throw new Error("agent_patch_total_size_exceeded");
