@@ -327,6 +327,7 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - PR #53 adds Worker runtime acceptance tests for Personal Director task-list authorization, tenant/user scoping, viewer write denial, task status updates and event audit records, invalid states, and missing/foreign task rejection. Its complete CI syntax job passed.
 - PR #56 fixes employee selection in the Staging scheduler. A manager-assigned inactive, missing, or non-employee agent is no longer silently replaced; fallback selection is limited to active specialist employee roles and excludes Personal Director/System Director roles.
 - Staging Worker v130 is deployed at 100% from the merged main source. Cloudflare read-back confirmed the active version/deployment.
+- The real scheduled manager→employee→pending-approval E2E was verified on a disposable Staging task: the manager delegated to the active software engineer, created a task-scoped pending repository-write approval, and blocked execution before any branch/commit/PR. Temporary test rows were removed and audit evidence retained.
 - Main CI run `51863774681` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production smoke after v130 deployment.
 - Production Worker and D1 remain unchanged. GitHub real repository execution remains blocked until Staging `GITHUB_TOKEN` and a project repository connection are configured.
 
