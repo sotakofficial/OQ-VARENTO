@@ -1066,17 +1066,7 @@ test('owner assistant history is persisted and scoped to the authenticated owner
   assert.match(migration, /FOREIGN KEY\(conversation_id,tenant_id,owner_user_id\)/);
   assert.match(migration, /trg_owner_assistant_message_scope/);
 });
-));
-    assert.equal(update.params[1], 'user-1');
-    const revoke = env.calls.find(x => x.sql.startsWith('UPDATE auth_sessions SET revoked_at='));
-    assert.ok(revoke);
-    assert.equal(revoke.params[1], 'user-1');
-    assert.ok(revoke.params[2]);
-    const audit = env.calls.find(x => x.sql.includes('user_password_changed'));
-    assert.ok(audit);
-    assert.equal(audit.params[1], 'tenant-user-a');
-  }
-});
+
 
 test('user password change rejects bad current password, weak password, and mismatched confirmation', async () => {
   const badCurrent = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: 'wrong-password', new_password: 'new-secure-password', confirm_password: 'new-secure-password' }), mockUserPasswordEnv(), {});
