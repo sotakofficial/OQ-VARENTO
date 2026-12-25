@@ -196,7 +196,7 @@ test('all authentication surfaces enforce a six-character password minimum', asy
     assert.match(source, /password\.length<6/);
     assert.match(source, /next\.length<6/);
     assert.match(source, /minlength="6"/);
-    assert.doesNotMatch(source, /password\.length<12|next\.length<12|minlength="12"/);
+    assert.doesNotMatch(source, /password\.length<12|next\.length<12|minlength\s*=\s*["\u0027]?12/);
   }
 });
 
