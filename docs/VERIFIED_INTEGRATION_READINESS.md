@@ -77,3 +77,11 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Personal Director can create tasks and update task statuses by explicit conversational intent; the user PWA shows the private task list and browser-native Egyptian Arabic dictation.
 - Staging Worker secrets read-back remains empty and no project repository connection exists. The approval workflow is not yet verified with a real GitHub repository write.
 - No Production Worker or D1 changes were made.
+
+
+## 2026-12-26 — Verified manager-to-approval flow
+
+- A disposable Staging task was picked up by the real `*/5 * * * *` scheduled Worker. The Executive Manager delegated to the active software engineer and persisted the manager plan.
+- The Worker created a pending owner approval for repository write scope, paused the task/job/assignment, and recorded `repository_write_approval_requested`.
+- No GitHub branch/commit/PR was created. Temporary test task, connection, job, assignment, run, and approval were removed; the audit event was retained. Read-back confirmed cleanup.
+- Approval UI now tells the owner to configure the missing Staging `GITHUB_TOKEN` before approval.
