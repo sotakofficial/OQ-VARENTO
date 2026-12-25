@@ -275,3 +275,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging Worker version 125 is deployed at 100%; deployment read-back confirmed. Production Worker and Production D1 remain unchanged.
 - A disposable Staging E2E task ran through the five-minute Cron: manager `مدير النظام` returned `delegate`, selected the software engineer, supplied instructions and acceptance criteria, and the employee generated a plan. The task/job finished successfully in `plan_only` scope and remained blocked; no code files, Pull Requests, or deployments were created by this test.
 - **Still gated:** the Cloudflare Worker currently has no `GITHUB_TOKEN` secret and there are zero project repository connections. Therefore real repository edits and PR creation have not yet been exercised end-to-end. Add a least-privilege GitHub fine-grained token as the Staging Worker secret `GITHUB_TOKEN`, then connect a project repository in Owner → Managers → GitHub repository connection, and run a disposable implementation task. Never paste the token into chat, D1, or the repository.
+
+
+## 2026-12-26 — GitHub executor hardening and readiness UI
+
+- PR #41 adds exact-context patch operations for large files; the model receives bounded source snippets and the Worker applies only unique exact `old_text` matches to the full file. Repository content is explicitly treated as untrusted data.
+- PR #42 checks proposed new-file paths against the complete Git tree and expands supported source formats. Production Worker files/configuration, workflows, secrets, and dependency lockfiles remain excluded.
+- PR #43 adds a boolean-only GitHub credential readiness signal to the owner repository panel. The API never returns the secret value.
+- Staging Worker version 127 is deployed at 100% traffic after PR #43 CI and Staging smoke passed. Production remains unchanged.
+- The GitHub executor can create a bounded branch/commit/Pull Request for a connected project, including targeted edits to the large Staging Worker source. It still requires a configured Worker secret and project connection before a real repository task can run.
+- Current live Staging secret read-back is empty (`secret_names=[]`); no project repository is connected. The owner panel should therefore show GitHub as not configured. No repository-write end-to-end test has been claimed.
+- Manager→employee plan-only E2E remains verified on Staging as described above. Production code and D1 have not been changed.
