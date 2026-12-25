@@ -108,3 +108,11 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Staging Worker v135 is active at 100% and main CI run `51865282163` passed the complete test and smoke gates.
 - Current Staging Worker secret read-back remains empty; no project repository connection exists. Live PR monitoring and real repository execution remain gated.
 - Production Worker and D1 remain unchanged.
+
+
+## 2026-12-26 — Staging Worker v136 GitHub execution
+
+- Worker v136 includes deterministic task-scoped PR reuse, exact commit/branch/base verification, CI state monitoring, and valid task terminal transitions.
+- The monitor will not complete a task for a changed PR head, pending/failing checks, or an unmerged closed PR; merged PRs with failing checks become failed, and closed-unmerged PRs become cancelled.
+- Cloudflare read-back confirms v136 active at 100%. Staging Worker secrets read-back is empty, so GitHub execution remains blocked until owner-managed `GITHUB_TOKEN` and a repository connection are configured.
+- Production remains unchanged.
