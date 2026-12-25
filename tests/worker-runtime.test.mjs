@@ -1502,7 +1502,11 @@ test('Personal Director keeps the message in the composer until the chat API suc
  const { readFile } = await import('node:fs/promises');
  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
-  assert.match(source, /if\(!message\)return;send\.disabled=true/);
-  assert.match(source, /if\(!r\.ok\)throw new Error\(x\.error\|\|\\\\\"chat_failed\\\\\"\);addMessage\(\\\\\"user\\\\\",message\);field\.value=\\\\\"\\\\\";/);
+  const submitStart = source.indexOf('if(!message)return;send.disabled=true;');
+  const apiSuccess = source.indexOf(String.raw`if(!r.ok)throw new Error(x.error||\"chat_failed\");`, submitStart);
+  const appendSent = source.indexOf(String.raw`addMessage(\"user\",message);field.value=\"\";`, submitStart);
+  assert.ok(submitStart >= 0, path + ': send path missing');
+  assert.ok(apiSuccess > submitStart, path + ': API success check missing');
+  assert.ok(appendSent > apiSuccess, path + ': composer clears before API success');
  }
 });
