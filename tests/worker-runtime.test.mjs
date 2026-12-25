@@ -251,3 +251,15 @@ test('migration 19 installs tenant guards for projects, tasks, runs, approvals, 
     'trg_approvals_actor_scope_update',
   ]) assert.ok(migration.includes(trigger), 'missing trigger: ' + trigger);
 });
+
+
+test('project and environment mutations are method-allowed but owner-authenticated', async () => {
+  for (const path of ['/api/owner/projects', '/api/owner/environments']) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: path.endsWith('/projects') ? JSON.stringify({ name: 'Test project' }) : JSON.stringify({ project_id: 'p1', environment: 'staging', config_json: '{}' }),
+    }), mockEnv(), {});
+    assert.equal(response.status, 401, path + ': ' + await response.text());
+  }
+});
