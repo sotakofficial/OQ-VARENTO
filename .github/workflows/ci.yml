@@ -35,6 +35,15 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error "$BASE_URL/api/health" -o health.json
           node -e "const h=require('./health.json'); if(!h.ok || h.database!=='connected' || h.environment!=='production') { console.error(h); process.exit(1); } console.log('Production health OK:', h.service, h.schema_tables, 'tables');"
+      - name: Check public homepage and PWA manifest
+        env:
+          BASE_URL: https://oq-varento-core.sotakofficial1.workers.dev
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/" -o homepage.html
+          grep -q 'منظومة واحدة' homepage.html
+          curl --fail --silent --show-error "$BASE_URL/manifest.webmanifest" -o manifest.json
+          node -e "const m=require('./manifest.json'); if(!m.name || !m.start_url) process.exit(1); console.log('Homepage and PWA manifest OK:',m.name);"
       - name: Verify owner API is protected
         env:
           BASE_URL: https://oq-varento-core.sotakofficial1.workers.dev
