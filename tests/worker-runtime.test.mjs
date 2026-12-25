@@ -1262,7 +1262,8 @@ test('project repository connection APIs are owner-only', async () => {
  }
 });
 
-\ntest('scheduled tasks require manager preflight before employee execution when a manager is assigned', async () => {
+
+test('scheduled tasks require manager preflight before employee execution when a manager is assigned', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
  assert.match(source, /manager_plan_invalid_json/);
