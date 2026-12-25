@@ -36,3 +36,6 @@ Do not fabricate missing historical migration records or execute an inferred bas
 Production and staging are separate databases. Never copy credentials, sessions, bootstrap tokens, or user data between them.
 
 **Runtime status:** The Staging Worker now creates durable jobs for newly created tasks and consumes those jobs on a five-minute Cron schedule. Its emergency stop is enforced before scheduled dispatch. The scheduled agent currently generates a plan only; it does not edit repository files or deploy. Production has not yet received this Worker integration. The daily monetary budget is stored but not enforced because provider cost metering is not implemented. A scheduled AI task has not yet completed end-to-end acceptance testing.
+
+
+- `0022_owner_directives_for_managers_and_agents.sql`: adds owner-issued, tenant-scoped operating directives, scope/priority/status fields, and creator/revoker membership guards. Apply to Staging first and verify owner-only API, audit records, and directive injection before considering Production.
