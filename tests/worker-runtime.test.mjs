@@ -1209,7 +1209,7 @@ test('owner directives are injected into executive and specialist AI task contex
   for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /loadOwnerDirectives\(env,tenant,directiveScope\)/);
-    assert.match(source, /loadOwnerDirectives\(env,user\.tenant_id,"all_managers"\)/);
+    assert.match(source, /loadOwnerDirectives\(env,user\.tenant_id,"all"\)/);
     assert.match(source, /owner_directive_created/);
     assert.match(source, /owner_directive_revoked/);
     assert.match(source, /api\/owner\/directives\/revoke/);
