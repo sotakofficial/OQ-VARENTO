@@ -19,6 +19,7 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 | PAY-01 | Payment events are verified and idempotent | Blocked | No verified payment provider/webhook integration. Real collection, subscriptions, deposits, refunds, and withdrawals remain disabled. |
 | PRIV-01 | Retention, export, and deletion policies are explicit | Not implemented | Data classification, retention automation, export, and deletion workflows need implementation and acceptance tests. |
 | SAFE-01 | Reports and moderation actions are tracked | Not implemented | Provider-backed video/live moderation, report lifecycle, and escalation are not complete. |
+| MEDIA-01 | Private, tenant-isolated file/media uploads and retrieval | Blocked | R2 is not enabled on the Cloudflare account (API error 10042). No bucket/binding exists; the current owner file picker is preview-only and chat sends text only. Enable R2, provision a private Staging bucket, then implement scoped upload/download/delete and acceptance tests before Production. |
 | OPS-01 | Deployments are tested and observable | Partial | CI runs typecheck, Vitest, staging/production syntax, runtime tests, and live smoke gates. Rollback drills, SLOs, incident response, and recovery tests remain. |
 
 ## Product experience
