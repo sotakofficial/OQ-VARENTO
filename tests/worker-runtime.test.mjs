@@ -180,3 +180,19 @@ test('supplier payout input is mapped to the ledger vendor enum', async () => {
   assert.match(source, /requestedPayee==="supplier"\?"vendor":requestedPayee/);
   assert.match(source, /\["vendor","owner","contractor","refund","other"\]/);
 });
+
+
+test('owner feature controls reject unauthenticated changes and keep integrations gated', async () => {
+  const request = new Request('https://example.test/api/owner/features', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ key: 'public_registration', enabled: true }),
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 401);
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /feature_requires_integration/);
+  assert.match(source, /email_verification_not_configured/);
+  assert.match(source, /Owner-controlled feature flag/);
+});
