@@ -115,7 +115,7 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),user.id,tokenHash,expires).run();
+ await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),user.id,user.tenant_id,tokenHash,expires).run();
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
  return Response.json({ok:true},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }
