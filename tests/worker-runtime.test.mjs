@@ -1481,3 +1481,12 @@ test('Personal Director task status mutation rejects invalid states and foreign/
  const missing = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: '22222222-2222-4222-8222-222222222222', status: 'completed' }), mockUserTaskEnv({ taskChanges: 0 }), {});
  assert.equal(missing.status, 404);
 });
+
+test('scheduled dispatcher never substitutes personal or system directors for an assigned employee', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /const employeeRoles=.*software_engineering.*quality_assurance.*security_engineering/);
+ assert.match(source, /if\(!assignedAgentId\)agent=await env\.DB\.prepare/);
+ assert.match(source, /role IN \(\"\+employeeRoles\+\"\)/);
+ assert.ok(!source.includes("ORDER BY CASE WHEN role='personal_director' THEN 0 ELSE 1 END LIMIT 1"));
+});
