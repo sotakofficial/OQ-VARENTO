@@ -100,7 +100,7 @@ test('owner dashboard embedded JavaScript parses on both Workers after approval 
     const html = await response.text();
     assert.match(html, /طلبات الموافقة/, name + ': approval section');
     assert.match(html, /approvalDecision/, name + ': approval decision controls');
-    const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].map(match => match[1]);
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     assert.ok(scripts.length > 0, name + ': expected inline dashboard script');
     for (const script of scripts) assert.doesNotThrow(() => new Function(script), name + ': dashboard script syntax');
   }
