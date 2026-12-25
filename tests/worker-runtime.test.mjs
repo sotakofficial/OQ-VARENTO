@@ -84,6 +84,29 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
 
 
 
+
+function mockUserPasswordEnv({ passwordHash } = {}) {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT password_hash FROM users')) return { password_hash: passwordHash || authTestHash };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
 function mockUserExportEnv() {
   const calls = [];
   const DB = {
@@ -384,6 +407,35 @@ test('owner create APIs bind tenant id into every inserted business and audit re
   }
 });
 
+test('users can change their password with reauthentication and revoke other sessions on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserPasswordEnv();
+    const response = await worker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: 'new-secure-password-2026', confirm_password: 'new-secure-password-2026' }), env, {});
+    assert.equal(response.status, 200, name);
+    assert.deepEqual(await response.json(), { ok: true, other_sessions_revoked: true });
+    const update = env.calls.find(x => x.sql.startsWith('UPDATE users SET password_hash='));
+    assert.ok(update);
+    assert.ok(String(update.params[0]).startsWith('pbkdf2$'));
+    assert.equal(update.params[1], 'user-1');
+    const revoke = env.calls.find(x => x.sql.startsWith('UPDATE auth_sessions SET revoked_at='));
+    assert.ok(revoke);
+    assert.equal(revoke.params[1], 'user-1');
+    assert.ok(revoke.params[2]);
+    const audit = env.calls.find(x => x.sql.includes('user_password_changed'));
+    assert.ok(audit);
+    assert.equal(audit.params[1], 'tenant-user-a');
+  }
+});
+
+test('user password change rejects bad current password, weak password, and mismatched confirmation', async () => {
+  const badCurrent = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: 'wrong-password', new_password: 'new-secure-password', confirm_password: 'new-secure-password' }), mockUserPasswordEnv(), {});
+  assert.equal(badCurrent.status, 401);
+  const weak = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: '123', confirm_password: '123' }), mockUserPasswordEnv(), {});
+  assert.equal(weak.status, 400);
+  const mismatch = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: 'new-secure-password', confirm_password: 'different-password' }), mockUserPasswordEnv(), {});
+  assert.equal(mismatch.status, 400);
+});
+
 test('authenticated users can export their own profile, memberships, conversations, and messages on both Workers', async () => {
   for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
     const env = mockUserExportEnv();
@@ -398,7 +450,7 @@ test('authenticated users can export their own profile, memberships, conversatio
     assert.equal(data.conversations[0].id, 'conversation-1');
     assert.equal(data.messages[0].content_text, 'hello');
     assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
-    assert.ok(!JSON.stringify(data).includes('password_hash')) ;
+    assert.ok(!JSON.stringify(data).includes('password_hash'));
     for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
   }
 });
