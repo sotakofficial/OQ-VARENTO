@@ -1395,3 +1395,14 @@ test('Repository approval cannot be granted until the Staging GitHub secret exis
  assert.ok(source.includes('if(decision===\"approved\"&&!env.GITHUB_TOKEN)return Response.json({error:\"github_token_not_configured\"}'));
  assert.ok(source.includes('github_token_configured:!!env.GITHUB_TOKEN'));
 });
+
+
+test('Personal Director can update only the authenticated user task state on explicit intent', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('type\\\":\\\"none|create_task|update_task'));
+ assert.ok(source.includes('if(action.type==="update_task")'));
+ assert.ok(source.includes('WHERE id=? AND tenant_id=? AND user_id=?'));
+ assert.ok(source.includes('task_updated:taskUpdated'));
+ assert.ok(source.includes('source:"personal_director"'));
+});
