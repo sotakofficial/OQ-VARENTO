@@ -12,6 +12,7 @@ const optionalReplacements = [
   ["oqv-stage-core", "oqv-core"],
   ['environment:"staging"', 'environment:"production"'],
   ["initialized in staging", "initialized in production"],
+  ["active in staging", "active in production"],
   ["Staging فقط", "Production فقط"],
   ["جلسة خاصة · Staging", "جلسة خاصة · Production"],
   ["OWNER FINANCE · STAGING", "OWNER FINANCE · PRODUCTION"],
@@ -35,6 +36,12 @@ for (const forbidden of ["oqv-stage-primary", "__Host-oqv_stage_session"]) {
 
 if (!source.includes('environment:"production"')) throw new Error("Production environment marker missing.");
 if (!source.includes('["development","staging","production"]')) throw new Error("Project staging environment option must remain available in production.");
+if (source.includes("active in staging") || source.includes("initialized in staging")) throw new Error("Staging-only owner labels remain in production source.");
+const managerStart = source.indexOf("const managersHtml=");
+const managerEnd = source.indexOf("\nconst bootstrapHelperHtml=", managerStart);
+if (managerStart < 0 || managerEnd < 0) throw new Error("Manager workspace HTML is missing from production source.");
+const managerHtml = JSON.parse(source.slice(managerStart + "const managersHtml=".length, managerEnd));
+if (!managerHtml.includes('<option value="staging" selected>Staging</option>')) throw new Error("Production manager UI must preserve the staging environment option.");
 
 await writeFile(output, source, "utf8");
 process.stdout.write(`Prepared production Worker (${Buffer.byteLength(source)} bytes).\n`);
