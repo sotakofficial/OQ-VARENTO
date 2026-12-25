@@ -19,7 +19,7 @@ Staging now runs PR #11 (which includes PR #10):
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
 - GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
-## User login interface update (PR #17 merged; deployment pending)
+## User login interface update (PR #17 merged and deployed to Staging)
 
 - Added a dedicated Arabic RTL user login route at `/login`, visually based on the supplied reference: warm light page background, white rounded credential card, centered brand mark/title, accessible email/password fields, password visibility toggle, dark primary submit button, separator, provider-style rows, and account-creation link.
 - Login submits to the existing `/api/user/auth/login` endpoint and redirects to `/app#userChatPanel` only after the API confirms success. The existing authentication and session implementation was not bypassed or replaced.
@@ -141,3 +141,15 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Added tenant-scoped, conditional approve/reject decisions with actor attribution and audit events. These endpoints record decisions only; they do not execute repository, payment, publishing, deletion, or other external actions.
 - Added Worker runtime tests for tenant binding, request creation, decision audit, non-execution semantics, malformed input, and unauthenticated access.
 - This source change is not deployed until CI passes and the Staging database/runtime behavior is validated.
+
+
+## 2026-12-25 follow-up — owner approvals workflow
+
+- PR #18 merged as `2bb18228f913d95967fa87d0fe4552f1c12c486c`.
+- Added tenant-bound approval listing, bounded approval request creation, and conditional approve/reject decisions. Every request/decision writes an audit event with the authenticated actor.
+- Added owner dashboard rendering for approval requests and approve/reject controls. Approvals only record a decision and explicitly return `execution: not_executed`; no external action is triggered by approving a request.
+- CI run `51809943827` passed typecheck, Vitest, Staging/Production Worker syntax, and all Worker runtime tests. The earlier run failures were fixed before merge.
+- Main push CI run `51810039765`: syntax/runtime suite passed and Staging smoke passed (health/database, registration/PWA, owner route protection). Production smoke was still pending at the last status check.
+- Deployed PR #18 to Staging only: deployment `f657e602-2040-47c7-81f1-86499b133f55`, version `1467d74c-8e46-4c18-9d61-bb71b30e3236`, 100% traffic. Read-back confirmed D1 and AI bindings, compatibility date, observability, and `*/5 * * * *` Cron schedule are preserved. Production was not changed.
+- Staging D1 schema read-back confirmed the approvals and audit_events columns required by the new endpoints. No approval records were created during schema verification.
+- Remaining: live authenticated approval creation/decision round-trip, real-owner browser acceptance, and an exact-payload execution/promotion/rollback pipeline. Approvals are not a substitute for an execution engine.
