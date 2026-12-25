@@ -98,8 +98,8 @@ function mockUserExportEnv() {
         },
         async all() {
           if (sql.includes('FROM tenant_memberships')) return { results: [{ tenant_id: 'tenant-user-a', role: 'member', created_at: '2026-12-01T00:00:00.000Z' }] };
-          if (sql.includes('FROM conversations')) return { results: [{ id: 'conversation-1', tenant_id: 'tenant-user-a', title: 'My conversation', status: 'active' }] };
           if (sql.includes('FROM conversation_messages')) return { results: [{ id: 'message-1', conversation_id: 'conversation-1', role: 'user', content_text: 'hello', modality: 'text' }] };
+          if (sql.includes('FROM conversations')) return { results: [{ id: 'conversation-1', tenant_id: 'tenant-user-a', title: 'My conversation', status: 'active' }] };
           return { results: [] };
         },
         async run() { return { meta: { changes: 1 } }; },
