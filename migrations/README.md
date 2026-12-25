@@ -10,7 +10,8 @@
 
 - `0016_tenant_bound_auth_sessions.sql`: adds `auth_sessions.tenant_id`, indexes tenant/user lookup, and revokes legacy sessions that had no tenant scope.
 - `0017_tenant_scoped_manager_and_ai_budget_triggers.sql`: installs nine database guards for manager/project/agent tenant consistency and the daily free-AI neuron ceiling.
-- `0018_verified_user_text_chat_flag_seed.sql`: seeds the verified-user text-chat flag only when absent.\n- `0019_tenant_scoped_projects_tasks_runs_and_audit.sql`: adds 14 tenant-consistency guards for projects, tasks, manager assignments/delegations, environments, agent runs, approvals, and audit actors.
+- `0018_verified_user_text_chat_flag_seed.sql`: seeds the verified-user text-chat flag only when absent.
+- `0019_tenant_scoped_projects_tasks_runs_and_audit.sql`: adds 14 tenant-consistency guards for projects, tasks, manager assignments/delegations, environments, agent runs, approvals, and audit actors.
 
 ## Historical migrations 1–15
 
@@ -18,7 +19,7 @@ The live databases predate the checked-in migration directory. Their migration h
 
 - Staging records versions 1–15.
 - Production records versions 1–13; its older migration numbering differs from staging.
-- Both schemas now have the same user-defined objects after migrations 16–18.
+- Both schemas now have the same user-defined objects after migrations 16–19.
 
 Do not fabricate missing historical migration records or execute an inferred baseline against a live database. The complete DDL reference snapshot is in `schema/current-d1-schema.sql`. It is a review/recovery reference, not an executable migration.
 
