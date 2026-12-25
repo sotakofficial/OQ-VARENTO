@@ -172,7 +172,7 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - PR #20 merged as `4b3eb6b2142b0e6038b64a15dbce797321853541`.
 - A browser-level script syntax test exposed malformed JavaScript in the owner dashboard's approval section and nested HTML attribute quoting in dynamically inserted runtime/job panels. Reworked the approval buttons and preserved attribute escaping in the injected sections.
 - Scoped owner password-change audit events to the tenant on the authenticated session.
-- Added a regression test that fetches the owner dashboard from both Worker variants and parses its inline JavaScript with the JavaScript engine. CI run `51812016427` passed all 54 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
+- Added a regression test that fetches the owner dashboard from both Worker variants and parses its inline JavaScript with the JavaScript engine. CI run `51812016427` passed all 54 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks; Staging and Production smoke suites also passed.
 - Deployed to Staging only: deployment `1ef63b25-3501-45b2-bf02-49ac41b486c0`, version `17a8f410-79c8-4642-ab83-fdd0987d1e42`, 100% traffic. Staging smoke passed. Read-back confirms D1/AI bindings, observability, compatibility date, and five-minute Cron schedule preserved.
 - Production remains unchanged at version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
 - This fixes a client-side parse defect that Worker syntax checks alone did not detect; future dashboard edits must keep the inline-script parser test.
