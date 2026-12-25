@@ -163,3 +163,12 @@ test('verified personal tenant owners are accepted by the user-session role poli
   assert.match(source, /INSERT INTO tenant_memberships\(tenant_id,user_id,role\) VALUES\(\?,\?,'owner'\)/);
   assert.match(source, /email_verified_at IS NOT NULL/);
 });
+
+
+test('verified-user chat feature flag migration is versioned and idempotent', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0018_verified_user_text_chat_flag_seed.sql', import.meta.url), 'utf8');
+  assert.match(migration, /INSERT OR IGNORE INTO feature_flags/);
+  assert.match(migration, /'user_chat',1,'active'/);
+  assert.match(migration, /VALUES?\(18,'verified_user_text_chat_flag_seed'\)/);
+});
