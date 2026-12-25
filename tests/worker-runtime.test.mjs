@@ -70,3 +70,20 @@ for (const [name, worker, environment] of [
     assert.match(await response.text(), /توليد رمز آمن/);
   });
 }
+
+
+test('session tenant isolation is enforced in source and persisted at login', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /s\.tenant_id=m\.tenant_id/);
+  assert.match(source, /INSERT INTO auth_sessions\(id,user_id,tenant_id,token_hash,expires_at\)/);
+  assert.match(source, /user\.tenant_id,tokenHash,expires/);
+});
+
+test('tenant-bound session migration exists and revokes legacy sessions', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0016_tenant_bound_auth_sessions.sql', import.meta.url), 'utf8');
+  assert.match(migration, /ADD COLUMN tenant_id/);
+  assert.match(migration, /SET revoked_at/);
+  assert.match(migration, /VALUES \(16, 'tenant_bound_auth_sessions'\)/);
+});
