@@ -1226,8 +1226,11 @@ test('owner executive manager identity and directive controls are embedded in th
   for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /OWNER EXECUTIVE AI MANAGER/);
+    assert.match(source, /الذراع الاستراتيجي للمالك/);
+    assert.match(source, /create_task/);
+    assert.match(source, /owner_chat_task_dispatched/);
     assert.match(source, /أهلاً، أنا المدير التنفيذي للمالك/);
-    assert.match(source, /ownerDirectiveForm/);
+    assert.doesNotMatch(source, /ownerDirectiveForm/);
     assert.match(source, /api\/owner\/directives/);
     assert.match(source, /\+assistantHtml\+/);
   }
