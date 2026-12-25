@@ -17,9 +17,10 @@ Latest staging release:
 - Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke verification is running.
 
 Latest production release:
-- Deployment: `d74a7f60-15ef-4f08-b543-d9fe23d2eab5`
-- Version: `fa1f0ae8-7e77-4dd7-b400-36dc26bd2e6d`
+- Deployment: `7fa5f02c-1a19-422e-8029-1cc84639b4d6`
+- Version: `2f333955-9c66-4aa2-9c70-2bd9593197be` (version 31)
 - Traffic: 100%
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke verification is running.
 
 Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
 
