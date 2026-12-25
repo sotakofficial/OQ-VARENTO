@@ -1,4 +1,8 @@
 
+async function loadOwnerDirectives(env,tenant,scope){
+ const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND scope IN ('all_staff',?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope).all();
+ return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
+}
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
@@ -34,8 +38,10 @@ async function runScheduledJobs(env,tenant){
    env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'started',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({run_id:runId,agent_id:agent.id,worker_id:workerId}))
   ]);
   try{
+   const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
+   const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
    const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
-    {role:"system",content:"أنت وكيل متخصص في OQ VARENTO. حلل المهمة وأنتج خطة تنفيذ دقيقة بالعربية تشمل الملخص والخطوات والاعتماديات والمخاطر ومعايير القبول. لا تدّع تنفيذ تعديل ملفات أو نشر أو إجراء خارجي دون أداة فعلية. أوقف المهمة عند الحاجة إلى صلاحية أو موافقة غير متاحة."},
+    {role:"system",content:"أنت وكيل متخصص في OQ VARENTO. حلل المهمة وأنتج خطة تنفيذ دقيقة بالعربية تشمل الملخص والخطوات والاعتماديات والمخاطر ومعايير القبول. لا تدّع تنفيذ تعديل ملفات أو نشر أو إجراء خارجي دون أداة فعلية. أوقف المهمة عند الحاجة إلى صلاحية أو موافقة غير متاحة."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة، التزم بها ما لم تتعارض مع الأمان أو القانون أو صلاحيات النظام:\n"+directiveContext:"")},
     {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+c.title+". التفاصيل: "+(c.description||"غير محددة")}
    ],max_tokens:1800,temperature:0.2});
    const answer=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
