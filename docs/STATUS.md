@@ -165,3 +165,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Deployed to Staging only: deployment `6d1a1f7c-7eb8-42ac-b2fd-a5592442e5c8`, version `51231f8d-5469-46d2-a089-56647d4b4ca7`, 100% traffic. Read-back confirmed AI/D1 bindings, compatibility date, observability, and the five-minute Cron schedule were preserved.
 - Production remains unchanged at deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, 100% traffic.
 - Remaining acceptance: real multi-owner tenant login/selection and authenticated cross-tenant browser tests. Owner login/bootstrap still provisions the environment's primary owner tenant; this PR hardens session-bound API scope but does not by itself finish tenant onboarding or membership switching.
+
+
+## 2026-12-25 follow-up — owner dashboard browser script repair
+
+- PR #20 merged as `4b3eb6b2142b0e6038b64a15dbce797321853541`.
+- A browser-level script syntax test exposed malformed JavaScript in the owner dashboard's approval section and nested HTML attribute quoting in dynamically inserted runtime/job panels. Reworked the approval buttons and preserved attribute escaping in the injected sections.
+- Scoped owner password-change audit events to the tenant on the authenticated session.
+- Added a regression test that fetches the owner dashboard from both Worker variants and parses its inline JavaScript with the JavaScript engine. CI run `51812016427` passed all 54 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
+- Deployed to Staging only: deployment `1ef63b25-3501-45b2-bf02-49ac41b486c0`, version `17a8f410-79c8-4642-ab83-fdd0987d1e42`, 100% traffic. Staging smoke passed. Read-back confirms D1/AI bindings, observability, compatibility date, and five-minute Cron schedule preserved.
+- Production remains unchanged at version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
+- This fixes a client-side parse defect that Worker syntax checks alone did not detect; future dashboard edits must keep the inline-script parser test.
