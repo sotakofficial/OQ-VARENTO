@@ -89,7 +89,7 @@ export async function pollGithubPullRequestChecks(env,tenant){
  if(!env.GITHUB_TOKEN)return {skipped:true,reason:"github_token_not_configured"};
  const api=async(path)=>{const response=await fetch("https://api.github.com"+path,{headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,200)}}if(!response.ok)throw new Error("github_api_"+response.status+":"+String(data.message||"request_failed").slice(0,100));return data};
  let rows;
- try{rows=await env.DB.prepare("SELECT r.id run_id,r.task_id,r.output_json,j.id job_id FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN agent_jobs j ON j.task_id=t.id AND j.tenant_id=t.tenant_id WHERE r.tenant_id=? AND r.status='succeeded' AND t.status='blocked' AND json_extract(r.output_json,'$.execution_scope')='github_pull_request' ORDER BY r.finished_at DESC LIMIT 10").bind(tenant).all()}catch{return {processed:0,reason:"github_pr_queue_read_failed"}}
+ try{rows=await env.DB.prepare("SELECT r.id run_id,r.task_id,r.output_json,j.id job_id FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN agent_jobs j ON j.task_id=t.id AND j.tenant_id=t.tenant_id WHERE r.tenant_id=? AND r.status='succeeded' AND t.status='blocked' AND json_extract(r.output_json,'$.execution_scope')='github_pull_request' ORDER BY COALESCE(json_extract(r.output_json,'$.ci_monitoring.checked_at'),r.finished_at) ASC,r.finished_at ASC LIMIT 10").bind(tenant).all()}catch{return {processed:0,reason:"github_pr_queue_read_failed"}}
  let processed=0;
  for(const row of rows.results||[]){
   try{
@@ -105,14 +105,15 @@ export async function pollGithubPullRequestChecks(env,tenant){
    if(scopeMatches){const checks=await api("/repos/"+owner+"/"+repo+"/commits/"+expectedSha+"/check-runs?per_page=100");checkRuns=Array.isArray(checks.check_runs)?checks.check_runs:[]}
    const failed=checkRuns.some(check=>check.status==="completed"&&!["success","neutral","skipped"].includes(check.conclusion));
    const allDone=checkRuns.length>0&&checkRuns.every(check=>check.status==="completed");
-   const ciState=!scopeMatches?"scope_mismatch":failed?"failure":allDone?"success":"pending";
+   const hasSuccess=checkRuns.some(check=>check.status==="completed"&&check.conclusion==="success");
+   const ciState=!scopeMatches?"scope_mismatch":failed?"failure":allDone&&hasSuccess?"success":allDone?"no_successful_checks":"pending";
    const merged=Boolean(pull.merged),closedUnmerged=String(pull.state||"")==="closed"&&!merged,prState=merged?"merged":String(pull.state||"unknown");
    const checkedAt=new Date().toISOString();
    const previous=await env.DB.prepare("SELECT payload_json FROM agent_job_events WHERE tenant_id=? AND job_id=? AND event_type='pull_request_ci_status' ORDER BY created_at DESC LIMIT 1").bind(tenant,row.job_id).first();
    let prior={};try{prior=JSON.parse(previous?.payload_json||"{}")}catch{}
-   if(prior.ci_state===ciState&&prior.pr_state===prState&&prior.merged===merged)continue;
    const monitoring={ci_state:ciState,pr_state:prState,merged,scope_matches:scopeMatches,expected_commit_sha:expectedSha,observed_commit_sha:observedSha,expected_branch:expectedBranch,expected_base:expectedBase,checks_count:checkRuns.length,checked_at:checkedAt,pull_request_url:execution.pull_request_url||pull.html_url};
    const nextOutput={...output,ci_monitoring:monitoring};
+   if(prior.ci_state===ciState&&prior.pr_state===prState&&prior.merged===merged){await env.DB.prepare("UPDATE agent_runs SET output_json=? WHERE id=? AND tenant_id=?").bind(JSON.stringify(nextOutput),row.run_id,tenant).run();continue;}
    const statements=[
     env.DB.prepare("UPDATE agent_runs SET output_json=? WHERE id=? AND tenant_id=?").bind(JSON.stringify(nextOutput),row.run_id,tenant),
     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'pull_request_ci_status',?)").bind(crypto.randomUUID(),tenant,row.job_id,JSON.stringify(monitoring))
