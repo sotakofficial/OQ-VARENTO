@@ -253,7 +253,7 @@ test('owner read APIs consistently use the authenticated tenant context on both 
       const tenantQueries = env.calls.filter(x => x.sql.includes('tenant_id=?'));
       assert.ok(tenantQueries.some(x => x.params.includes('tenant-zeta')), name + ' ' + path + ': missing authenticated tenant binding');
       assert.ok(!env.calls.some(x => x.sql.includes('oqv-stage-primary') || x.sql.includes('oqv-primary')), name + ' ' + path + ': hard-coded environment tenant leaked into owner API query');
-      for (const call of env.calls) assert.equal((call.sql.match(/\\?/g) || []).length, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
+      for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
 });
