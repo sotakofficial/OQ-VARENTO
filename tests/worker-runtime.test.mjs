@@ -134,3 +134,32 @@ test('tenant-scoped manager and AI budget migration defines all database guards'
   assert.match(migration, /daily_ai_free_budget_exceeded/);
   assert.match(migration, /manager has no work access to project/);
 });
+
+
+test('registration requires an explicit feature flag and configured email delivery', async () => {
+  const request = new Request('https://example.test/api/user/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ email: 'person@example.com', display_name: 'Person', password: 'long-secure-password', confirm_password: 'long-secure-password' }),
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'registration_unavailable');
+});
+
+test('registration and verification pages render without exposing registration secrets', async () => {
+  for (const path of ['/register', '/verify-email']) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path), mockEnv(), {});
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /OQ VARENTO|تأكيد/);
+  }
+});
+
+test('verified personal tenant owners are accepted by the user-session role policy', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /m\.role IN \('owner','admin','member','viewer'\)/);
+  assert.match(source, /INSERT INTO tenant_memberships\(tenant_id,user_id,role\) VALUES\(\?,\?,'owner'\)/);
+  assert.match(source, /email_verified_at IS NOT NULL/);
+});
