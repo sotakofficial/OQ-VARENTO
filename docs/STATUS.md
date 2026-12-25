@@ -13,11 +13,11 @@ Last checked: 2026-12-25
 The previous production release remains unchanged:
 - Production deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, 100% traffic.
 
-Staging now runs PR #10:
-- Deployment `169aa26d-b017-49e2-8868-cae37221278e`, version `dd157a0b-b27a-4a66-8745-b97ff98efa75`, 100% traffic.
+Staging now runs PR #11 (which includes PR #10):
+- Deployment `deb716f5-0a95-482e-9666-9eea1964f85b`, version `a374795b-5dee-4bd9-a4ac-48ad9411ef36`, 100% traffic.
 - Cron trigger: `*/5 * * * *`.
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
-- GitHub Actions main push run `51803262875` passed syntax/type/Vitest/runtime tests and both staging and production smoke suites after the merge. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
+- GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
 ## Database verification
 
@@ -41,13 +41,14 @@ Staging currently has eight pre-existing seeded tasks in `queued` state and zero
 - Browser security headers and six-character password UI policy.
 - PR #9 merged: durable job/control schema, authenticated owner runtime-control APIs, and emergency-stop guard on manual task dispatch.
 - PR #10 merged and deployed to Staging: five-minute scheduled job planner, durable task/job creation, conditional claims, lease expiry recovery, bounded retries, event records, concurrency ceiling, owner dashboard runtime settings, and emergency-stop enforcement for scheduled dispatch.
+- PR #11 merged and deployed to Staging: owner-authenticated job listing, per-job event history, and safe pause/resume/cancel transitions for queued jobs. Running jobs cannot be cancelled mid-inference; the API refuses that request. The owner dashboard now displays job history and available controls.
 
 ## Not yet complete / blocked
 
 - Scheduled Staging processing is configured, but a real queued-task-to-AI-plan end-to-end run has not yet been exercised. The current scheduled worker generates and records an AI execution plan only. It does not modify repositories, execute arbitrary code, or publish; tasks remain blocked for implementation/review.
 - Production Worker has not been updated with PR #9/#10 runtime-control routes or Cron schedule; it remains on its previous release intentionally.
 - Daily monetary budget is stored and displayed but not enforced because provider cost accounting is not integrated.
-- PR #11 implements owner-visible job history and safe pause/resume/cancel controls, but these changes are not deployed yet. Push notifications remain incomplete.
+- A real authenticated owner workflow for job controls and a full scheduled-task-to-AI-plan run still need end-to-end acceptance testing. Push notifications remain incomplete.
 - Owner Executive Director still does not make verified repository changes or execute external tools.
 - Personal Director and Owner Executive Director have separate sessions/entry points, but full model/tool/permission and memory-isolation acceptance is incomplete.
 - GitHub App/OAuth credentials and per-user repository grants are not configured.
@@ -67,7 +68,7 @@ Staging currently has eight pre-existing seeded tasks in `queued` state and zero
 
 ## Next execution order
 
-1. Pass CI for PR #11, deploy to Staging, and validate the owner job timeline and state transitions with a disposable test task.
+1. Complete the post-merge Staging/Production smoke run and validate owner job controls and one disposable scheduled task end-to-end on Staging.
 2. Add a true isolated project sandbox and least-privilege GitHub App/OAuth repository grants, followed by CI evidence, exact-payload approvals, promotion, and rollback.
 3. Build complete responsive user and owner chat experiences from the approved reference designs, preserving identity, memory, tool, and data isolation.
 4. Integrate provider-backed multimodal, media, voice, email/calendar/browser and model-router capabilities.
