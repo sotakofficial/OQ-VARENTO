@@ -46,3 +46,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 - Manager-first execution and owner manual/scheduled queue unification were deployed to Staging in Worker v125 after CI run 280 passed. The scheduled E2E test verified manager delegation followed by employee plan generation; it did not edit repository files.
 - Real GitHub branch/commit/Pull Request execution remains gated until the Staging Worker secret `GITHUB_TOKEN` is configured and a project repository is connected. Production is unchanged.
+
+
+- `0024_personal_director_tasks.sql`: adds a separate tenant- and user-owned task list plus append-only task events for the Personal Director. Staging D1 migration 24 is applied and read back. Owner workforce tasks and manager/employee assignments are not shared with user tasks.
