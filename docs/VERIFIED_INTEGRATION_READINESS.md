@@ -1,6 +1,6 @@
 # Verified external integration readiness
 
-Audit date: 2026-12-26 (Staging Worker v132 deployment read-back)
+Audit date: 2026-12-26 (Staging Worker v135 deployment read-back)
 
 This document records what was checked live. It does not claim provider integrations are implemented.
 
@@ -99,3 +99,12 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Failed Personal Director chat requests no longer clear the user's message; the composer clears only after the API confirms success.
 - Main CI run `51864694492` passed the full syntax/type/unit/runtime job, Staging smoke, and Production read-only smoke.
 - External integration readiness is unchanged: Staging has no GitHub token secret or repository connection; R2 is unavailable; email, payment, and media provider credentials are absent. Production remains unchanged.
+
+
+## 2026-12-26 — Staging Worker v135 GitHub CI monitor
+
+- PR #70 is merged. The scheduled Worker now polls PR check-runs for agent-created GitHub PRs when `GITHUB_TOKEN` is configured.
+- It records CI state transitions and only completes a task after the PR is merged and all returned check-runs are completed successfully/neutral/skipped. It does not merge or deploy.
+- Staging Worker v135 is active at 100% and main CI run `51865282163` passed the complete test and smoke gates.
+- Current Staging Worker secret read-back remains empty; no project repository connection exists. Live PR monitoring and real repository execution remain gated.
+- Production Worker and D1 remain unchanged.
