@@ -1349,3 +1349,13 @@ test('Owner Executive Director accepts fenced JSON responses and owner PWA opens
  assert.ok(source.includes('const fence=String.fromCharCode(96).repeat(3)'));
  assert.ok(source.includes('start_url:\"/owner/app\",scope:\"/owner/\"'));
 });
+
+
+test('Personal Director offers browser speech-to-text without uploading audio', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('id=\\\"userMic\\\"'));
+ assert.ok(source.includes('window.SpeechRecognition||window.webkitSpeechRecognition'));
+ assert.ok(source.includes('rec.lang=\\\"ar-EG\\\"'));
+ assert.ok(source.includes('راجع الرسالة قبل الإرسال'));
+});
