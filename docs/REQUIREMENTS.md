@@ -59,3 +59,8 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 
 - Repository writes require `require_approval_for_external_actions=1` owner approval bound to the task and repository target; approved requests requeue the task and are consumed only after a PR is created. Production deployment and merge remain outside the worker's permissions.
 - Personal Director can create and update personal task status only within the authenticated user's tenant and account; user task events are recorded separately from owner workforce task events.
+
+
+## 2026-12-26 — Manager and repository approval E2E
+
+- Scheduled manager-first execution has been verified on Staging with a disposable task: manager delegation, employee selection, acceptance criteria, pending repository-write approval, and blocked queue state were all observed in D1. The test created no repository branch/commit/PR and its temporary records were cleaned up.
