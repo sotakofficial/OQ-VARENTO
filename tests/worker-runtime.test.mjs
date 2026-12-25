@@ -196,3 +196,18 @@ test('owner feature controls reject unauthenticated changes and keep integration
   assert.match(source, /email_verification_not_configured/);
   assert.match(source, /Owner-controlled feature flag/);
 });
+
+
+test('manager administration page renders and protected manager APIs require owner auth', async () => {
+  const page = await stagingWorker.fetch(new Request('https://example.test/owner/managers'), mockEnv(), {});
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /إدارة/);
+  const read = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access'), mockEnv(), {});
+  assert.equal(read.status, 401);
+  const revoke = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ manager_id: 'm1', project_id: 'p1' }),
+  }), mockEnv(), {});
+  assert.equal(revoke.status, 401);
+});
