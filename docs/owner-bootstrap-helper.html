@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>OQ VARENTO — تهيئة المالك</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#101b2d;--gold:#d4af37;--cyan:#38bdf8;--text:#edf2f7;--muted:#9aa8bb}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17243b,var(--bg) 58%);color:var(--text);font:16px/1.7 system-ui,sans-serif;padding:24px}
+main{max-width:760px;margin:5vh auto;background:rgba(16,27,45,.92);border:1px solid #31415b;border-radius:22px;padding:24px;box-shadow:0 20px 60px #0007}
+h1{margin:0;color:var(--gold)}p{color:var(--muted)}button,a{display:inline-block;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.primary{background:var(--gold);color:#111}.secondary{background:#24344e;color:var(--text)}label{display:block;margin:18px 0 6px;color:var(--gold)}
+textarea,input{width:100%;border:1px solid #3a4b66;border-radius:10px;background:#080e18;color:var(--text);padding:12px;font:13px/1.6 ui-monospace,monospace;direction:ltr;text-align:left}
+textarea{min-height:90px;resize:vertical}.warning{border-right:4px solid var(--gold);padding:10px 14px;background:#241f12;border-radius:8px;color:#f4df9a}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.hidden{display:none}.small{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>OQ VARENTO — تهيئة حساب المالك</h1>
+<p>الأداة دي بتولّد رمز تهيئة عشوائيًا داخل متصفحك فقط. الرمز لا يُرسل لأي خادم ولا يظهر في المحادثة.</p>
+<div class="warning">احتفظ بالرمز لنفسك. لا ترسله لأي شخص ولا تضعه في مستودع GitHub.</div>
+<div class="row"><button id="generate" class="primary">توليد رمز آمن</button></div>
+<section id="result" class="hidden">
+<label for="token">رمز التهيئة — احتفظ به لإدخاله في صفحة المالك</label>
+<textarea id="token" readonly></textarea>
+<div class="row"><button id="copyToken" class="secondary">نسخ الرمز</button></div>
+<label for="sql">أمر SQL لإضافته في قاعدة بيانات الإنتاج</label>
+<textarea id="sql" readonly></textarea>
+<div class="row"><button id="copySql" class="secondary">نسخ أمر SQL</button><a class="primary" href="https://dash.cloudflare.com/?to=/:account/workers/d1" target="_blank" rel="noopener noreferrer">فتح Cloudflare D1</a></div>
+<p class="small">في Cloudflare افتح قاعدة البيانات <b>oq-varento-core</b> ثم Console، الصق أمر SQL ونفّذه مرة واحدة.</p>
+<label>صفحة تهيئة المالك بعد تنفيذ SQL</label>
+<a class="primary" href="https://oq-varento-core.sotakofficial1.workers.dev/owner/setup" target="_blank" rel="noopener noreferrer">فتح صفحة إنشاء حساب المالك</a>
+<p class="small">أدخل الرمز والبريد واسم العرض وكلمة مرور جديدة لا تقل عن 12 حرفًا. بعد نجاح التهيئة يصبح الرمز غير صالح.</p>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const hex=b=>Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("");
+$("generate").addEventListener("click",async()=>{
+  if(!globalThis.crypto?.getRandomValues||!globalThis.crypto?.subtle){alert("افتح الصفحة في متصفح حديث يدعم Web Crypto عبر HTTPS أو ملف محلي.");return;}
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const token=hex(bytes);
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  const hash=hex(digest);
+  const expires=new Date(Date.now()+30*60*1000).toISOString();
+  const sql="INSERT INTO owner_bootstrap_tokens(id,token_hash,expires_at,used_at) VALUES('owner-bootstrap-once','"+hash+"','"+expires+"',NULL) ON CONFLICT(id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at,used_at=NULL;";
+  $("token").value=token;
+  $("sql").value=sql;
+  $("result").classList.remove("hidden");
+});
+$("copyToken").addEventListener("click",()=>navigator.clipboard.writeText($("token").value));
+$("copySql").addEventListener("click",()=>navigator.clipboard.writeText($("sql").value));
+</script>
+</main>
+</body>
+</html>
