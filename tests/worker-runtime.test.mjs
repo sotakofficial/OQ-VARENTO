@@ -817,19 +817,22 @@ test('JSON request parsing enforces byte limits even without Content-Length', as
   assert.equal((await response.json()).error, 'body_too_large');
 });
 
-test('task runner claims queued work with an atomic conditional update', async () => {
+test('scheduled task runner atomically claims the durable job and then the queued task', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
-  assert.match(source, /UPDATE tasks SET status=\?,agent_id=\?,updated_at=\? WHERE id=\? AND status IN \(\?,\?\)/);
-  assert.match(source, /claimed\.meta\.changes!==1/);
+  assert.match(source, /UPDATE agent_jobs SET status='running',worker_id=\\?,lease_expires_at=\\?,attempt_count=attempt_count\\+1/);
+  assert.match(source, /claim\\.meta\\.changes!==1/);
+  assert.match(source, /UPDATE tasks SET status='running',updated_at=\\? WHERE id=\\? AND tenant_id=\\? AND status IN \\('queued','pending'\\)/);
+  assert.match(source, /taskClaim\\.meta\\.changes!==1/);
 });
 
 
-test('task initialization failure restores the task to the queue', async () => {
+test('scheduled task runner returns a task to the queue when no employee is configured', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
-  assert.match(source, /task_claim_setup_failed/);
-  assert.match(source, /SET status=\?,agent_id=NULL,updated_at=\? WHERE id=\? AND status=\?/);
+  assert.match(source, /no_agent_configured/);
+  assert.match(source, /UPDATE tasks SET status='queued',updated_at=\\? WHERE id=\\? AND tenant_id=\\?/);
+  assert.match(source, /UPDATE agent_jobs SET status='failed',last_error_code='no_agent_configured'/);
 });
 
 
