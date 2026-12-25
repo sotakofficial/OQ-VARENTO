@@ -46,7 +46,8 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
         bind(...values) { params = values; call.params = params; return statement; },
         async first() {
           if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
+          if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
         },
         async all() { return { results: [{ id: 'approval-1', status: 'pending' }] }; },
@@ -369,7 +370,7 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   const update = env.calls.find(x => x.sql.includes('UPDATE approvals SET status'));
   assert.ok(update, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(update.params[5], 'tenant-alpha');
-  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events') && x.sql.includes('SELECT'));
+  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events'));
   assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
   assert.equal(audit.params[3], 'approval_approved');
