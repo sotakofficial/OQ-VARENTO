@@ -84,3 +84,10 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - A disposable Staging task was processed by the actual five-minute scheduled Worker. Manager delegation, active employee selection, acceptance criteria, pending owner approval, and blocked queue state were verified in D1.
 - The approval remained pending and unconsumed; no repository branch/commit/PR was created. Temporary records were removed; audit evidence retained.
 - Real GitHub writes remain gated by the absent Staging `GITHUB_TOKEN` secret and project repository connection. Production unchanged.
+
+
+## 2026-12-26 — Staging Worker v131 owner guidance
+
+- Staging Worker v131 is active at 100% and includes the owner-facing missing-GitHub-secret setup guidance plus the specialist-only employee dispatch safeguard.
+- Cloudflare read-back reports no Staging Worker secrets configured. GitHub repository writes remain blocked pending owner-managed `GITHUB_TOKEN` setup and a project repository connection.
+- Production Worker and D1 remain unchanged.
