@@ -1606,11 +1606,17 @@ test('GitHub PR monitor does not cancel a task when a closed PR has a mismatched
 
 test('GitHub task executor reuses an existing task-scoped PR instead of creating duplicates on retry', async () => {
  const calls=[];const env={GITHUB_TOKEN:'test-token',AI:{async run(){throw new Error('existing PR should be recovered before AI patch generation')}}};const originalFetch=globalThis.fetch;
- globalThis.fetch=async(url,init)=>{calls.push({url:String(url),method:init?.method||'GET'});return {ok:true,status:200,async text(){return JSON.stringify([{number:91,state:'open',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/91',head:{ref:'oqv-ai/task-task-123',sha:'a'.repeat(40)}}])}}};
+ globalThis.fetch=async(url,init)=>{calls.push({url:String(url),method:init?.method||'GET'});return {ok:true,status:200,async text(){return JSON.stringify([{number:91,state:'open',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/91',body:'- Commit SHA: '+'a'.repeat(40)+'\\n',head:{ref:'oqv-ai/task-task-123',sha:'a'.repeat(40)}}])}}};
  try{const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');const result=await executeGithubPullRequest(env,{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-123',title:'Retry task',description:'retry safely'},{name:'Engineer',role:'software_engineering'},'');assert.equal(result.reused_existing,true);assert.equal(result.pull_request_number,91);assert.equal(result.commit_sha,'a'.repeat(40));assert.equal(result.branch,'oqv-ai/task-task-123');assert.equal(result.base_branch,'main');assert.equal(calls.length,1);assert.match(calls[0].url,/head=sotakofficial%3Aoqv-ai%2Ftask-task-123/);assert.equal(calls[0].method,'GET')}finally{globalThis.fetch=originalFetch}
 });
 
 test('GitHub task executor refuses to silently replace a closed unmerged task PR', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify([{number:92,state:'closed',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/92'}])}});
  try{const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');await assert.rejects(()=>executeGithubPullRequest({GITHUB_TOKEN:'test-token'},{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-456',title:'Closed task'},{name:'Engineer',role:'software_engineering'},''),/github_existing_pull_request_closed/)}finally{globalThis.fetch=originalFetch}
+});
+
+
+test('GitHub task executor refuses to trust an existing PR whose head changed after the recorded commit', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify([{number:93,state:'open',merged:false,body:'- Commit SHA: '+'a'.repeat(40),head:{ref:'oqv-ai/task-task-789',sha:'b'.repeat(40)}}])}});
+ try{const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');await assert.rejects(()=>executeGithubPullRequest({GITHUB_TOKEN:'test-token'},{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-789',title:'Retry task'},{name:'Engineer',role:'software_engineering'},''),/github_existing_pull_request_commit_unverifiable/)}finally{globalThis.fetch=originalFetch}
 });
