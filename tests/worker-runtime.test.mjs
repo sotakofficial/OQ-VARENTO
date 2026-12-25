@@ -1272,3 +1272,15 @@ test('scheduled tasks require manager preflight before employee execution when a
  assert.match(source, /assigned_manager_unavailable/);
  assert.match(source, /UPDATE manager_assignments SET status='running',instructions/);
 });
+
+test('manual owner task execution reuses the manager-first scheduled pipeline', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ const start = source.indexOf('if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){');
+ const end = source.indexOf('if(u.pathname==="/api/owner/jobs"&&request.method==="GET"){', start);
+ const route = source.slice(start,end);
+ assert.match(route, /runScheduledJobs\(env,user\.tenant_id\)/);
+ assert.match(route, /manager_preflight_then_employee/);
+ assert.doesNotMatch(route, /env\.AI\.run/);
+ assert.match(source, /UPDATE manager_assignments SET status='blocked',updated_at=\? WHERE task_id=\? AND tenant_id=\?/);
+});
