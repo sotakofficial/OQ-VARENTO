@@ -7,7 +7,7 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 | ID-01 | Secure registration, login, logout, and session expiry | Partial / blocked | Tenant-bound sessions, separate owner/user login/logout endpoints and cookies, PBKDF2 password hashing, and email-verification registration flow exist. Password policy: 6–128 characters across owner bootstrap, registration, password change, and password reset; regression-tested in both Worker variants. PR #17 adds the same dedicated Arabic `/login` entry point to both Worker sources, preserves `/app` embedded login and separate `/owner` login, and adds mocked runtime tests for valid/invalid credentials, secure session cookie attributes, cross-origin rejection, and unauthenticated session checks on both Workers. PR #17 is merged and deployed to Staging (version `46742245-df16-41f9-a56a-5a94978ed38e`). Live authenticated browser acceptance is still pending before Production promotion. Registration and email recovery remain closed until Brevo is configured and delivery is tested. |
 | AUTH-01 | Server-side role and permission enforcement | Partial | Owner-only routes, method allowlist, origin checks, and protected APIs exist. Complete role matrix and IDOR test coverage remain. |
 | TEN-01 | Strict tenant/user/project isolation | Partial | PR #19 makes owner session validation follow the session tenant and binds owner dashboard/task/job/agent/approval/wallet/audit/manager/project/environment/access/workspace APIs and writes to that tenant. CI regression tests cover both Worker variants and SQL binding counts; Staging deployment and smoke pass. Database scope triggers remain. Real multi-owner tenant login/selection, authenticated browser IDOR tests, and full user-side cross-tenant API coverage remain. |
-| PM-01 | Personal AI manager is the primary user interface | Partial | Verified-user text chat and personal tenant membership exist. The full personal-manager orchestration, memory/context, and action routing are not complete. |
+| PM-01 | Personal AI manager is the primary user interface | Partial | Verified-user text chat, conversation history, private task context, explicit personal-task creation, tenant/user-scoped task list and status updates, and browser-native Arabic voice dictation are deployed on Staging (PRs #45 and #47, migration 0024, Worker v128). This director cannot access owner workforce controls. Full memory/context controls, project integrations, file/media input, and broader personal workflow actions remain. |
 | SM-01 | System AI manager is distinct from personal manager | Partial | Separate manager records and owner-side manager administration exist. Independent system-manager runtime/policy orchestration remains. |
 | AG-01 | Specialized agents have explicit capabilities and tool grants | Blocked | Agent registry and role records exist; the manager now produces explicit delegation instructions and acceptance criteria before the employee plans. The GitHub adapter is implemented but gated by a missing Staging Worker secret and project connection. Fine-grained per-agent capability grants and other OAuth/tool adapters are not configured; agents must not be described as fully autonomous executors. |
 | TASK-01 | Tasks support assignment, status, retry, and execution history | Partial / blocked | Durable queue, manager preflight/delegation, employee planning, event history, and a guarded GitHub branch/commit/PR executor are implemented on Staging. A disposable manager→employee plan-only E2E passed. Actual repository edits remain blocked until the Staging Worker `GITHUB_TOKEN` secret and a project repository connection are configured; CI monitoring, automatic repair/retry, sandbox execution, and completion verification remain. |
@@ -25,7 +25,7 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 ## Product experience
 
 - Responsive Arabic RTL web/PWA experience: foundation deployed.
-- PWA install manifest and service-worker assets: present; verify install behavior on supported devices.
+- PWA install manifest and service-worker assets: present; owner PWA now launches `/owner/app`; install behavior still requires device-level acceptance.
 - Dark visual system: background `#0B1220`, gold `#D4AF37`, cyan `#38BDF8`.
 - Free tier branding and paid entitlements: policy defined; billing and entitlement activation are not live.
 - AI video creation, original character animation, and live audio/video: planned differentiators, not implemented end-to-end.
@@ -45,3 +45,11 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 - The owner-only repository API returns only `github_token_configured: true|false`, never the token.
 - The executor supports context-checked edits in large source files, creates a dedicated branch and Pull Request, and excludes Production files/configuration, GitHub workflows, secrets, and lockfiles.
 - Staging Worker secrets read-back currently returns an empty list. Repository write execution is therefore **blocked**, not live, until `GITHUB_TOKEN` is added as a Worker secret and a project is connected.
+
+
+## 2026-12-26 — Personal Director acceptance update
+
+- User personal tasks are stored in `user_personal_tasks` and `user_personal_task_events`, isolated by authenticated `tenant_id` and `user_id`; owner workforce tables are not reused.
+- The Personal Director may create a personal task only when the model returns an explicit `create_task` action; the API returns `task_created` and the PWA displays a private task list with completion controls.
+- Browser voice dictation uses SpeechRecognition with `ar-EG`; only the transcript is sent to the chat API. This is speech-to-text, not audio upload or voice synthesis.
+- Employee dispatch now filters for `status='active'`; currently only the software engineering agent is active. Other role records remain planned.

@@ -57,3 +57,13 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Current secret read-back: no Worker secrets configured. The owner dashboard will report `GITHUB_TOKEN` as missing.
 - Do not paste a token into ChatGPT, D1, source files, or GitHub issues. Create a GitHub fine-grained token scoped only to `sotakofficial/OQ-VARENTO` with Metadata read, Contents read/write, and Pull requests read/write; add it as a Cloudflare Worker secret named `GITHUB_TOKEN` on the Staging Worker.
 - Connect a Staging project to the repository from Owner → Managers → GitHub repository connection. Then run a disposable implementation task and verify its PR checks. Production remains unchanged.
+
+
+## 2026-12-26 — Staging v128 and Personal Director
+
+- Worker v128 is deployed at 100% to `oq-varento-staging`; main commit `262de051ede5453c246d4fead92fc07d905c1bd3` passed the CI syntax/type/unit/runtime checks and the Staging smoke job.
+- D1 migration 0024 is applied and verified. Personal Director tasks and event history are scoped to authenticated tenant and user, separate from owner workforce tasks.
+- Personal chat supports explicit personal task creation; PWA task listing/status updates and local Arabic speech-to-text are included.
+- Owner PWA launches `/owner/app` with the Executive Director embedded; the standalone `/owner/assistant` route remains available.
+- No Production Worker or D1 change was made.
+- External integrations remain gated: no Staging `GITHUB_TOKEN`, no project repository connection, R2 not enabled, no email provider, no payment provider, and no media/live provider.
