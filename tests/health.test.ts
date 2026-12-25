@@ -6,7 +6,6 @@ describe("OQ VARENTO Worker foundation", () => {
     const response = await worker.fetch(
       new Request("https://example.test/health"),
       { APP_ENV: "test" },
-      {} as ExecutionContext,
     );
 
     expect(response.status).toBe(200);
@@ -22,7 +21,6 @@ describe("OQ VARENTO Worker foundation", () => {
     const response = await worker.fetch(
       new Request("https://example.test/private"),
       {},
-      {} as ExecutionContext,
     );
 
     expect(response.status).toBe(404);
