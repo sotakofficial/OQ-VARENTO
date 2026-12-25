@@ -299,3 +299,15 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Employee dispatch and scheduled processing now require agent status `active`; planned agents are no longer treated as ready employees. Currently only the software engineer record is active. Other specialist agents remain planned until their capabilities and integrations are actually provisioned.
 - Real repository-writing remains blocked: Staging Worker secret `GITHUB_TOKEN` is absent and `project_repository_connections` has no connected repository. Do not claim that the GitHub executor has created a real PR from a scheduled employee task.
 - Public registration/email recovery, media uploads, video generation, live audio/video, real payments/withdrawals, and full autonomous multi-agent execution remain disabled or incomplete. No Production promotion occurred.
+
+
+## 2026-12-26 — Owner approval gate and Personal Director task actions (Worker v129)
+
+- PR #50 adds a one-time, tenant-scoped owner approval gate before any scheduled GitHub repository branch/commit/Pull Request write. The approval is bound to task text, project, repository owner/name, base branch, assigned manager, employee, and manager instructions; scope changes invalidate it.
+- Pending repository-write approval blocks the task/job/manager assignment. Owner approval requeues that same task for the scheduled worker; rejection cancels the queued job. The approval is marked consumed only after a Pull Request is successfully created. Approval decisions and queue transitions are audited.
+- Migration `0025_repository_write_approval_consumption.sql` is applied to Staging D1 and recorded as migration 25. The `approvals.consumed_at` column and lookup index were verified.
+- PR #51 extends the Personal Director to update the status of an existing personal task only on explicit user intent. It receives task IDs from the user's own tenant-scoped task context and writes an append-only status event.
+- Staging Worker v129 is deployed at 100% from main commit `82e81c5a5382b8c507165cd6160ecbdca2058c8b`. PR #50 and #51 CI passed; main CI run `51862737069` passed type-check, Vitest, staging/production syntax, Worker runtime tests, and Staging smoke checks before the v129 deployment.
+- Owner Executive Director now receives a tenant-scoped live snapshot of managers, employees, projects, recent tasks, environments, repository connections, feature flags, runtime controls, and whether the GitHub secret is configured.
+- The one-time approval gate is implemented but has not been exercised against a real repository task: Staging still has no `GITHUB_TOKEN` Worker secret and no project repository connection. The owner approval endpoint refuses approval until the secret exists. No real Pull Request was created by the scheduled agent in this acceptance cycle.
+- Production Worker and Production D1 remain unchanged.
