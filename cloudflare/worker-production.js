@@ -14,29 +14,41 @@ export async function pollGithubPullRequestChecks(env,tenant){
    const output=JSON.parse(row.output_json||"{}"),execution=output.execution||{};
    const repository=String(execution.repository||"").split("/");
    const owner=repository[0],repo=repository[1],number=Number(execution.pull_request_number);
-   if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner||"")||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo||"")||!Number.isSafeInteger(number)||number<1)continue;
+   const expectedSha=String(execution.commit_sha||"").toLowerCase(),expectedBranch=String(execution.branch||""),expectedBase=String(execution.base_branch||"");
+   if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner||"")||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo||"")||!Number.isSafeInteger(number)||number<1||!/^[a-f0-9]{40}$/.test(expectedSha)||!expectedBranch||!expectedBase)continue;
    const pull=await api("/repos/"+owner+"/"+repo+"/pulls/"+number);
-   const sha=String(pull.head?.sha||"");if(!/^[a-f0-9]{40}$/i.test(sha))continue;
-   const checks=await api("/repos/"+owner+"/"+repo+"/commits/"+sha+"/check-runs?per_page=100");
-   const checkRuns=Array.isArray(checks.check_runs)?checks.check_runs:[];
+   const observedSha=String(pull.head?.sha||"").toLowerCase();
+   const scopeMatches=observedSha===expectedSha&&String(pull.head?.ref||"")===expectedBranch&&String(pull.head?.repo?.full_name||"").toLowerCase()===(owner+"/"+repo).toLowerCase()&&String(pull.base?.ref||"")===expectedBase;
+   let checkRuns=[];
+   if(scopeMatches){const checks=await api("/repos/"+owner+"/"+repo+"/commits/"+expectedSha+"/check-runs?per_page=100");checkRuns=Array.isArray(checks.check_runs)?checks.check_runs:[]}
    const failed=checkRuns.some(check=>check.status==="completed"&&!["success","neutral","skipped"].includes(check.conclusion));
    const allDone=checkRuns.length>0&&checkRuns.every(check=>check.status==="completed");
-   const ciState=failed?"failure":allDone?"success":"pending";
-   const merged=Boolean(pull.merged),prState=merged?"merged":String(pull.state||"unknown");
+   const ciState=!scopeMatches?"scope_mismatch":failed?"failure":allDone?"success":"pending";
+   const merged=Boolean(pull.merged),closedUnmerged=String(pull.state||"")==="closed"&&!merged,prState=merged?"merged":String(pull.state||"unknown");
    const checkedAt=new Date().toISOString();
    const previous=await env.DB.prepare("SELECT payload_json FROM agent_job_events WHERE tenant_id=? AND job_id=? AND event_type='pull_request_ci_status' ORDER BY created_at DESC LIMIT 1").bind(tenant,row.job_id).first();
    let prior={};try{prior=JSON.parse(previous?.payload_json||"{}")}catch{}
    if(prior.ci_state===ciState&&prior.pr_state===prState&&prior.merged===merged)continue;
-   const monitoring={ci_state:ciState,pr_state:prState,merged,checks_count:checkRuns.length,checked_at:checkedAt,pull_request_url:execution.pull_request_url||pull.html_url};
+   const monitoring={ci_state:ciState,pr_state:prState,merged,scope_matches:scopeMatches,expected_commit_sha:expectedSha,observed_commit_sha:observedSha,expected_branch:expectedBranch,expected_base:expectedBase,checks_count:checkRuns.length,checked_at:checkedAt,pull_request_url:execution.pull_request_url||pull.html_url};
    const nextOutput={...output,ci_monitoring:monitoring};
    const statements=[
     env.DB.prepare("UPDATE agent_runs SET output_json=? WHERE id=? AND tenant_id=?").bind(JSON.stringify(nextOutput),row.run_id,tenant),
     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'pull_request_ci_status',?)").bind(crypto.randomUUID(),tenant,row.job_id,JSON.stringify(monitoring))
    ];
    if(merged&&ciState==="success"){
-    statements.push(env.DB.prepare("UPDATE tasks SET status='completed',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
-    statements.push(env.DB.prepare("UPDATE manager_assignments SET status='completed',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("UPDATE tasks SET status='done',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("UPDATE manager_assignments SET status='done',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
     statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_merged','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
+   }else if(merged&&ciState==="failure"){
+    statements.push(env.DB.prepare("UPDATE tasks SET status='failed',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("UPDATE manager_assignments SET status='failed',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_merged_with_failed_checks','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
+   }else if(closedUnmerged){
+    statements.push(env.DB.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_closed_unmerged','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
+   }else if(ciState==="scope_mismatch"){
+    statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_scope_mismatch','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
    }
    await env.DB.batch(statements);processed++;
   }catch(error){
