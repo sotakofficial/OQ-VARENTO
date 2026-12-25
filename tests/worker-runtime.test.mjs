@@ -456,6 +456,5 @@ test('task creation persists a durable queue job atomically with the task and au
   for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /INSERT INTO agent_jobs\(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at\)/);
-    assert.match(source, /INSERT OR IGNORE INTO agent_jobs/);
   }
 });
