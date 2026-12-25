@@ -4,12 +4,21 @@ async function loadOwnerDirectives(env,tenant,scope){
  return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
 }
 
-async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
+export async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
  if(!env.GITHUB_TOKEN)throw new Error("github_token_not_configured");
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||"");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_repository_binding");
  const api=async(path,method="GET",body)=>{const r=await fetch("https://api.github.com"+path,{method,headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,300)}}if(!r.ok)throw new Error("github_api_"+r.status+":"+String(data.message||"request_failed").slice(0,120));return data};
  const base=String(connection.base_branch||"main");
+ const safeTaskId=String(task.id||"").replace(/[^A-Za-z0-9-]/g,"").slice(0,40);
+ if(!safeTaskId)throw new Error("invalid_task_id_for_github_branch");
+ const branch="oqv-ai/task-"+safeTaskId;
+ const existingPulls=await api("/repos/"+owner+"/"+repo+"/pulls?state=all&head="+encodeURIComponent(owner+":"+branch)+"&per_page=10");
+ const existingPull=Array.isArray(existingPulls)?existingPulls[0]:null;
+ if(existingPull){
+  if(existingPull.state==="closed"&&!existingPull.merged)throw new Error("github_existing_pull_request_closed");
+  return {repository:owner+"/"+repo,branch:String(existingPull.head?.ref||branch),base_branch:String(existingPull.base?.ref||base),commit_sha:String(existingPull.head?.sha||""),pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
+ }
  const ref=await api("/repos/"+owner+"/"+repo+"/git/ref/heads/"+encodeURIComponent(base));
  const baseCommit=await api("/repos/"+owner+"/"+repo+"/git/commits/"+ref.object.sha);
  const tree=await api("/repos/"+owner+"/"+repo+"/git/trees/"+baseCommit.tree.sha+"?recursive=1");
@@ -67,8 +76,7 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
   modified.set(file.path,file.content);total+=file.content.length;
  }
  if(total>30000)throw new Error("agent_patch_total_size_exceeded");
- const branch="oqv-ai/task-"+String(task.id).slice(0,8)+"-"+crypto.randomUUID().slice(0,8);
- await api("/repos/"+owner+"/"+repo+"/git/refs","POST",{ref:"refs/heads/"+branch,sha:ref.object.sha});
+ try{await api("/repos/"+owner+"/"+repo+"/git/refs","POST",{ref:"refs/heads/"+branch,sha:ref.object.sha})}catch(error){if(String(error.message||"").includes("github_api_422"))throw new Error("github_branch_exists_without_pull_request");throw error;}
  const entries=[];
  for(const [path,content] of modified){const blob=await api("/repos/"+owner+"/"+repo+"/git/blobs","POST",{content,encoding:"utf-8"});entries.push({path,mode:"100644",type:"blob",sha:blob.sha})}
  const newTree=await api("/repos/"+owner+"/"+repo+"/git/trees","POST",{base_tree:baseCommit.tree.sha,tree:entries});
