@@ -67,3 +67,13 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Owner PWA launches `/owner/app` with the Executive Director embedded; the standalone `/owner/assistant` route remains available.
 - No Production Worker or D1 change was made.
 - External integrations remain gated: no Staging `GITHUB_TOKEN`, no project repository connection, R2 not enabled, no email provider, no payment provider, and no media/live provider.
+
+
+## 2026-12-26 — Staging v129 approval and task-action state
+
+- Worker v129 is deployed at 100% to `oq-varento-staging` from main commit `82e81c5a5382b8c507165cd6160ecbdca2058c8b`.
+- D1 migrations 0024 and 0025 are applied and verified. Personal Director task tables are isolated by tenant/user; repository approvals have one-time consumption tracking.
+- The Owner Executive Director receives a tenant-scoped operational snapshot. Scheduled GitHub writes now pause for an owner approval bound to the exact task/repository/manager/employee scope; approval requeues the same job and is consumed after PR creation.
+- Personal Director can create tasks and update task statuses by explicit conversational intent; the user PWA shows the private task list and browser-native Egyptian Arabic dictation.
+- Staging Worker secrets read-back remains empty and no project repository connection exists. The approval workflow is not yet verified with a real GitHub repository write.
+- No Production Worker or D1 changes were made.
