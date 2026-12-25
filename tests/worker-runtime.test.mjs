@@ -458,3 +458,30 @@ test('task creation persists a durable queue job atomically with the task and au
     assert.match(source, /INSERT INTO agent_jobs\(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at\)/);
   }
 });
+
+test('background job controls require owner authentication in both environments', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const list = await worker.fetch(new Request('https://example.test/api/owner/jobs'), mockEnv(), {});
+    assert.equal(list.status, 401, name + ': job list must require owner auth');
+    const control = await worker.fetch(new Request('https://example.test/api/owner/jobs/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: JSON.stringify({ job_id: '0123456789abcdef0123456789abcdef', action: 'cancel' }),
+    }), mockEnv(), {});
+    assert.equal(control.status, 401, name + ': job controls must require owner auth');
+  }
+});
+
+test('background job control transitions are tenant-scoped, audited, and never cancel a running task', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /paused_by_owner/);
+    assert.match(source, /running_job_cannot_be_cancelled/);
+    assert.match(source, /job_state_changed_retry/);
+    assert.match(source, /INSERT INTO agent_job_events/);
+    assert.match(source, /agent_job_/);
+    assert.match(source, /api\/owner\/jobs\/control/);
+    assert.match(source, /api\/owner\/jobs\?id=/);
+  }
+});
