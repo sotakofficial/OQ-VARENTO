@@ -482,6 +482,25 @@ test('Arabic login page exposes a working password recovery form and both user r
   assert.match(html, /api\/user\/auth\/reset-password/);
 });
 
+
+test('owner app route serves the integrated owner dashboard and AI chat shell', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/owner/app'), mockOwnerEnv(), {});
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /OWNER CONTROL CENTER/);
+  assert.match(html, /ownerAssistant/);
+  assert.match(html, /oq-chat/);
+  assert.match(html, /api\/owner\/summary/);
+  assert.match(html, /api\/owner\/assistant/);
+});
+
+test('production source includes the owner app route and integrated assistant', async () => {
+  const response = await productionWorker.fetch(new Request('https://example.test/owner/app'), mockOwnerEnv(), {});
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /OWNER CONTROL CENTER/);
+  assert.match(html, /api\/owner\/assistant/);
+});
 test('users can change their password with reauthentication and revoke other sessions on both Workers', async () => {
   for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
     const env = mockUserPasswordEnv();
