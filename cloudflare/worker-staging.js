@@ -306,7 +306,7 @@ if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  env.DB.prepare("UPDATE tasks SET status=?,updated_at=? WHERE id=?").bind("blocked",end,task.id),
  env.DB.prepare("UPDATE agents SET status=? WHERE id=?").bind("active",agent.id),
  ...(task.assignment_id?[env.DB.prepare("UPDATE manager_assignments SET status=?,updated_at=? WHERE id=?").bind("blocked",end,task.assignment_id)]:[]),
- env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'agent_task_plan_ready','task',?,?)").bind(crypto.randomUUID(),user.id,task.id,JSON.stringify({agent_id:agent.id,run_id:id}))
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_plan_ready','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,task.id,JSON.stringify({agent_id:agent.id,run_id:id}))
  ]);
  return Response.json({ok:true,task:{id:task.id,title:task.title,status:"blocked"},agent:{id:agent.id,name:agent.name,role:agent.role},run:{id,status:"succeeded",answer},execution_scope:"AI plan generated only. Task remains blocked until the implementation work is actually completed and verified."},{headers:sec});
  }catch(e){
@@ -334,7 +334,7 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
  const id=crypto.randomUUID(),now=new Date().toISOString();
  await env.DB.batch([
  env.DB.prepare("INSERT INTO tasks(id,tenant_id,title,description,status,priority,agent_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.tenant_id,title,description||null,"queued",priority,agent?.id||null,now,now),
- env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.id,id,JSON.stringify({assigned_agent_id:agent?.id||null,role})),
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,JSON.stringify({assigned_agent_id:agent?.id||null,role})),
  env.DB.prepare("INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES(?,?,?,'queued',?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,id,priority,user.id,now,now)
  ]);
  return Response.json({ok:true,task:{id,title,status:"queued",priority,agent_id:agent?.id||null,assigned_role:role}},{status:201,headers:sec})
@@ -360,7 +360,7 @@ if(u.pathname==="/api/owner/features"&&request.method==="POST"){
  const mode=enabled?"active":"disabled",now=new Date().toISOString();
  await env.DB.batch([
  env.DB.prepare("INSERT INTO feature_flags(key,enabled,mode,notes) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled,mode=excluded.mode").bind(key,enabled?1:0,mode,"Owner-controlled feature flag"),
- env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'feature_flag_updated','feature_flag',?,?)").bind(crypto.randomUUID(),user.id,key,JSON.stringify({enabled,mode,updated_at:now}))
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'feature_flag_updated','feature_flag',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,key,JSON.stringify({enabled,mode,updated_at:now}))
  ]);
  return Response.json({ok:true,key,enabled,mode},{headers:sec});
 }
