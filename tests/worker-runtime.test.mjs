@@ -1530,3 +1530,15 @@ test('GitHub PR monitor never completes a task while checks are pending or faili
  const originalFetch=globalThis.fetch;globalThis.fetch=async url=>({ok:true,status:200,async text(){return String(url).includes('/pulls/78')?JSON.stringify({state:'open',merged:false,head:{sha:'b'.repeat(40)}}):JSON.stringify({total_count:1,check_runs:[{status:'in_progress',conclusion:null}]})}});
  try{const {pollGithubPullRequestChecks}=await import('../cloudflare/worker-staging.js');const result=await pollGithubPullRequestChecks(env,'tenant-a');assert.equal(result.processed,1);assert.ok(!calls.some(x=>x.sql.startsWith('UPDATE tasks SET status=\'completed\'')));assert.ok(calls.some(x=>x.sql.includes('pull_request_ci_status')))}finally{globalThis.fetch=originalFetch}
 });
+
+
+test('GitHub task executor reuses an existing task-scoped PR instead of creating duplicates on retry', async () => {
+ const calls=[];const env={GITHUB_TOKEN:'test-token',AI:{async run(){throw new Error('existing PR should be recovered before AI patch generation')}}};const originalFetch=globalThis.fetch;
+ globalThis.fetch=async(url,init)=>{calls.push({url:String(url),method:init?.method||'GET'});return {ok:true,status:200,async text(){return JSON.stringify([{number:91,state:'open',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/91',head:{ref:'oqv-ai/task-task-123',sha:'a'.repeat(40)}}])}}};
+ try{const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');const result=await executeGithubPullRequest(env,{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-123',title:'Retry task',description:'retry safely'},{name:'Engineer',role:'software_engineering'},'');assert.equal(result.reused_existing,true);assert.equal(result.pull_request_number,91);assert.equal(calls.length,1);assert.match(calls[0].url,/head=sotakofficial%3Aoqv-ai%2Ftask-task-123/);assert.equal(calls[0].method,'GET')}finally{globalThis.fetch=originalFetch}
+});
+
+test('GitHub task executor refuses to silently replace a closed unmerged task PR', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify([{number:92,state:'closed',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/92'}])}});
+ try{const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');await assert.rejects(()=>executeGithubPullRequest({GITHUB_TOKEN:'test-token'},{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-456',title:'Closed task'},{name:'Engineer',role:'software_engineering'},''),/github_existing_pull_request_closed/)}finally{globalThis.fetch=originalFetch}
+});
