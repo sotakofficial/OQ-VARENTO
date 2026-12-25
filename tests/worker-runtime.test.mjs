@@ -1371,3 +1371,18 @@ test('Owner Executive Director receives a tenant-scoped operational snapshot bef
  assert.ok(source.includes('FROM project_repository_connections WHERE tenant_id=?'));
  assert.ok(source.includes('السياق التشغيلي الحالي الموثق من قاعدة بيانات هذا المالك'));
 });
+
+
+test('Repository writes require a one-time owner approval bound to task and repository scope', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ const migration = await readFile(new URL('../migrations/0025_repository_write_approval_consumption.sql', import.meta.url), 'utf8');
+ assert.ok(source.includes('require_approval_for_external_actions'));
+ assert.ok(source.includes('execution_scope:\"awaiting_owner_approval\"'));
+ assert.ok(source.includes('repository_write_approval_requested'));
+ assert.ok(source.includes('repository_write_approved'));
+ assert.ok(source.includes('approval_scope_changed'));
+ assert.ok(source.includes('queued_for_scheduled_execution'));
+ assert.ok(source.includes('consumed_at=?'));
+ assert.ok(migration.includes('ALTER TABLE approvals ADD COLUMN consumed_at TEXT'));
+});
