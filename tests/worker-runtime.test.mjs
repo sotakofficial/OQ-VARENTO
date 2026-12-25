@@ -1,7 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
+
+
+
+const testOwnerToken = 'ab'.repeat(32);
+const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
+function mockOwnerEnv() {
+  return {
+    DB: {
+      prepare(sql) {
+        const statement = {
+          bind() { return statement; },
+          async first() {
+            if (sql.includes('FROM auth_sessions')) return {
+              id: 'owner-1', email: 'owner@example.test', display_name: 'Test Owner',
+              role: 'owner', expires_at: '2099-01-01T00:00:00.000Z',
+            };
+            if (sql.includes('FROM feature_flags')) return { enabled: 0, mode: 'disabled' };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return statement;
+      },
+      async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+    },
+  };
+}
+function ownerRequest(path, method = 'GET', body) {
+  return new Request('https://example.test' + path, {
+    method,
+    headers: {
+      Cookie: '__Host-oqv_stage_session=' + testOwnerToken,
+      Origin: 'https://example.test',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
 
 function mockEnv() {
   return {
@@ -271,4 +311,38 @@ test('treasury payout creation and approval remain disabled without a verified p
   const gate = /payoutFlag=await env\.DB\.prepare\("SELECT enabled,mode FROM feature_flags WHERE key=\?"\)\.bind\("treasury_payouts"\)\.first\(\);if\(!payoutFlag\?\.enabled\|\|payoutFlag\.mode!=="active"\)/g;
   assert.equal([...source.matchAll(gate)].length, 2);
   assert.match(source, /treasury_payouts_disabled/);
+});
+
+
+test('authenticated owner can open manager administration and create managers/projects/environments', async () => {
+  const page = await stagingWorker.fetch(ownerRequest('/owner/managers'), mockOwnerEnv(), {});
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /إنشاء مشروع/);
+  const manager = await stagingWorker.fetch(ownerRequest('/api/owner/managers', 'POST', {
+    display_name: 'Test Manager', role_title: 'Security Manager', internal_label: 'security_test',
+  }), mockOwnerEnv(), {});
+  assert.equal(manager.status, 200);
+  assert.equal((await manager.json()).ok, true);
+  const project = await stagingWorker.fetch(ownerRequest('/api/owner/projects', 'POST', {
+    name: 'Test Project', description: 'Owner route integration test',
+  }), mockOwnerEnv(), {});
+  assert.equal(project.status, 201);
+  const environment = await stagingWorker.fetch(ownerRequest('/api/owner/environments', 'POST', {
+    project_id: 'project-test-id', environment: 'staging', config_json: '{"isolated":true}',
+  }), mockOwnerEnv(), {});
+  assert.equal(environment.status, 201);
+  assert.equal((await environment.json()).environment.status, 'provisioning');
+});
+
+test('owner feature toggles require email provider and treasury payouts remain blocked', async () => {
+  const registration = await stagingWorker.fetch(ownerRequest('/api/owner/features', 'POST', {
+    key: 'public_registration', enabled: true,
+  }), mockOwnerEnv(), {});
+  assert.equal(registration.status, 409);
+  assert.equal((await registration.json()).error, 'email_verification_not_configured');
+  const payout = await stagingWorker.fetch(ownerRequest('/api/owner/treasury/payouts', 'POST', {
+    amount_minor: 1000, currency: 'EGP', purpose: 'Test payout', payee_type: 'supplier',
+  }), mockOwnerEnv(), {});
+  assert.equal(payout.status, 503);
+  assert.equal((await payout.json()).error, 'treasury_payouts_disabled');
 });
