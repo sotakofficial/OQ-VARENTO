@@ -44,6 +44,8 @@ jobs:
           grep -q 'منظومة واحدة' homepage.html
           curl --fail --silent --show-error "$BASE_URL/manifest.webmanifest" -o manifest.json
           node -e "const m=require('./manifest.json'); if(!m.name || !m.start_url) process.exit(1); console.log('Homepage and PWA manifest OK:',m.name);"
+          curl --fail --silent --show-error "$BASE_URL/owner/bootstrap-helper" -o bootstrap-helper.html
+          grep -q 'توليد رمز آمن' bootstrap-helper.html
       - name: Verify owner API is protected
         env:
           BASE_URL: https://oq-varento-core.sotakofficial1.workers.dev
