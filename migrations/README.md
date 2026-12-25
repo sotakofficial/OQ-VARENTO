@@ -49,3 +49,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0024_personal_director_tasks.sql`: adds a separate tenant- and user-owned task list plus append-only task events for the Personal Director. Staging D1 migration 24 is applied and read back. Owner workforce tasks and manager/employee assignments are not shared with user tasks.
+
+
+- `0025_repository_write_approval_consumption.sql`: adds a one-time consumption marker and lookup index for task-scoped repository-write approvals. Applied to Staging D1 as migration 25. Repository writes now pause for an owner decision; approval requeues the exact task scope and is consumed only after a Pull Request is created.

@@ -46,7 +46,8 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
         bind(...values) { params = values; call.params = params; return statement; },
         async first() {
           if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
+          if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
         },
         async all() { return { results: [{ id: 'approval-1', status: 'pending' }] }; },
@@ -369,7 +370,7 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   const update = env.calls.find(x => x.sql.includes('UPDATE approvals SET status'));
   assert.ok(update, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(update.params[5], 'tenant-alpha');
-  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events') && x.sql.includes('SELECT'));
+  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events'));
   assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
   assert.equal(audit.params[3], 'approval_approved');
@@ -1370,4 +1371,27 @@ test('Owner Executive Director receives a tenant-scoped operational snapshot bef
  assert.ok(source.includes('FROM tasks WHERE tenant_id=? ORDER BY updated_at DESC LIMIT 12'));
  assert.ok(source.includes('FROM project_repository_connections WHERE tenant_id=?'));
  assert.ok(source.includes('السياق التشغيلي الحالي الموثق من قاعدة بيانات هذا المالك'));
+});
+
+
+test('Repository writes require a one-time owner approval bound to task and repository scope', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ const migration = await readFile(new URL('../migrations/0025_repository_write_approval_consumption.sql', import.meta.url), 'utf8');
+ assert.ok(source.includes('require_approval_for_external_actions'));
+ assert.ok(source.includes('execution_scope:\"awaiting_owner_approval\"'));
+ assert.ok(source.includes('repository_write_approval_requested'));
+ assert.ok(source.includes('repository_write_approved'));
+ assert.ok(source.includes('approval_scope_changed'));
+ assert.ok(source.includes('queued_for_scheduled_execution'));
+ assert.ok(source.includes('consumed_at=?'));
+ assert.ok(migration.includes('ALTER TABLE approvals ADD COLUMN consumed_at TEXT'));
+});
+
+
+test('Repository approval cannot be granted until the Staging GitHub secret exists', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('if(decision===\"approved\"&&!env.GITHUB_TOKEN)return Response.json({error:\"github_token_not_configured\"}'));
+ assert.ok(source.includes('github_token_configured:!!env.GITHUB_TOKEN'));
 });
