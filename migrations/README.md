@@ -39,3 +39,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0022_owner_directives_for_managers_and_agents.sql`: adds owner-issued, tenant-scoped operating directives, scope/priority/status fields, and creator/revoker membership guards. Apply to Staging first and verify owner-only API, audit records, and directive injection before considering Production.
+
+
+- `0023_project_scoped_github_execution_targets.sql`: adds tenant-scoped project-to-GitHub-repository bindings and tenant/creator-scope guards. Applied to Staging on 2026-12-25. The Staging Worker now supports bounded AI-generated GitHub branches and Pull Requests for connected projects; the runtime requires a Cloudflare Worker secret named `GITHUB_TOKEN`. Production migration and Worker remain unchanged pending Staging end-to-end acceptance and explicit production approval.
