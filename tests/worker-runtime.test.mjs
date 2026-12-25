@@ -172,3 +172,11 @@ test('verified-user chat feature flag migration is versioned and idempotent', as
   assert.match(migration, /'user_chat',1,'active'/);
   assert.match(migration, /SELECT 18,'verified_user_text_chat_flag_seed'/);
 });
+
+
+test('supplier payout input is mapped to the ledger vendor enum', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /requestedPayee==="supplier"\?"vendor":requestedPayee/);
+  assert.match(source, /\["vendor","owner","contractor","refund","other"\]/);
+});
