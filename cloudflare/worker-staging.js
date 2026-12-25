@@ -95,8 +95,10 @@ async function runScheduledJobs(env,tenant){
    await env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,updated_at=? WHERE id=? AND status='running'").bind(now,c.job_id).run();
    continue;
   }
-  const assignedAgentId=c.employee_agent_id||c.agent_id;let agent=assignedAgentId?await env.DB.prepare("SELECT id,name,role FROM agents WHERE id=? AND tenant_id=? AND status='active'").bind(assignedAgentId,tenant).first():null;
-  if(!agent)agent=await env.DB.prepare("SELECT id,name,role FROM agents WHERE tenant_id=? AND status='active' ORDER BY CASE WHEN role='personal_director' THEN 0 ELSE 1 END LIMIT 1").bind(tenant).first();
+  const employeeRoles="'software_engineering','quality_assurance','security_engineering','data_engineering','content_production','research','trend_analyst','finance_operations','operations'";
+  const assignedAgentId=c.employee_agent_id||c.agent_id;
+  let agent=assignedAgentId?await env.DB.prepare("SELECT id,name,role FROM agents WHERE id=? AND tenant_id=? AND status='active' AND role IN ("+employeeRoles+")").bind(assignedAgentId,tenant).first():null;
+  if(!assignedAgentId)agent=await env.DB.prepare("SELECT id,name,role FROM agents WHERE tenant_id=? AND status='active' AND role IN ("+employeeRoles+") ORDER BY CASE WHEN role='software_engineering' THEN 0 ELSE 1 END,name LIMIT 1").bind(tenant).first();
   if(!agent){
    await env.DB.batch([
     env.DB.prepare("UPDATE tasks SET status='queued',updated_at=? WHERE id=? AND tenant_id=?").bind(now,c.task_id,tenant),
