@@ -70,6 +70,14 @@ jobs:
           test "$status" = "401"
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "Origin: $BASE_URL" -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/owner/projects")
           test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/owner/directives")
+          test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "Origin: $BASE_URL" -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/owner/directives")
+          test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "Origin: $BASE_URL" -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/owner/directives/revoke")
+          test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/owner/app")
+          test "$status" = "302"
 
   production-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
