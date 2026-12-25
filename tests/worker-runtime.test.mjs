@@ -106,6 +106,31 @@ test('owner dashboard embedded JavaScript parses on both Workers after approval 
   }
 });
 
+test('user and owner application inline scripts parse across all main surfaces on both Workers', async () => {
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    const pages = [
+      ['/login', false],
+      ['/app', false],
+      ['/owner', true],
+      ['/owner/assistant', true],
+      ['/owner/managers', true],
+      ['/owner/agents', true],
+      ['/owner/treasury', true],
+    ];
+    for (const [path, authenticated] of pages) {
+      const request = authenticated ? ownerRequest(path, 'GET', undefined, cookie) : new Request('https://example.test' + path);
+      const response = await worker.fetch(request, mockTenantScopeEnv('tenant-zeta'), {});
+      assert.ok([200, 302].includes(response.status), name + ' ' + path + ': ' + response.status);
+      if (response.status !== 200) continue;
+      const html = await response.text();
+      const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]);
+      for (const [index, script] of scripts.entries()) {
+        assert.doesNotThrow(() => new Function(script), name + ' ' + path + ' inline script ' + index);
+      }
+    }
+  }
+});
+
 test('staging dedicated Arabic user login page renders accessible credential and provider states', async () => {
   const response = await stagingWorker.fetch(new Request('https://example.test/login'), mockEnv(), {});
   assert.equal(response.status, 200);
