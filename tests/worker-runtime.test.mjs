@@ -1392,6 +1392,6 @@ test('Repository writes require a one-time owner approval bound to task and repo
 test('Repository approval cannot be granted until the Staging GitHub secret exists', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
- assert.ok(source.includes('if(!env.GITHUB_TOKEN)return Response.json({error:\"github_token_not_configured\"}'));
+ assert.ok(source.includes('if(decision===\"approved\"&&!env.GITHUB_TOKEN)return Response.json({error:\"github_token_not_configured\"}'));
  assert.ok(source.includes('github_token_configured:!!env.GITHUB_TOKEN'));
 });
