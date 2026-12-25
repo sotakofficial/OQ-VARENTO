@@ -265,3 +265,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - The new executor creates a bounded branch/commit/Pull Request for a task when its project has an enabled GitHub repository connection. It never merges or deploys.
 - **Execution remains gated:** Staging currently has no Worker secret named `GITHUB_TOKEN` and no project repository connections. The owner API therefore returns `github_token_not_configured` until a least-privilege GitHub fine-grained token is added as a Cloudflare Worker secret. Do not mark autonomous repository edits operational before configuring that secret, connecting a project repository, and passing a disposable end-to-end task plus PR CI.
 - Existing eight seeded tasks have no durable queue jobs; they are not automatically dispatched by the new executor. Only tasks with durable jobs are eligible.
+
+
+## 2026-12-26 — Manager-first execution pipeline deployed to Staging
+
+- PR #38 adds an AI manager preflight: the assigned manager must return an explicit `delegate` decision, employee instructions, acceptance criteria, and risks before the employee agent runs. Clarification/block decisions stop the task and are recorded in the durable job timeline.
+- PR #39 routes the owner's manual Run Next action through the same scheduled manager-first pipeline; the legacy duplicate path that bypassed manager review was removed. Plan-only completion now moves manager assignments to `blocked`, not a misleading `running` state.
+- Both PRs passed CI before merge. Main CI run `51858121094` passed typecheck, Vitest, Worker runtime tests, Staging smoke, and Production smoke.
+- Staging Worker version 125 is deployed at 100%; deployment read-back confirmed. Production Worker and Production D1 remain unchanged.
+- A disposable Staging E2E task ran through the five-minute Cron: manager `مدير النظام` returned `delegate`, selected the software engineer, supplied instructions and acceptance criteria, and the employee generated a plan. The task/job finished successfully in `plan_only` scope and remained blocked; no code files, Pull Requests, or deployments were created by this test.
+- **Still gated:** the Cloudflare Worker currently has no `GITHUB_TOKEN` secret and there are zero project repository connections. Therefore real repository edits and PR creation have not yet been exercised end-to-end. Add a least-privilege GitHub fine-grained token as the Staging Worker secret `GITHUB_TOKEN`, then connect a project repository in Owner → Managers → GitHub repository connection, and run a disposable implementation task. Never paste the token into chat, D1, or the repository.
