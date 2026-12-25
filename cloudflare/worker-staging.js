@@ -77,10 +77,54 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
  const pr=await api("/repos/"+owner+"/"+repo+"/pulls","POST",{title:"[OQ VARENTO] "+String(task.title).slice(0,180),head:branch,base,body:"## Automated implementation proposal\n\n"+String(plan.summary||"تم إعداد تعديل آلي للمهمة.").slice(0,3000)+"\n\n- Task: "+task.id+"\n- Agent: "+agent.name+" ("+agent.role+")\n- Manager: "+String(task.manager_name||"غير محدد")+"\n- Changed files: "+[...modified.keys()].join(", ")+"\n\n**لم يتم الدمج أو النشر.** شغّل GitHub Actions فحوص Pull Request، وتتطلب مراجعة بشرية قبل الدمج."});
  return {repository:owner+"/"+repo,branch,commit_sha:commit.sha,pull_request_number:pr.number,pull_request_url:pr.html_url,changed_files:[...modified.keys()],summary:String(plan.summary||"").slice(0,3000),ci_expected:"pull_request"};
 }
+export async function pollGithubPullRequestChecks(env,tenant){
+ if(!env.GITHUB_TOKEN)return {skipped:true,reason:"github_token_not_configured"};
+ const api=async(path)=>{const response=await fetch("https://api.github.com"+path,{headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,200)}}if(!response.ok)throw new Error("github_api_"+response.status+":"+String(data.message||"request_failed").slice(0,100));return data};
+ let rows;
+ try{rows=await env.DB.prepare("SELECT r.id run_id,r.task_id,r.output_json,j.id job_id FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN agent_jobs j ON j.task_id=t.id AND j.tenant_id=t.tenant_id WHERE r.tenant_id=? AND r.status='succeeded' AND t.status='blocked' AND json_extract(r.output_json,'$.execution_scope')='github_pull_request' ORDER BY r.finished_at DESC LIMIT 10").bind(tenant).all()}catch{return {processed:0,reason:"github_pr_queue_read_failed"}}
+ let processed=0;
+ for(const row of rows.results||[]){
+  try{
+   const output=JSON.parse(row.output_json||"{}"),execution=output.execution||{};
+   const repository=String(execution.repository||"").split("/");
+   const owner=repository[0],repo=repository[1],number=Number(execution.pull_request_number);
+   if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner||"")||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo||"")||!Number.isSafeInteger(number)||number<1)continue;
+   const pull=await api("/repos/"+owner+"/"+repo+"/pulls/"+number);
+   const sha=String(pull.head?.sha||"");if(!/^[a-f0-9]{40}$/i.test(sha))continue;
+   const checks=await api("/repos/"+owner+"/"+repo+"/commits/"+sha+"/check-runs?per_page=100");
+   const checkRuns=Array.isArray(checks.check_runs)?checks.check_runs:[];
+   const failed=checkRuns.some(check=>check.status==="completed"&&!["success","neutral","skipped"].includes(check.conclusion));
+   const allDone=checkRuns.length>0&&checkRuns.every(check=>check.status==="completed");
+   const ciState=failed?"failure":allDone?"success":"pending";
+   const merged=Boolean(pull.merged),prState=merged?"merged":String(pull.state||"unknown");
+   const checkedAt=new Date().toISOString();
+   const previous=await env.DB.prepare("SELECT payload_json FROM agent_job_events WHERE tenant_id=? AND job_id=? AND event_type='pull_request_ci_status' ORDER BY created_at DESC LIMIT 1").bind(tenant,row.job_id).first();
+   let prior={};try{prior=JSON.parse(previous?.payload_json||"{}")}catch{}
+   if(prior.ci_state===ciState&&prior.pr_state===prState&&prior.merged===merged)continue;
+   const monitoring={ci_state:ciState,pr_state:prState,merged,checks_count:checkRuns.length,checked_at:checkedAt,pull_request_url:execution.pull_request_url||pull.html_url};
+   const nextOutput={...output,ci_monitoring:monitoring};
+   const statements=[
+    env.DB.prepare("UPDATE agent_runs SET output_json=? WHERE id=? AND tenant_id=?").bind(JSON.stringify(nextOutput),row.run_id,tenant),
+    env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'pull_request_ci_status',?)").bind(crypto.randomUUID(),tenant,row.job_id,JSON.stringify(monitoring))
+   ];
+   if(merged&&ciState==="success"){
+    statements.push(env.DB.prepare("UPDATE tasks SET status='completed',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("UPDATE manager_assignments SET status='completed',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
+    statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_merged','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
+   }
+   await env.DB.batch(statements);processed++;
+  }catch(error){
+   // A single unavailable or malformed PR must not stop other scheduled tasks.
+  }
+ }
+ return {processed};
+}
+
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
+ if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
  await env.DB.prepare("UPDATE agent_jobs SET status=CASE WHEN attempt_count>=max_attempts THEN 'failed' ELSE 'queued' END,worker_id=NULL,lease_expires_at=NULL,next_attempt_at=NULL,last_error_code='lease_expired',updated_at=? WHERE tenant_id=? AND status='running' AND lease_expires_at<?").bind(now,tenant,now).run();
  await env.DB.prepare("UPDATE tasks SET status=CASE WHEN EXISTS(SELECT 1 FROM agent_jobs j WHERE j.tenant_id=tasks.tenant_id AND j.task_id=tasks.id AND j.status='failed') THEN 'failed' ELSE 'queued' END,updated_at=? WHERE tenant_id=? AND status='running' AND id IN (SELECT task_id FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','failed') AND last_error_code='lease_expired')").bind(now,tenant,tenant).run();
  let processed=0;
