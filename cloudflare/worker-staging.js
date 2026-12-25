@@ -18,7 +18,7 @@ export async function executeGithubPullRequest(env,connection,task,agent,directi
  if(existingPull){
   if(existingPull.state==="closed"&&!existingPull.merged)throw new Error("github_existing_pull_request_closed");
   const existingHeadSha=String(existingPull.head?.sha||"").toLowerCase();
-  const recordedCommit=String(existingPull.body||"").match(/(?:^|\\n)- Commit SHA: ([a-f0-9]{40})(?:\\n|$)/i)?.[1]?.toLowerCase()||"";
+  const recordedCommit=String(existingPull.body||"").match(/(?:^|\n)- Commit SHA: ([a-f0-9]{40})(?:\n|$)/i)?.[1]?.toLowerCase()||"";
   if(!recordedCommit||recordedCommit!==existingHeadSha)throw new Error("github_existing_pull_request_commit_unverifiable");
   return {repository:owner+"/"+repo,branch:String(existingPull.head?.ref||branch),base_branch:String(existingPull.base?.ref||base),commit_sha:recordedCommit,pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
  }
