@@ -58,11 +58,34 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
   return { DB, calls };
 }
 
-function ownerRequest(path, method = 'GET', body) {
+
+function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] };
+      calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
+          return { n: 0, kill_switch_enabled: 0, max_parallel_agents: 3, daily_cost_limit_minor: 0, daily_cost_currency: 'USD', require_approval_for_external_actions: 1 };
+        },
+        async all() { return { results: [] }; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
+function ownerRequest(path, method = 'GET', body, cookieName = '__Host-oqv_stage_session') {
   return new Request('https://example.test' + path, {
     method,
     headers: {
-      Cookie: '__Host-oqv_stage_session=' + testOwnerToken,
+      Cookie: cookieName + '=' + testOwnerToken,
       Origin: 'https://example.test',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
@@ -208,6 +231,55 @@ test('approval API rejects unauthenticated writes and malformed decisions', asyn
   const env = mockApprovalEnv('tenant-alpha');
   const bad = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', { id: 'bad', decision: 'approved' }), env, {});
   assert.equal(bad.status, 400);
+});
+
+test('public preview summary remains environment-scoped and does not depend on an owner session', async () => {
+  const env = mockTenantScopeEnv('tenant-zeta');
+  const response = await stagingWorker.fetch(new Request('https://example.test/api/preview/summary'), env, {});
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.environment, 'staging');
+  assert.equal(body.production_data_copied, false);
+  assert.ok(env.calls.some(x => x.params.includes('oqv-stage-primary')));
+});
+
+test('owner read APIs consistently use the authenticated tenant context on both Workers', async () => {
+  const paths = ['/api/owner/summary', '/api/owner/runtime-controls', '/api/owner/jobs', '/api/owner/agents', '/api/owner/tasks', '/api/owner/approvals', '/api/owner/wallet', '/api/owner/audit', '/api/owner/managers', '/api/owner/projects', '/api/owner/environments', '/api/owner/manager-access', '/api/owner/workspaces'];
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    for (const path of paths) {
+      const env = mockTenantScopeEnv('tenant-zeta');
+      const response = await worker.fetch(ownerRequest(path, 'GET', undefined, cookie), env, {});
+      assert.ok([200, 503].includes(response.status), name + ' ' + path + ': ' + response.status);
+      const tenantQueries = env.calls.filter(x => x.sql.includes('tenant_id=?'));
+      assert.ok(tenantQueries.some(x => x.params.includes('tenant-zeta')), name + ' ' + path + ': missing authenticated tenant binding');
+      assert.ok(!env.calls.some(x => x.sql.includes('oqv-stage-primary') || x.sql.includes('oqv-primary')), name + ' ' + path + ': hard-coded environment tenant leaked into owner API query');
+      for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
+    }
+  }
+});
+
+test('owner create APIs bind tenant id into every inserted business and audit record', async () => {
+  const cases = [
+    ['/api/owner/managers', { display_name: 'Manager Zeta', internal_label: 'zeta', role_title: 'Operations', private_owner_notes: '' }, 'INSERT INTO ai_managers'],
+    ['/api/owner/projects', { name: 'Tenant Zeta Project', description: 'Scoped project' }, 'INSERT INTO projects'],
+    ['/api/owner/environments', { project_id: 'project-zeta', environment: 'staging', config_json: '{}' }, 'INSERT INTO project_environments'],
+    ['/api/owner/manager-access', { manager_id: 'manager-zeta', project_id: 'project-zeta', access_level: 'work' }, 'INSERT INTO manager_project_access'],
+    ['/api/owner/workspaces', { project_id: 'project-zeta', workspace_type: 'repository', location_uri: 'https://github.com/example/repo', label: 'Repository' }, 'INSERT INTO project_workspaces'],
+  ];
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    for (const [path, body, marker] of cases) {
+      const env = mockTenantScopeEnv('tenant-zeta');
+      const response = await worker.fetch(ownerRequest(path, 'POST', body, cookie), env, {});
+      assert.ok([200, 201].includes(response.status), name + ' ' + path + ': ' + response.status + ' ' + JSON.stringify(await response.clone().json()));
+      const insert = env.calls.find(x => x.sql.includes(marker));
+      assert.ok(insert, name + ' ' + path + ': missing insert');
+      assert.ok(insert.params.includes('tenant-zeta'), name + ' ' + path + ': insert missing tenant binding');
+      const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events')) ;
+      assert.ok(audit, name + ' ' + path + ': missing audit insert');
+      assert.ok(audit.params.includes('tenant-zeta'), name + ' ' + path + ': audit insert missing tenant binding');
+      for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
+    }
+  }
 });
 
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
