@@ -200,8 +200,8 @@ test('owner feature controls reject unauthenticated changes and keep integration
 
 test('manager administration page renders and protected manager APIs require owner auth', async () => {
   const page = await stagingWorker.fetch(new Request('https://example.test/owner/managers'), mockEnv(), {});
-  assert.equal(page.status, 200);
-  assert.match(await page.text(), /إدارة/);
+  assert.equal(page.status, 302);
+  assert.equal(new URL(page.headers.get('location')).pathname, '/owner');
   const read = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access'), mockEnv(), {});
   assert.equal(read.status, 401);
   const revoke = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access/revoke', {
