@@ -1481,3 +1481,10 @@ test('Personal Director task status mutation rejects invalid states and foreign/
  const missing = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: '22222222-2222-4222-8222-222222222222', status: 'completed' }), mockUserTaskEnv({ taskChanges: 0 }), {});
  assert.equal(missing.status, 404);
 });
+
+
+test('Owner approval UI explains the missing GitHub secret instead of a generic failure', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('أضف سر GITHUB_TOKEN إلى Worker في Cloudflare قبل اعتماد كتابة المستودع.'));
+});
