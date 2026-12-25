@@ -93,6 +93,19 @@ function ownerRequest(path, method = 'GET', body, cookieName = '__Host-oqv_stage
   });
 }
 
+test('owner dashboard embedded JavaScript parses on both Workers after approval UI changes', async () => {
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    const response = await worker.fetch(ownerRequest('/owner', 'GET', undefined, cookie), mockTenantScopeEnv('tenant-zeta'), {});
+    assert.equal(response.status, 200, name);
+    const html = await response.text();
+    assert.match(html, /طلبات الموافقة/, name + ': approval section');
+    assert.match(html, /approvalDecision/, name + ': approval decision controls');
+    const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].map(match => match[1]);
+    assert.ok(scripts.length > 0, name + ': expected inline dashboard script');
+    for (const script of scripts) assert.doesNotThrow(() => new Function(script), name + ': dashboard script syntax');
+  }
+});
+
 test('staging dedicated Arabic user login page renders accessible credential and provider states', async () => {
   const response = await stagingWorker.fetch(new Request('https://example.test/login'), mockEnv(), {});
   assert.equal(response.status, 200);
