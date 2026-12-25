@@ -286,3 +286,16 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - The GitHub executor can create a bounded branch/commit/Pull Request for a connected project, including targeted edits to the large Staging Worker source. It still requires a configured Worker secret and project connection before a real repository task can run.
 - Current live Staging secret read-back is empty (`secret_names=[]`); no project repository is connected. The owner panel should therefore show GitHub as not configured. No repository-write end-to-end test has been claimed.
 - Manager→employee plan-only E2E remains verified on Staging as described above. Production code and D1 have not been changed.
+
+
+## 2026-12-26 — Personal Director and Staging Worker v128
+
+- PR #45 adds user-owned Personal Director tasks with tenant/user-scoped list and status APIs, a separate task event ledger, and task creation from the personal chat only on explicit user requests. The personal task store is separate from owner workforce tasks and manager assignments.
+- PR #47 adds browser-native Egyptian Arabic speech-to-text to the user PWA. Speech is converted locally to text; audio is not uploaded or stored by this feature.
+- The Owner Executive Director remains embedded in both `/owner/assistant` and the owner control-center PWA at `/owner/app`. Owner chat continues to support discussion, explicit execution requests, task dispatch, and permanent directives; the owner PWA manifest now launches the control center.
+- Migration `0024_personal_director_tasks.sql` is applied to Staging D1 and recorded as migration 24. Both personal task tables and their ownership columns were read back successfully.
+- Staging Worker v128 is deployed at 100% traffic from main commit `262de051ede5453c246d4fead92fc07d905c1bd3`. The deployment retains only the existing AI and Staging D1 bindings. Production Worker and Production D1 are unchanged.
+- CI main run `51861306392` passed type-check, Vitest, Staging/Production syntax, Worker runtime tests, and Staging smoke checks. Additional personal API smoke checks are added in the follow-up workflow change below.
+- Employee dispatch and scheduled processing now require agent status `active`; planned agents are no longer treated as ready employees. Currently only the software engineer record is active. Other specialist agents remain planned until their capabilities and integrations are actually provisioned.
+- Real repository-writing remains blocked: Staging Worker secret `GITHUB_TOKEN` is absent and `project_repository_connections` has no connected repository. Do not claim that the GitHub executor has created a real PR from a scheduled employee task.
+- Public registration/email recovery, media uploads, video generation, live audio/video, real payments/withdrawals, and full autonomous multi-agent execution remain disabled or incomplete. No Production promotion occurred.
