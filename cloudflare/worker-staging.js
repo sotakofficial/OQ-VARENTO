@@ -4,7 +4,7 @@ async function loadOwnerDirectives(env,tenant,scope){
  return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
 }
 
-export async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
+export export async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
  if(!env.GITHUB_TOKEN)throw new Error("github_token_not_configured");
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||"");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_repository_binding");
@@ -17,7 +17,10 @@ export async function executeGithubPullRequest(env,connection,task,agent,directi
  const existingPull=Array.isArray(existingPulls)?existingPulls[0]:null;
  if(existingPull){
   if(existingPull.state==="closed"&&!existingPull.merged)throw new Error("github_existing_pull_request_closed");
-  return {repository:owner+"/"+repo,branch:String(existingPull.head?.ref||branch),base_branch:String(existingPull.base?.ref||base),commit_sha:String(existingPull.head?.sha||""),pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
+  const existingHeadSha=String(existingPull.head?.sha||"").toLowerCase();
+  const recordedCommit=String(existingPull.body||"").match(/(?:^|\\n)- Commit SHA: ([a-f0-9]{40})(?:\\n|$)/i)?.[1]?.toLowerCase()||"";
+  if(!recordedCommit||recordedCommit!==existingHeadSha)throw new Error("github_existing_pull_request_commit_unverifiable");
+  return {repository:owner+"/"+repo,branch:String(existingPull.head?.ref||branch),base_branch:String(existingPull.base?.ref||base),commit_sha:recordedCommit,pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
  }
  const ref=await api("/repos/"+owner+"/"+repo+"/git/ref/heads/"+encodeURIComponent(base));
  const baseCommit=await api("/repos/"+owner+"/"+repo+"/git/commits/"+ref.object.sha);
@@ -82,7 +85,7 @@ export async function executeGithubPullRequest(env,connection,task,agent,directi
  const newTree=await api("/repos/"+owner+"/"+repo+"/git/trees","POST",{base_tree:baseCommit.tree.sha,tree:entries});
  const commit=await api("/repos/"+owner+"/"+repo+"/git/commits","POST",{message:"AI task: "+String(task.title).slice(0,60),tree:newTree.sha,parents:[ref.object.sha]});
  await api("/repos/"+owner+"/"+repo+"/git/refs/heads/"+encodeURIComponent(branch),"PATCH",{sha:commit.sha});
- const pr=await api("/repos/"+owner+"/"+repo+"/pulls","POST",{title:"[OQ VARENTO] "+String(task.title).slice(0,180),head:branch,base,body:"## Automated implementation proposal\n\n"+String(plan.summary||"تم إعداد تعديل آلي للمهمة.").slice(0,3000)+"\n\n- Task: "+task.id+"\n- Agent: "+agent.name+" ("+agent.role+")\n- Manager: "+String(task.manager_name||"غير محدد")+"\n- Changed files: "+[...modified.keys()].join(", ")+"\n\n**لم يتم الدمج أو النشر.** شغّل GitHub Actions فحوص Pull Request، وتتطلب مراجعة بشرية قبل الدمج."});
+ const pr=await api("/repos/"+owner+"/"+repo+"/pulls","POST",{title:"[OQ VARENTO] "+String(task.title).slice(0,180),head:branch,base,body:"## Automated implementation proposal\n\n"+String(plan.summary||"تم إعداد تعديل آلي للمهمة.").slice(0,3000)+"\n\n- Task: "+task.id+"\n- Commit SHA: "+commit.sha+"\n- Agent: "+agent.name+" ("+agent.role+")\n- Manager: "+String(task.manager_name||"غير محدد")+"\n- Changed files: "+[...modified.keys()].join(", ")+"\n\n**لم يتم الدمج أو النشر.** شغّل GitHub Actions فحوص Pull Request، وتتطلب مراجعة بشرية قبل الدمج."});
  return {repository:owner+"/"+repo,branch,base_branch:base,commit_sha:commit.sha,pull_request_number:pr.number,pull_request_url:pr.html_url,changed_files:[...modified.keys()],summary:String(plan.summary||"").slice(0,3000),ci_expected:"pull_request"};
 }
 export async function pollGithubPullRequestChecks(env,tenant){
