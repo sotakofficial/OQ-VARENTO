@@ -484,7 +484,7 @@ test('Arabic login page exposes a working password recovery form and both user r
 
 
 test('owner app route serves the integrated owner dashboard and AI chat shell', async () => {
-  const response = await stagingWorker.fetch(new Request('https://example.test/owner/app'), mockOwnerEnv(), {});
+  const response = await stagingWorker.fetch(ownerRequest('/owner/app'), mockOwnerEnv(), {});
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /OWNER CONTROL CENTER/);
@@ -495,7 +495,7 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
 });
 
 test('production source includes the owner app route and integrated assistant', async () => {
-  const response = await productionWorker.fetch(new Request('https://example.test/owner/app'), mockOwnerEnv(), {});
+  const response = await productionWorker.fetch(ownerRequest('/owner/app', 'GET', undefined, '__Host-oqv_prod_session'), mockOwnerEnv(), {});
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /OWNER CONTROL CENTER/);
