@@ -7,6 +7,7 @@ import productionWorker from "../cloudflare/worker-production.js";
 
 
 const testOwnerToken = 'ab'.repeat(32);
+const testUserToken = 'cd'.repeat(32);
 const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
 function mockOwnerEnv() {
   return {
@@ -79,6 +80,41 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
     async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
   };
   return { DB, calls };
+}
+
+
+function mockUserChatEnv({ quotaChanges = 1, aiFails = false } = {}) {
+  const calls = [];
+  let aiCalls = 0;
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] };
+      calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes("FROM feature_flags WHERE key='user_chat'")) return { enabled: 1, mode: 'active' };
+          if (sql.includes('FROM conversations WHERE id=?')) return null;
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { meta: { changes: sql.includes('reserved_neurons=reserved_neurons+100') ? quotaChanges : 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  const AI = { async run(model, input) { aiCalls++; if (aiFails) throw new Error('simulated_ai_failure'); return { choices: [{ message: { content: 'رد اختباري للمستخدم.' } }], usage: { prompt_tokens: 9, completion_tokens: 6, neurons: 42 } }; } };
+  return { DB, AI, calls, get aiCalls() { return aiCalls; } };
+}
+
+function userChatRequest(path, body) {
+  return new Request('https://example.test' + path, {
+    method: 'POST',
+    headers: { Origin: 'https://example.test', Cookie: '__Host-oqv_user_session=' + testUserToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 function ownerRequest(path, method = 'GET', body, cookieName = '__Host-oqv_stage_session') {
@@ -318,6 +354,50 @@ test('owner create APIs bind tenant id into every inserted business and audit re
       for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
+});
+
+test('verified user chat creates and persists a tenant-bound conversation on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserChatEnv();
+    const response = await worker.fetch(userChatRequest('/api/user/chat', { message: 'ساعدني في تنظيم مشروعي' }), env, {});
+    assert.equal(response.status, 200, name);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.reply, 'رد اختباري للمستخدم.');
+    assert.equal(body.attachments_supported, false);
+    assert.ok(body.conversation_id);
+    assert.equal(env.aiCalls, 1);
+    const conversation = env.calls.find(x => x.sql.startsWith('INSERT INTO conversations')) ;
+    assert.ok(conversation);
+    assert.equal(conversation.params[1], 'tenant-user-a');
+    assert.equal(conversation.params[2], 'user-1');
+    const userMessage = env.calls.find(x => x.sql.includes("VALUES(?,?,'user',?,'text','[]')"));
+    assert.ok(userMessage);
+    const assistantMessage = env.calls.find(x => x.sql.includes("VALUES(?,?,'assistant',?,'text','[]',?,?,?)"));
+    assert.ok(assistantMessage);
+    assert.equal(assistantMessage.params[2], 'رد اختباري للمستخدم.');
+  }
+});
+
+test('user chat rejects unauthenticated, cross-origin, and foreign conversation requests', async () => {
+  const unauth = await stagingWorker.fetch(new Request('https://example.test/api/user/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) }), mockEnv(), {});
+  assert.equal(unauth.status, 401);
+  const crossOrigin = await stagingWorker.fetch(new Request('https://example.test/api/user/chat', { method: 'POST', headers: { Origin: 'https://attacker.example', Cookie: '__Host-oqv_user_session=' + testUserToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) }), mockUserChatEnv(), {});
+  assert.equal(crossOrigin.status, 403);
+  const foreign = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello', conversation_id: 'foreign-conversation-id' }), mockUserChatEnv(), {});
+  assert.equal(foreign.status, 404);
+});
+
+test('user chat quota denial skips inference and AI failures release reserved quota', async () => {
+  const quota = mockUserChatEnv({ quotaChanges: 0 });
+  const limited = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), quota, {});
+  assert.equal(limited.status, 429);
+  assert.equal(quota.aiCalls, 0);
+  const failed = mockUserChatEnv({ aiFails: true });
+  const unavailable = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), failed, {});
+  assert.equal(unavailable.status, 503);
+  assert.equal(failed.aiCalls, 1);
+  assert.ok(failed.calls.some(x => x.sql.includes('reserved_neurons=MAX(0,reserved_neurons-100)')));
 });
 
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
