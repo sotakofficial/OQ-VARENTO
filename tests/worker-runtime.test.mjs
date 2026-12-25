@@ -87,3 +87,23 @@ test('tenant-bound session migration exists and revokes legacy sessions', async 
   assert.match(migration, /SET revoked_at/);
   assert.match(migration, /VALUES \(16, 'tenant_bound_auth_sessions'\)/);
 });
+
+
+test('JSON request parsing enforces byte limits even without Content-Length', async () => {
+  const body = JSON.stringify({ email: 'x'.repeat(5000) });
+  const request = new Request('https://example.test/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body,
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'body_too_large');
+});
+
+test('task runner claims queued work with an atomic conditional update', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /UPDATE tasks SET status=\?,agent_id=\?,updated_at=\? WHERE id=\? AND status IN \(\?,\?\)/);
+  assert.match(source, /claimed\.meta\.changes!==1/);
+});
