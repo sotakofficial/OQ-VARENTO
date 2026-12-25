@@ -54,7 +54,7 @@ Never point a deployment at the wrong D1 database. Never commit secrets, bootstr
 
 ## Current status
 
-The staging and production Workers use separate D1 databases. The latest staging release includes verified registration scaffolding, owner feature controls, manager/project/environment administration, and expanded tenant-scope guards. It must pass the live staging smoke gate before promotion to production. The latest staging release passed its live smoke gate and has been promoted to production; the post-deployment production smoke run is tracked in `docs/STATUS.md`. See `docs/STATUS.md` for exact deployment IDs and remaining blockers.
+The staging and production Workers use separate D1 databases. The latest staging release includes verified registration scaffolding, owner feature controls, manager/project/environment administration, and expanded tenant-scope guards. It must pass the live staging smoke gate before promotion to production. The latest staging release passed its live smoke gate, was promoted to production, and passed the post-deployment production smoke suite. See `docs/STATUS.md` for exact deployment IDs and remaining blockers. See `docs/STATUS.md` for exact deployment IDs and remaining blockers.
 
 ## Current implementation limits
 
