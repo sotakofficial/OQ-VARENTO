@@ -186,6 +186,36 @@ function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member' } 
   return { DB, AI, calls, get aiCalls() { return aiCalls; } };
 }
 
+
+function mockUserTaskEnv({ role = 'member', taskChanges = 1, tasks = [] } = {}) {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role, tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          return null;
+        },
+        async all() { if (sql.includes('FROM user_personal_tasks')) return { results: tasks }; return { results: [] }; },
+        async run() { return { meta: { changes: taskChanges } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
+function userTaskRequest(path, method = 'GET', body) {
+  return new Request('https://example.test' + path, {
+    method,
+    headers: { Origin: 'https://example.test', Cookie: '__Host-oqv_user_session=' + testUserToken, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
 function userChatRequest(path, body) {
   return new Request('https://example.test' + path, {
     method: 'POST',
@@ -1405,4 +1435,49 @@ test('Personal Director can update only the authenticated user task state on exp
  assert.ok(source.includes('WHERE id=? AND tenant_id=? AND user_id=?'));
  assert.ok(source.includes('task_updated:taskUpdated'));
  assert.ok(source.includes('source:"personal_director"'));
+});
+
+test('Personal Director task list is authenticated and tenant/user scoped on both Workers', async () => {
+ for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+  const env = mockUserTaskEnv({ tasks: [{ id: 'task-own', title: 'My task', status: 'open', priority: 3 }] });
+  const response = await worker.fetch(userTaskRequest('/api/user/tasks'), env, {});
+  assert.equal(response.status, 200, name);
+  const body = await response.json();
+  assert.equal(body.tasks[0].id, 'task-own');
+  const query = env.calls.find(x => x.sql.includes('FROM user_personal_tasks'));
+  assert.ok(query, name + ': personal task query missing');
+  assert.deepEqual(query.params, ['tenant-user-a', 'user-1'], name + ': tenant/user scope');
+ }
+});
+
+test('Personal Director task list rejects unauthenticated access and viewer task mutation', async () => {
+ const unauth = await stagingWorker.fetch(new Request('https://example.test/api/user/tasks'), mockEnv(), {});
+ assert.equal(unauth.status, 401);
+ const env = mockUserTaskEnv({ role: 'viewer' });
+ const response = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: '11111111-1111-4111-8111-111111111111', status: 'completed' }), env, {});
+ assert.equal(response.status, 403);
+ assert.equal((await response.json()).error, 'read_only_role');
+ assert.ok(!env.calls.some(x => x.sql.startsWith('UPDATE user_personal_tasks')));
+});
+
+test('Personal Director task status changes bind the authenticated user and record an event', async () => {
+ const env = mockUserTaskEnv();
+ const taskId = '11111111-1111-4111-8111-111111111111';
+ const response = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: taskId, status: 'completed' }), env, {});
+ assert.equal(response.status, 200);
+ assert.deepEqual(await response.json(), { ok: true, id: taskId, status: 'completed' });
+ const update = env.calls.find(x => x.sql.startsWith('UPDATE user_personal_tasks'));
+ assert.ok(update);
+ assert.deepEqual(update.params.slice(0, 4), ['completed', update.params[1], taskId, 'tenant-user-a']);
+ assert.equal(update.params[4], 'user-1');
+ const event = env.calls.find(x => x.sql.includes('INSERT INTO user_personal_task_events'));
+ assert.ok(event);
+ assert.deepEqual(event.params.slice(1, 4), ['tenant-user-a', 'user-1', taskId]);
+});
+
+test('Personal Director task status mutation rejects invalid states and foreign/missing tasks', async () => {
+ const invalid = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: '11111111-1111-4111-8111-111111111111', status: 'deleted' }), mockUserTaskEnv(), {});
+ assert.equal(invalid.status, 400);
+ const missing = await stagingWorker.fetch(userTaskRequest('/api/user/tasks', 'PATCH', { id: '22222222-2222-4222-8222-222222222222', status: 'completed' }), mockUserTaskEnv({ taskChanges: 0 }), {});
+ assert.equal(missing.status, 404);
 });
