@@ -52,6 +52,7 @@ function mockEnv() {
           bind() { return statement; },
           async first() {
             if (sql.includes("sqlite_master")) return { n: 46 };
+            if (sql.includes("COUNT(*) n FROM tenant_memberships")) return { n: 0 };
             return null;
           },
           async all() { return { results: [] }; },
@@ -185,6 +186,45 @@ test('all authentication surfaces enforce a six-character password minimum', asy
     assert.match(source, /next\.length<6/);
     assert.match(source, /minlength="6"/);
     assert.doesNotMatch(source, /password\.length<12|next\.length<12|minlength="12"/);
+  }
+});
+
+test('six-character password boundary is enforced at owner bootstrap and reset runtime routes', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const send = async (path, body) => worker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: JSON.stringify(body),
+    }), mockEnv(), {});
+
+    const bootstrapBase = {
+      token: 'ab'.repeat(32),
+      email: 'owner@example.test',
+      display_name: 'Test Owner',
+      confirm_password: '12345',
+    };
+    const tooShortBootstrap = await send('/api/auth/bootstrap', {
+      ...bootstrapBase, password: '12345',
+    });
+    assert.equal(tooShortBootstrap.status, 400, name + ': five-character bootstrap password must be rejected');
+    assert.equal((await tooShortBootstrap.json()).error, 'invalid_input_requirements');
+    const sixCharBootstrap = await send('/api/auth/bootstrap', {
+      ...bootstrapBase, password: '123456', confirm_password: '123456',
+    });
+    assert.equal(sixCharBootstrap.status, 403, name + ': six-character password must pass validation and reach one-time token verification');
+    assert.equal((await sixCharBootstrap.json()).error, 'invalid_or_expired_bootstrap_token');
+
+    const resetBase = { email: 'owner@example.test', code: '123456', confirm_password: '12345' };
+    const tooShortReset = await send('/api/auth/reset-password', {
+      ...resetBase, new_password: '12345',
+    });
+    assert.equal(tooShortReset.status, 400, name + ': five-character reset password must be rejected');
+    assert.equal((await tooShortReset.json()).error, 'invalid_reset_input');
+    const sixCharReset = await send('/api/auth/reset-password', {
+      ...resetBase, new_password: '123456', confirm_password: '123456',
+    });
+    assert.equal(sixCharReset.status, 400, name + ': six-character password must pass validation and reach account lookup');
+    assert.equal((await sixCharReset.json()).error, 'invalid_or_expired_code');
   }
 });
 
