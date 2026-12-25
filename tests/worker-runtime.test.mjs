@@ -1541,3 +1541,5 @@ test('GitHub PR monitor never completes a task while checks are pending or faili
  const originalFetch=globalThis.fetch;globalThis.fetch=async url=>({ok:true,status:200,async text(){return String(url).includes('/pulls/78')?JSON.stringify({state:'open',merged:false,head:{sha:'b'.repeat(40),ref:'task-branch',repo:{full_name:'sotakofficial/OQ-VARENTO'}},base:{ref:'main'}}):JSON.stringify({total_count:1,check_runs:[{status:'in_progress',conclusion:null}]})}});
  try{const {pollGithubPullRequestChecks}=await import('../cloudflare/worker-staging.js');const result=await pollGithubPullRequestChecks(env,'tenant-a');assert.equal(result.processed,1);assert.ok(!calls.some(x=>x.sql.startsWith('UPDATE tasks SET status=\'done\'')));assert.ok(calls.some(x=>x.sql.includes('pull_request_ci_status')))}finally{globalThis.fetch=originalFetch}
 });
+
+// End of GitHub PR monitor regression coverage.
