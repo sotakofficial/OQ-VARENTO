@@ -485,3 +485,15 @@ test('background job control transitions are tenant-scoped, audited, and never c
     assert.match(source, /api\/owner\/jobs\?id=/);
   }
 });
+
+test('owner assistant history is persisted and scoped to the authenticated owner tenant', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /owner_assistant_conversations WHERE id=\? AND tenant_id=\? AND owner_user_id=\?/);
+  assert.match(source, /owner_assistant_messages WHERE conversation_id=\? AND tenant_id=\? AND owner_user_id=\?/);
+  assert.match(source, /INSERT INTO owner_assistant_messages/);
+  assert.match(source, /conversation_id:conv\.id/);
+  const migration = await readFile(new URL('../migrations/0021_owner_assistant_persistent_conversations.sql', import.meta.url), 'utf8');
+  assert.match(migration, /FOREIGN KEY\(conversation_id,tenant_id,owner_user_id\)/);
+  assert.match(migration, /trg_owner_assistant_message_scope/);
+});
