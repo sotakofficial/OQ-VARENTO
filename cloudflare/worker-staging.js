@@ -350,7 +350,8 @@ if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  ]);}catch(e){await env.DB.prepare("UPDATE tasks SET status=?,agent_id=NULL,updated_at=? WHERE id=? AND status=?").bind("queued",new Date().toISOString(),task.id,"running").run();return Response.json({error:"task_claim_setup_failed"},{status:503,headers:sec})}
  try{
  const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
- const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";const directiveContext=await loadOwnerDirectives(env,user.tenant_id,directiveScope);\n {role:"system",content:"أنت موظف متخصص في منظومة OQ VARENTO. حلل المهمة وأخرج خطة عمل عملية بالعربية: ملخص، خطوات دقيقة، مخاطر واعتماديات، ومعايير قبول قابلة للاختبار. لا تدّع تنفيذ تغييرات أو نشر أو دفع لم تنفذها أداة فعلية."+(directiveContext?"\\n\\nتعليمات المالك الملزمة لهذه الفئة:\\n"+directiveContext:"")},
+ const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";const directiveContext=await loadOwnerDirectives(env,user.tenant_id,directiveScope);
+ {role:"system",content:"أنت موظف متخصص في منظومة OQ VARENTO. حلل المهمة وأخرج خطة عمل عملية بالعربية: ملخص، خطوات دقيقة، مخاطر واعتماديات، ومعايير قبول قابلة للاختبار. لا تدّع تنفيذ تغييرات أو نشر أو دفع لم تنفذها أداة فعلية."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة:\n"+directiveContext:"")},
  {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+task.title+". التفاصيل: "+(task.description||"غير محددة")}
  ],max_tokens:1600,temperature:0.25});
  const answer=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();if(!answer)throw new Error("empty_model_response");
