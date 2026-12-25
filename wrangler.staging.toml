@@ -1,0 +1,13 @@
+name = "oq-varento-staging"
+main = "cloudflare/worker-staging.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+usage_model = "standard"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "oq-varento-staging"
+database_id = "18e957dd-af51-4500-a2e0-e7c6571abc7b"
+
+[ai]
+binding = "AI"
