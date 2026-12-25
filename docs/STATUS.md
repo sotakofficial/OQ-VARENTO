@@ -16,8 +16,8 @@ Latest staging release:
 - Traffic: 100%
 
 Latest production release:
-- Deployment: `ce4842e0-a9fc-439d-b3fe-b9195f019c82`
-- Version: `b5ca786d-6a55-4a26-85b9-98edca717a8d`
+- Deployment: `d74a7f60-15ef-4f08-b543-d9fe23d2eab5`
+- Version: `fa1f0ae8-7e77-4dd7-b400-36dc26bd2e6d`
 - Traffic: 100%
 
 Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
@@ -67,7 +67,7 @@ GitHub Actions run `51707229122` passed:
 - Worker runtime tests, including authenticated owner manager/project/environment workflows
 - live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
 
-Important timing: the production smoke portion of run `51707229122` completed at 02:11:26 UTC, six seconds before the new production deployment at 02:11:32 UTC. A new post-deployment production smoke run is required; it is triggered by the latest status update commit.
+GitHub Actions run `51707660037` passed after the corrected production deployment. It completed dependency installation, TypeScript typecheck, Vitest, staging/production Worker syntax, runtime tests, live staging smoke tests, and live production smoke tests. Production health, homepage/PWA, and owner-route protection all passed against the current production release.
 
 ## Owner activation still required
 
@@ -92,7 +92,7 @@ No staging password hash or session was copied into production. Never send the b
 
 ## Next execution order
 
-1. Complete post-deployment production smoke tests for the new Worker release.
+1. Complete production owner bootstrap and verify login/logout/password change.
 2. Complete production owner bootstrap and verify login/logout/password change.
 3. Configure and verify email delivery before opening registration.
 4. Implement GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
