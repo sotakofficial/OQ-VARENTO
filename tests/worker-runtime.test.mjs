@@ -1237,3 +1237,27 @@ test('owner executive manager identity and directive controls are embedded in th
     assert.match(source, /\+assistantHtml\+/);
   }
 });
+
+
+test('GitHub-backed task execution creates reviewed pull requests and never auto-merges', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ const migration = await readFile(new URL('../migrations/0023_project_scoped_github_execution_targets.sql', import.meta.url), 'utf8');
+ assert.match(source, /async function executeGithubPullRequest/);
+ assert.match(source, /github_token_not_configured/);
+ assert.match(source, /pull_request_created/);
+ assert.ok(source.includes('/pulls'));
+ assert.match(source, /لم يتم الدمج أو النشر/);
+ assert.match(source, /project_repository_connections/);
+ assert.match(migration, /trg_project_repository_connections_scope_insert/);
+ assert.match(migration, /SELECT 23,'project_scoped_github_execution_targets'/);
+});
+
+test('project repository connection APIs are owner-only', async () => {
+ for (const method of ['GET','POST']) {
+  const response = await stagingWorker.fetch(new Request('https://example.test/api/owner/project-repositories', {
+   method, headers:{'Content-Type':'application/json',Origin:'https://example.test'}, body:method==='POST'?'{}':undefined,
+  }), mockEnv(), {});
+  assert.equal(response.status,401,'unauthenticated repository API '+method);
+ }
+});
