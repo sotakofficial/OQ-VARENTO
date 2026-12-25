@@ -369,3 +369,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging Worker v136 is deployed at 100%; Cloudflare read-back confirms the active deployment. The main CI run after v136 deployment is pending its smoke result.
 - The Staging Worker secret list is still empty (`[]`), so the real GitHub executor and CI poller remain gated; no repository-write E2E is claimed.
 - Production Worker and D1 remain unchanged.
+
+
+## 2026-12-26 — Staging Worker v137 and GitHub monitor hardening
+
+- PR #79 merged as `cca4d7b76142a7cb961c400e1bc0b82de6107ca8`.
+- The monitor now schedules oldest/least-recently-checked PRs first, refreshes the last-checked heartbeat without creating duplicate transition events, and requires at least one successful check-run before accepting CI success.
+- Existing PR recovery now requires the exact repository, base branch, and recorded commit SHA to match the task-scoped Pull Request; unverified or mismatched PRs fail closed.
+- Main CI run `51866871401` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production read-only smoke.
+- Staging Worker v137 is active at 100%; version `f9db35bc-962a-4984-baf0-9009d35ce451`, deployment `5945b128-7a0a-4189-a049-d7ebf9a64bce`, source main commit `d657a70c66c115821f5048ae5d37679aa48e7a41`.
+- Staging Worker secret read-back remains empty; there is no configured project repository connection. Real GitHub task execution and live PR polling therefore remain gated, despite the executor and monitor code being deployed and CI-tested.
+- Production Worker and Production D1 were not changed.

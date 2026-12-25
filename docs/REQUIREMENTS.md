@@ -59,3 +59,6 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 
 - Repository writes require `require_approval_for_external_actions=1` owner approval bound to the task and repository target; approved requests requeue the task and are consumed only after a PR is created. Production deployment and merge remain outside the worker's permissions.
 - Personal Director can create and update personal task status only within the authenticated user's tenant and account; user task events are recorded separately from owner workforce task events.
+
+
+2026-12-26: GitHub task Pull Request monitoring is hardened for fair scheduling, heartbeat refresh, successful-check evidence, and exact repository/base/commit recovery. PR #79 and main CI run `51866871401` passed; Staging Worker v137 is deployed. Live repository writes remain gated by the missing Staging GitHub secret and project repository connection.
