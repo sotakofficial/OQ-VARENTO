@@ -1,6 +1,6 @@
 # OQ VARENTO — verified project status
 
-Last checked: 2026-12-25
+Last checked: 2026-12-26
 
 ## Live infrastructure and releases
 
@@ -311,3 +311,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Owner Executive Director now receives a tenant-scoped live snapshot of managers, employees, projects, recent tasks, environments, repository connections, feature flags, runtime controls, and whether the GitHub secret is configured.
 - The one-time approval gate is implemented but has not been exercised against a real repository task: Staging still has no `GITHUB_TOKEN` Worker secret and no project repository connection. The owner approval endpoint refuses approval until the secret exists. No real Pull Request was created by the scheduled agent in this acceptance cycle.
 - Production Worker and Production D1 remain unchanged.
+
+
+## 2026-12-26 — Worker v130 specialist dispatch isolation
+
+- PR #53 adds Worker runtime acceptance tests for Personal Director task-list authorization, tenant/user scoping, viewer write denial, task status updates and event audit records, invalid states, and missing/foreign task rejection. The complete CI syntax job passed; Staging and Production smoke jobs were skipped for the PR event.
+- PR #56 fixes employee selection in the Staging scheduler. A manager-assigned inactive, missing, or non-employee agent is no longer silently replaced; fallback selection is limited to active specialist employee roles and excludes Personal Director/System Director roles.
+- Staging Worker v130 is deployed at 100% from the merged main source. Cloudflare read-back confirmed the active version/deployment.
+- Main CI run `51863774681` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production smoke after v130 deployment.
+- Production Worker and D1 remain unchanged. GitHub real repository execution remains blocked until Staging `GITHUB_TOKEN` and a project repository connection are configured.
