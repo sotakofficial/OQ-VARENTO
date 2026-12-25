@@ -360,3 +360,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging Worker v135 is active at 100%; version `26bd8984-6b9a-4293-ba6a-5f5a47816c15`, deployment `edfb0b51-6cff-41ab-8d6e-ac103e6bbaa5`, source main commit `a29b1940e7b917b78fd21977df56965ab3fbe3ba`.
 - The monitor safely no-ops until a Staging Worker secret `GITHUB_TOKEN` is configured. Cloudflare secret read-back is currently empty. No GitHub PR was polled against a live connected repository, so end-to-end CI status monitoring is implemented and tested with mocks but not yet verified against an actual project PR.
 - Production Worker and Production D1 remain unchanged.
+
+
+## 2026-12-26 — Staging Worker v136 GitHub execution safeguards
+
+- PR #74 makes repository task execution idempotent: deterministic task-scoped branches, reuse of an existing open/merged PR on retry, and explicit refusal to silently replace a closed unmerged PR.
+- PR #76 hardens the PR monitor: it checks the exact approved commit SHA, head repository/branch, and base branch before accepting CI completion; uses valid D1 terminal status `done`; cancels closed-unmerged PRs; marks merged PRs with failed checks as failed; and records audit outcomes.
+- Staging Worker v136 is deployed at 100%; Cloudflare read-back confirms the active deployment. The main CI run after v136 deployment is pending its smoke result.
+- The Staging Worker secret list is still empty (`[]`), so the real GitHub executor and CI poller remain gated; no repository-write E2E is claimed.
+- Production Worker and D1 remain unchanged.
