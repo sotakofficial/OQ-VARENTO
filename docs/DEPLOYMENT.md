@@ -8,29 +8,40 @@
 - Staging Worker: `oq-varento-staging`
 - Staging URL: https://oq-varento-staging.sotakofficial1.workers.dev
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
-- Both Workers have Cloudflare AI and D1 bindings. The two D1 databases are separate.
+- Both Workers have Cloudflare AI and separate D1 bindings.
 
 ## Source of truth
 
-`cloudflare/worker-staging.js` is the full staging Worker source retrieved from the deployed staging script.
+`cloudflare/worker-staging.js` is the full staging Worker source. Run `npm run prepare:production` to generate `cloudflare/worker-production.js`. The transform maps the staging tenant, cookie namespace, and environment labels to production and fails if staging-only identifiers remain.
 
-Run `npm run prepare:production` to generate `cloudflare/worker-production.js`. The preparation step maps the staging tenant, project, cookie namespace, and environment labels to their production counterparts and validates that no staging tenant identifiers remain.
+The D1 schema snapshot is `schema/current-d1-schema.sql`; it is for review/recovery only. Apply numbered migrations in `migrations/` in order. Historical versions 1–15 predate the checked-in migration files; see `migrations/README.md`. Migrations 16–19 are versioned and applied to both live databases.
 
-Never point production at the staging D1 database. Never copy staging sessions or raw credentials into production.
+## Release gate
 
-## Production release
+GitHub Actions runs:
+1. Node dependency install, TypeScript typecheck, and Vitest.
+2. Staging Worker syntax check and production Worker generation/syntax check.
+3. Worker runtime tests.
+4. Live staging smoke tests for health/D1, homepage/PWA, registration gating, and owner-route authorization.
+5. Live production smoke tests after the staging gate succeeds.
 
-1. Run syntax and acceptance checks.
-2. Review the generated production source.
-3. Confirm the production D1 schema is compatible.
-4. Deploy the generated Worker with the production D1 and AI bindings.
-5. Verify `/api/health`, the public homepage, and unauthenticated owner API rejection.
-6. Keep registration, payment collection, payouts, and autonomous external tool execution disabled until their integrations and controls are verified.
+Production release procedure:
+1. Deploy the exact staging source to the staging Worker.
+2. Require the latest CI staging smoke job to pass against that deployment.
+3. Generate the production Worker with `scripts/prepare-production.mjs`.
+4. Confirm production D1 compatibility and the production D1 binding.
+5. Deploy the exact tested source to `oq-varento-core`.
+6. Require live production health, homepage/PWA, registration-gate, and owner-route checks to pass.
+7. Record deployment/version IDs and evidence in `docs/STATUS.md`.
 
-## Current security posture
+Never point production at the staging D1 database. Never copy staging sessions, bootstrap tokens, password hashes, or user data into production.
 
-- Owner API requires an authenticated owner session.
-- Public registration is closed.
-- Wallet and treasury are ledger/simulation only; no real deposits, withdrawals, or payouts are enabled.
-- Production owner account bootstrap is not complete. The owner must initialize their password through a one-time bootstrap flow before the private owner console can be used.
-- Do not commit bootstrap tokens, passwords, password hashes, API keys, or session tokens.
+## Current safety posture
+
+- Owner API and owner pages require a verified owner session.
+- Public registration requires the `public_registration` feature flag plus `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`; those email settings are not currently configured.
+- Wallet and treasury remain simulation/accounting-only. Payout creation and approval are feature-gated.
+- AI task runs currently produce plans, not external repository edits or live deployments.
+- Project environments are metadata records and remain `provisioning` until a real isolated runtime is connected and verified.
+- Payment, subscription, payout, video, live-media, and autonomous external-tool features remain disabled until providers, secrets, approvals, and end-to-end tests are complete.
+- Production owner bootstrap is not complete; the owner must initialize the account through the one-time browser helper.
