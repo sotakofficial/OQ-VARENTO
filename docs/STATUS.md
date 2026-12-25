@@ -311,3 +311,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Owner Executive Director now receives a tenant-scoped live snapshot of managers, employees, projects, recent tasks, environments, repository connections, feature flags, runtime controls, and whether the GitHub secret is configured.
 - The one-time approval gate is implemented but has not been exercised against a real repository task: Staging still has no `GITHUB_TOKEN` Worker secret and no project repository connection. The owner approval endpoint refuses approval until the secret exists. No real Pull Request was created by the scheduled agent in this acceptance cycle.
 - Production Worker and Production D1 remain unchanged.
+
+
+## 2026-12-26 — Manager-first repository approval E2E
+
+- A temporary Staging-only task was processed by the actual five-minute scheduled Worker v129. The Executive Manager returned `delegate`, selected the active software engineer, and recorded instructions, acceptance criteria, and risks.
+- Before any GitHub API write, the worker created a pending `repository_write` approval bound to the exact task/project/repository/base branch/manager/employee/instructions, then set task and manager assignment to blocked and the job to succeeded with `awaiting_owner_approval`.
+- The approval row remained `pending`, `consumed_at` remained null, and the job event log ended at `repository_write_approval_requested`. No branch, commit, or Pull Request was created.
+- The temporary test connection, task, job, manager assignment, agent run, and pending approval were deleted after verification. The audit event was retained as evidence. A read-back confirmed zero remaining temporary tasks, connections, or approvals.
+- Owner approval now displays a clear message when `GITHUB_TOKEN` is missing. Production remains unchanged.
