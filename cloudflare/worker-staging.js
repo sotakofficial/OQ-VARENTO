@@ -115,10 +115,10 @@ async function runScheduledJobs(env,tenant){
    const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
    const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
    const repository=c.project_id?await env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(tenant,c.project_id).first():null;
-   let managerBrief=String(c.manager_instructions||""),managerPlan=null,approvedRepositoryApproval=null,approvedRepositoryPayload=null;
+   let managerBrief=String(c.manager_instructions||""),managerPlan=null,approvedRepositoryApproval=null;
    if(repository&&Number(controls.require_approval_for_external_actions)===1){
     const candidate=await env.DB.prepare("SELECT id,payload_json FROM approvals WHERE tenant_id=? AND action_type='repository_write' AND resource_type='task' AND resource_id=? AND status='approved' AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(tenant,c.task_id).first();
-    if(candidate){try{const p=JSON.parse(candidate.payload_json||"{}");if(p.task_id===c.task_id&&p.project_id===String(c.project_id||"")&&p.task_title===String(c.title||"")&&p.task_description===String(c.description||"")&&p.repository_owner===String(repository.repository_owner||"")&&p.repository_name===String(repository.repository_name||"")&&p.base_branch===String(repository.base_branch||"main")&&p.manager_id===String(c.manager_id||"")&&p.employee_agent_id===agent.id){approvedRepositoryApproval=candidate;approvedRepositoryPayload=p;managerBrief=String(p.manager_instructions||"")}}catch{}}
+    if(candidate){try{const p=JSON.parse(candidate.payload_json||"{}");if(p.task_id===c.task_id&&p.project_id===String(c.project_id||"")&&p.task_title===String(c.title||"")&&p.task_description===String(c.description||"")&&p.repository_owner===String(repository.repository_owner||"")&&p.repository_name===String(repository.repository_name||"")&&p.base_branch===String(repository.base_branch||"main")&&p.manager_id===String(c.manager_id||"")&&p.employee_agent_id===agent.id){approvedRepositoryApproval=candidate;managerBrief=String(p.manager_instructions||"")}}catch{}}
    }
    if(c.manager_id&&!approvedRepositoryApproval){
     const manager=await env.DB.prepare("SELECT id,display_name,role_title,persona_json,private_owner_notes FROM ai_managers WHERE id=? AND tenant_id=? AND status='active'").bind(c.manager_id,tenant).first();
@@ -137,7 +137,7 @@ async function runScheduledJobs(env,tenant){
      await env.DB.batch([
       env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"manager_preflight",manager:manager.display_name,manager_plan:managerPlan}),end,runId),
       env.DB.prepare("UPDATE tasks SET status='blocked',updated_at=? WHERE id=? AND tenant_id=?").bind(end,c.task_id,tenant),
-     ...(approvedRepositoryApproval?[env.DB.prepare("UPDATE approvals SET consumed_at=? WHERE id=? AND tenant_id=? AND status='approved' AND consumed_at IS NULL").bind(end,approvedRepositoryApproval.id,tenant)]:[]),
+
       env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=?,updated_at=? WHERE id=? AND status='running'").bind(reason,end,c.job_id),
       env.DB.prepare("UPDATE manager_assignments SET status='blocked',updated_at=? WHERE task_id=? AND tenant_id=?").bind(end,c.task_id,tenant),
       env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),tenant,c.job_id,reason,JSON.stringify({run_id:runId,manager_id:manager.id,manager_plan:managerPlan}))
@@ -182,7 +182,8 @@ async function runScheduledJobs(env,tenant){
      env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=NULL,updated_at=? WHERE id=? AND status='running'").bind(end,c.job_id),
      env.DB.prepare("UPDATE manager_assignments SET status='blocked',updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('running','queued')").bind(end,c.task_id,tenant),
      env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'pull_request_created',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({run_id:runId,...execution})),
-     env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_created','task',?,?)").bind(crypto.randomUUID(),tenant,c.task_id,JSON.stringify({run_id:runId,pull_request_url:execution.pull_request_url,repository:execution.repository}))
+     env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_created','task',?,?)").bind(crypto.randomUUID(),tenant,c.task_id,JSON.stringify({run_id:runId,pull_request_url:execution.pull_request_url,repository:execution.repository})),
+     ...(approvedRepositoryApproval?[env.DB.prepare("UPDATE approvals SET consumed_at=? WHERE id=? AND tenant_id=? AND status='approved' AND consumed_at IS NULL").bind(end,approvedRepositoryApproval.id,tenant)]:[])
     ]);
     processed++;
     continue;
