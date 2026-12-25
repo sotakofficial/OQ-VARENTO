@@ -194,3 +194,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Added Staging and Production Worker runtime tests for verified user chat: tenant/user-bound conversation creation, user and assistant message persistence, unauthenticated rejection, cross-origin rejection, foreign conversation 404, quota denial without inference, and AI failure reservation release.
 - CI run `51813039285` passed all 58 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks. This PR changed tests only; no Worker deployment was required.
 - User chat remains text-only. Attachments, image/audio processing, and multi-model routing are not implemented. Real authenticated user browser acceptance is still pending.
+
+
+## 2026-12-25 follow-up — viewer role write restriction
+
+- PR #23 merged as `89960801834386b6c5c806b2a571e0583d2dcd06`.
+- Viewer-only user memberships can no longer create/send user chat messages; the API returns 403 `read_only_role` before conversation creation or AI inference. Owner/admin/member roles retain existing chat access.
+- CI run `51813287876` passed 59 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
+- Deployed to Staging only: deployment `00902340-aacf-4266-aade-7042a762a901`, version `a4d3e514-106f-4bb0-bfa8-3f7f1268c0d7`, 100% traffic. Staging smoke passed. Production remains unchanged at version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
