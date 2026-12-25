@@ -4,7 +4,7 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 
 | ID | Requirement | Current status | Evidence / remaining acceptance |
 |---|---|---|---|
-| ID-01 | Secure registration, login, logout, and session expiry | Partial / blocked | Tenant-bound sessions, login/logout, password hashing, and email-verification registration flow exist. Registration and recovery remain closed until Brevo is configured and delivery is tested. |
+| ID-01 | Secure registration, login, logout, and session expiry | Partial / blocked | Tenant-bound sessions, login/logout, PBKDF2 password hashing, and email-verification registration flow exist. Password policy: 6–128 characters across owner bootstrap, registration, password change, and password reset; regression-tested in both Worker variants. Registration and recovery remain closed until Brevo is configured and delivery is tested. |
 | AUTH-01 | Server-side role and permission enforcement | Partial | Owner-only routes, method allowlist, origin checks, and protected APIs exist. Complete role matrix and IDOR test coverage remain. |
 | TEN-01 | Strict tenant/user/project isolation | Partial | Session tenant binding plus database triggers for projects, tasks, managers, agents, runs, approvals, audit actors, and environments. Staging negative tests cover selected cross-tenant writes; full API-level cross-tenant read/write suite remains. |
 | PM-01 | Personal AI manager is the primary user interface | Partial | Verified-user text chat and personal tenant membership exist. The full personal-manager orchestration, memory/context, and action routing are not complete. |
