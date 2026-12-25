@@ -1,0 +1,13 @@
+name = "oq-varento-core"
+main = "cloudflare/worker-production.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+usage_model = "standard"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "oq-varento-core"
+database_id = "909286da-a8ee-4883-bd5f-8e6db2e02839"
+
+[ai]
+binding = "AI"
