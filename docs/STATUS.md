@@ -2,64 +2,72 @@
 
 Last checked: 2026-12-25
 
-## Live infrastructure
+## Live infrastructure and releases
 
 - Repository: https://github.com/sotakofficial/OQ-VARENTO
 - Production Worker: https://oq-varento-core.sotakofficial1.workers.dev
 - Staging Worker: https://oq-varento-staging.sotakofficial1.workers.dev
 - Production D1: `oq-varento-core` (`909286da-a8ee-4883-bd5f-8e6db2e02839`)
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
-- Both Workers have separate D1 bindings and Cloudflare AI bindings.
 
-## Latest database verification
+Latest staging release:
+- Deployment: `8181930d-8be8-41f1-b12f-546fe0b0723d`
+- Version: `2d057181-cf3f-463f-9d2c-2f1a5506512c`
+- Traffic: 100%
 
-Both databases currently have the same user-defined SQLite object names:
+Latest production release:
+- Deployment: `ce4842e0-a9fc-439d-b3fe-b9195f019c82`
+- Version: `b5ca786d-6a55-4a26-85b9-98edca717a8d`
+- Traffic: 100%
+
+Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
+
+## Database verification
+
+Both databases have matching user-defined schema object names:
 
 - 45 application tables
 - 35 indexes
 - 44 triggers
 - 124 user-defined schema objects total
 
-Both databases have migrations 16–19 recorded and applied:
+Migrations 16–19 are recorded and applied to both databases:
 
-- 16 — tenant-bound authentication sessions. Existing unscoped sessions were revoked.
+- 16 — tenant-bound authentication sessions; legacy unscoped sessions revoked.
 - 17 — nine manager/project/agent scope and AI budget guards.
-- 18 — verified-user text chat flag seeded if absent.
+- 18 — verified-user text chat feature flag seeded if absent.
 - 19 — fourteen project/task/run/approval/audit tenant-scope guards.
 
-Historical migration records 1–15 are not fully aligned: staging records 1–15; production records 1–13. Do not invent missing historical entries. The current verified DDL is captured in `schema/current-d1-schema.sql`; see `migrations/README.md`.
+Historical migration records 1–15 remain different: staging records 1–15, production records 1–13. Do not fabricate missing history. The verified DDL snapshot is `schema/current-d1-schema.sql`; see `migrations/README.md`.
 
-Live staging tests rejected cross-tenant task/project, project-environment, and agent-run inserts. The daily AI budget trigger also rejected an 8,001-neuron update with `daily_ai_free_budget_exceeded`. Temporary test rows were removed.
+Live staging D1 tests rejected cross-tenant task/project, project-environment, and agent-run inserts. The daily AI budget trigger rejected an 8,001-neuron update with `daily_ai_free_budget_exceeded`. Temporary test rows were deleted.
 
-## Implemented in source and deployed to staging
+## Implemented and deployed
 
-- Tenant-bound user and owner sessions; user login accepts the owner role within a personal tenant.
-- Request-body byte limits are enforced even when `Content-Length` is absent.
-- Task claiming is atomic; failed task-run initialization restores the task to the queue.
-- Email-verified registration endpoints and Arabic registration/verification pages. Registration is gated until both Brevo settings and the owner feature flag are configured.
-- Owner feature-flag controls with server-side allowlists, provider prerequisites, audit logging, and protected owner access.
-- Manager administration page: create managers, grant/revoke project access, register workspaces, create projects, and register logical development/staging/production environments.
-- Logical environments are deliberately left in `provisioning`; no runtime is declared ready until a real isolated execution environment is connected and tested.
-- Corrected owner POST method allowlist so manager, workspace, project, environment, and feature-management APIs reach authorization checks rather than being rejected as method-not-allowed.
-- Supplier payout inputs map to the ledger's `vendor` enum. Payout creation and approval are blocked while the verified payout-provider feature remains disabled.
-- Manager access and workspace changes now write audit records in the same D1 batch as the underlying change.
+- Tenant-bound owner/user sessions and personal-tenant owner-role login.
+- Request body byte limits independent of `Content-Length`.
+- Atomic task claiming and queue recovery if run initialization fails.
+- Email-verification registration endpoints and Arabic registration/verification pages, gated on Brevo configuration and an owner feature flag.
+- Owner feature-flag controls with server-side allowlists, provider prerequisites, and audit logging.
+- Manager administration: create managers, grant/revoke project access, register workspaces, create projects, and register logical development/staging/production environments.
+- Logical environments remain `provisioning`; they are metadata only until a real isolated runtime is connected and verified.
+- Owner POST method allowlist corrected for feature, manager, workspace, project, and environment APIs.
+- Supplier payout input mapped to the ledger's `vendor` enum. Payout creation and approval remain blocked while the verified payout-provider feature is disabled.
+- Manager access, workspace, project, environment, and feature-flag changes write audit events with their database changes in a D1 batch.
+- The legacy manager page was replaced by the new owner workspace page.
 
-Latest staging deployment:
-- Deployment: `74d6104b-fa98-46b8-a1ac-9255373bf43e`
-- Version: `22d09550-08ac-41c3-977f-35e198f51571`
-- Traffic: 100%
+## Automated verification
 
-The previous staging live smoke suite passed on the preceding release. A fresh live smoke run is required for this latest staging deployment before promoting it to production.
+GitHub Actions run `51707229122` passed:
+- dependency installation
+- TypeScript typecheck
+- Vitest unit suite
+- staging Worker syntax
+- generated production Worker syntax
+- Worker runtime tests, including authenticated owner manager/project/environment workflows
+- live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
 
-## Production deployment state
-
-Production is still on the previous Worker release:
-
-- Deployment: `9da81af8-041a-4e0e-8ef5-0bd97d63db47`
-- Version: `3155522a-5635-424e-8bd6-3f0453bf1686`
-- Traffic: 100%
-
-The new registration, owner controls, manager/project/environment pages, and payout gates must not be described as live in production until the latest staging smoke succeeds and the new production version is deployed and checked.
+Important timing: the production smoke portion of run `51707229122` completed at 02:11:26 UTC, six seconds before the new production deployment at 02:11:32 UTC. A new post-deployment production smoke run is required; it is triggered by the latest status update commit.
 
 ## Owner activation still required
 
@@ -71,25 +79,23 @@ The owner must run the generated SQL in the production D1 console, then set a ne
 
 https://oq-varento-core.sotakofficial1.workers.dev/owner/setup
 
-No staging password hash or session is copied into production. Never send the bootstrap token, password, or session cookie in chat.
+No staging password hash or session was copied into production. Never send the bootstrap token, password, or session cookie in chat.
 
-## Integrations and features intentionally not activated
+## Integrations and features still blocked
 
-- Brevo is not configured on either Worker. The only current Worker bindings are AI and D1. Public registration therefore remains closed.
-- GitHub App/OAuth credentials and per-user repository grants are not configured. The task runner generates and records AI plans; it does not yet edit repositories or execute external tools.
-- Payment collection, subscriptions, deposits, withdrawals, and payouts are not connected to a verified payment provider. The ledger remains simulation/accounting-only.
-- Video generation, character animation, audio/video live streaming, media storage/transcoding, and provider-backed moderation are not complete.
-- Project environment records are metadata only; there is no actual isolated code runner, preview runtime, or production-promotion pipeline yet.
+- Brevo is not configured on either Worker. Public registration and email recovery remain closed.
+- GitHub App/OAuth credentials and per-user repository grants are not configured. The AI task runner generates and records plans; it does not yet edit repositories or execute external tools.
+- Payment collection, subscriptions, deposits, withdrawals, and payouts are not connected to a verified provider. The ledger remains simulation/accounting-only.
+- Video generation, character animation, live audio/video, media storage/transcoding, and provider-backed moderation are not complete.
+- Project environment records are metadata only; there is no isolated code runner, preview runtime, or approval-gated promotion pipeline.
 - Data export/deletion, retention automation, full incident response, and complete cross-tenant IDOR coverage still need implementation and acceptance tests.
 
-## Release sequence
+## Next execution order
 
-1. Run the latest staging live smoke suite against deployment `74d6104b-fa98-46b8-a1ac-9255373bf43e`.
-2. Promote the exact tested Worker source to production with the production D1 binding.
-3. Run production health, homepage/PWA, registration-gate, and owner-route smoke tests.
-4. Complete production owner bootstrap and verify owner login/logout/password change.
-5. Configure and verify email delivery before opening registration.
-6. Add GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
-7. Integrate payment, media, privacy, and moderation providers before enabling those feature flags.
+1. Complete post-deployment production smoke tests for the new Worker release.
+2. Complete production owner bootstrap and verify login/logout/password change.
+3. Configure and verify email delivery before opening registration.
+4. Implement GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
+5. Integrate payment, media, privacy, and moderation providers before enabling those features.
 
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
