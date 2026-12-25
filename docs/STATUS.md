@@ -309,5 +309,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - PR #51 extends the Personal Director to update the status of an existing personal task only on explicit user intent. It receives task IDs from the user's own tenant-scoped task context and writes an append-only status event.
 - Staging Worker v129 is deployed at 100% from main commit `82e81c5a5382b8c507165cd6160ecbdca2058c8b`. PR #50 and #51 CI passed; main CI run `51862737069` passed type-check, Vitest, staging/production syntax, Worker runtime tests, and Staging smoke checks before the v129 deployment.
 - Owner Executive Director now receives a tenant-scoped live snapshot of managers, employees, projects, recent tasks, environments, repository connections, feature flags, runtime controls, and whether the GitHub secret is configured.
-- The one-time approval gate is implemented but has not been exercised against a real repository task: Staging still has no `GITHUB_TOKEN` Worker secret and no project repository connection. The owner approval endpoint refuses approval until the secret exists. No real Pull Request was created by the scheduled agent in this acceptance cycle.
+- A disposable Staging task was processed by the real five-minute scheduled Worker v129. The Executive Manager returned `delegate`, selected the active software engineer, and recorded instructions, acceptance criteria, and risks. Before any GitHub API write, the Worker created a pending `repository_write` approval bound to the task/project/repository/base branch/manager/employee/instructions, then blocked the task, job, and manager assignment. The approval remained pending and unconsumed; no branch, commit, or Pull Request was created. Temporary test connection/task/job/assignment/run/approval records were removed after verification; the audit event was retained. Staging still has no `GITHUB_TOKEN` Worker secret and no persistent project repository connection, so real repository edits remain blocked.
 - Production Worker and Production D1 remain unchanged.
+
+
+## 2026-12-26 — Manager-first repository approval E2E
+
+- A temporary Staging-only task was picked up by the real `*/5 * * * *` scheduled Worker. The Executive Manager chose `delegate`, assigned the active software engineer, and recorded an explicit manager plan with acceptance criteria and risks.
+- The Worker created a pending owner approval for `repository_write`, bound to the task text, project, repository owner/name, base branch, manager, employee, and manager instructions. It then set the task and manager assignment to `blocked` and the job to `succeeded` with `awaiting_owner_approval`.
+- D1 read-back confirmed the pending approval was unconsumed and the job event log ended at `repository_write_approval_requested`. No GitHub branch, commit, or Pull Request was created.
+- Temporary test connection, task, job, manager assignment, agent run, and pending approval were deleted. The audit event was retained; read-back confirmed zero remaining temporary tasks, connections, or approvals.
+- The owner approval UI now gives a clear message when `GITHUB_TOKEN` is missing. Production remains unchanged.
