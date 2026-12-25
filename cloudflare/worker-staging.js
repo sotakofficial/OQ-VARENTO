@@ -268,6 +268,25 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
 if(u.pathname==="/api/owner/tasks"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,title,status,priority,created_at,updated_at FROM tasks WHERE tenant_id=? ORDER BY priority DESC,created_at DESC").bind("oqv-stage-primary").all();return Response.json({tasks:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/approvals"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind("oqv-stage-primary").all();return Response.json({approvals:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/features"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT key,enabled,mode,notes FROM feature_flags ORDER BY key").all();return Response.json({features:q.results},{headers:sec})}
+if(u.pathname==="/api/owner/features"&&request.method==="POST"){
+ const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
+ if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
+ let d;try{d=await readBody(4096)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
+ const key=String(d.key||""),enabled=d.enabled;
+ const safe=new Set(["public_registration","user_chat","manager_identity","manager_private_workspaces","manager_professional_personas","owner_authentication","owner_dashboard","pwa_install","sandbox_environments","treasury_dashboard","wallet","wallet_ledger","free_first_mode","trend_studio"]);
+ const integrationRequired=new Set(["ai_agents","agent_orchestration","creator_studio","live_media","live_streaming","payment_collection","subscriptions","verified_billing","treasury_payouts","trend_intelligence","trend_radar","trend_factory"]);
+ if(typeof enabled!=="boolean")return Response.json({error:"enabled_must_be_boolean"},{status:400,headers:sec});
+ if(integrationRequired.has(key)&&enabled)return Response.json({error:"feature_requires_integration",feature:key},{status:409,headers:sec});
+ if(!safe.has(key))return Response.json({error:"feature_not_owner_toggleable",feature:key},{status:400,headers:sec});
+ if(!enabled&&["owner_authentication","owner_dashboard"].includes(key))return Response.json({error:"owner_access_cannot_be_disabled"},{status:409,headers:sec});
+ if(key==="public_registration"&&enabled&&(!env.BREVO_API_KEY||!env.BREVO_SENDER_EMAIL))return Response.json({error:"email_verification_not_configured"},{status:409,headers:sec});
+ if(key==="user_chat"&&enabled&&!env.AI)return Response.json({error:"ai_binding_not_configured"},{status:409,headers:sec});
+ const mode=enabled?"active":"disabled",now=new Date().toISOString();
+ await env.DB.prepare("INSERT INTO feature_flags(key,enabled,mode,notes) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled,mode=excluded.mode").bind(key,enabled?1:0,mode,"Owner-controlled feature flag").run();
+ await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'feature_flag_updated','feature_flag',?,?)").bind(crypto.randomUUID(),user.id,key,JSON.stringify({enabled,mode,updated_at:now})).run();
+ return Response.json({ok:true,key,enabled,mode},{headers:sec});
+}
+
 if(u.pathname==="/api/owner/wallet"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT currency,SUM(CASE WHEN entry_type IN ('credit','release') THEN amount_minor ELSE -amount_minor END) balance_minor,COUNT(*) entries FROM wallet_ledger WHERE tenant_id=? GROUP BY currency").bind("oqv-stage-primary").all();return Response.json({mode:"simulation_only",balances:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/audit"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT event_type,resource_type,resource_id,created_at FROM audit_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50").bind("oqv-stage-primary").all();return Response.json({events:q.results},{headers:sec})}
 
