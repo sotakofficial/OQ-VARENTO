@@ -339,3 +339,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Current Staging Worker secret read-back is still empty (`[]`); no repository connection exists. Real GitHub PR creation remains blocked, and no token was requested or stored in chat.
 - PR #60's syntax/type/Vitest/runtime checks passed. Its PR smoke jobs were skipped; a main push smoke run after v131 deployment is being used to verify the active Staging and unchanged Production public surfaces.
 - Production Worker remains on its previous release; no Production deployment or D1 migration was made.
+
+
+## 2026-12-26 — Staging Worker v134 Personal Director reliability
+
+- PR #68 fixes the Personal Director send path: the composer is cleared and the user message is rendered as sent only after `/api/user/chat` returns success. Network/API failures leave the draft in the composer.
+- On inference failure, the Worker removes the just-inserted user message using a tenant/user-scoped conditional DELETE in the same D1 batch that releases the reserved AI quota. This prevents orphan messages and retry duplicates.
+- PR #68 CI passed TypeScript, Vitest, both Worker syntax checks, and Worker runtime tests. Main CI run `51864877471` also passed Staging and Production smoke before the v134 deployment.
+- Staging Worker v134 is deployed at 100%; Cloudflare read-back confirmed the active deployment. A post-v134 main smoke run is pending.
+- Production Worker remains on its previous release; no Production deployment or D1 migration was made.
