@@ -22,6 +22,8 @@ jobs:
         run: node scripts/prepare-production.mjs
       - name: Check production Worker syntax
         run: node --check cloudflare/worker-production.js
+      - name: Run Worker runtime tests
+        run: node --test tests/worker-runtime.test.mjs
 
   production-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
