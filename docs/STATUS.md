@@ -75,3 +75,13 @@ Staging currently has eight pre-existing seeded tasks in `queued` state and zero
 5. Add measured provider-cost accounting before enabling budget enforcement; then finish payment, privacy, retention, incident response, and tenant-isolation acceptance testing.
 
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
+
+
+## 2026-12-25 follow-up — owner assistant persistence
+
+- PR #12 merged: D1 migration 0021 adds tenant- and owner-scoped owner-assistant conversations/messages; authenticated history/list and message persistence; UI restores the latest conversation after reload. Regression tests cover source-level scope and composite-FK/trigger protections.
+- PR #13 merged: ownerSession now selects the membership tenant_id required by the persistent conversation endpoints. Its CI run 51804798056 passed the syntax/type/Vitest/Worker runtime job. Staging/production smoke jobs were skipped on the pull-request event.
+- Migration 0021 was read back in Staging D1 (schema_migrations: version 21, owner_assistant_persistent_conversations). Production D1 was not changed.
+- Staging Worker was updated to commit 0dc30e71ac07861d418c2431937a1013a2702345. Cloudflare read-back confirms the active deployment is 100% on version 04e40a58-4217-49cf-b233-ca2672fc3c7e, with AI and Staging D1 bindings and observability enabled. Production remains unchanged.
+- A live authenticated owner conversation round-trip and cross-account negative test have not yet been performed. Do not mark owner chat acceptance complete until those tests pass.
+- Remaining product gaps in docs/REQUIREMENTS.md remain open; in particular, there is still no repository-editing executor, isolated code sandbox, approval/promotion pipeline, live payments, or provider-backed multimodal stack.
