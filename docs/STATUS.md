@@ -234,9 +234,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Email recovery intentionally returns `503 email_service_not_configured` until the Cloudflare Staging Worker has `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` secrets configured. The code path is implemented and tested; live email delivery is not yet available.
 
 
-## 2026-12-25 follow-up — owner-wide operating directives (development branch)
+## 2026-12-25 follow-up — owner-wide operating directives
 
-- Added migration 0022 for tenant-scoped owner directives with active/revoked state, target scope (all staff, managers, or agents), priority, and membership-scope database guards.
-- Added owner-only directive create/list/revoke APIs and a control panel inside the owner executive assistant workspace. Creation and revocation write audit events.
-- Active directives are injected into the executive director's planning context and matching scheduled/manual specialist task prompts. This makes the directives available to the AI planning layer; it does not grant employees new tools or turn plan-only jobs into repository executors.
-- The changes are on branch `feat/owner-mandates-and-directives`, based on the owner-app chat branch. Migration 0022 has not been applied to Staging or Production. CI and authenticated Staging acceptance are pending. No deployment was made.
+- PR #28 merged to `main` as commit `1e3561c2478868b044d364183f7ab03e0786bf70`; it consolidates the owner app/chat work previously tracked in PR #27.
+- CI run #248 passed: TypeScript type-check, Vitest, Staging Worker syntax, generated Production Worker syntax, and all 73 Worker runtime tests.
+- Main-push smoke checks passed for both Staging and Production health/route protections. These are smoke checks, not a full browser acceptance test.
+- Migration 0022 is applied to the Staging D1 database only. Verification confirmed migration version 22, the `owner_directives` table, and both membership-scope triggers.
+- Staging Worker `oq-varento-staging` version 117 is active at 100% traffic. The upload preserved the existing AI and D1 bindings; the existing five-minute Cron schedule and observability settings remain configured.
+- No Production Worker code or Production D1 schema was changed.
+- Remaining acceptance: sign in to Staging as the owner and exercise directive creation, listing, revocation, and a queued manager/employee task to verify the active instruction appears in its model context. Direct browser access from this session was unavailable, so do not mark that interactive acceptance as complete.
+- Important limitation: agent jobs still produce plans with `execution_scope: plan_only`. The directive system distributes owner instructions to planning contexts; it does not yet give employees a real repository/file/browser executor or guarantee compliance through a deterministic action-policy gate.
