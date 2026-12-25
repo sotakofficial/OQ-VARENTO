@@ -39,8 +39,10 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
   const DB = {
     prepare(sql) {
       let params = [];
+      const call = { sql, params };
+      calls.push(call);
       const statement = {
-        bind(...values) { params = values; calls.push({ sql, params }); return statement; },
+        bind(...values) { params = values; call.params = params; return statement; },
         async first() {
           if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
           if (sql.includes('FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
@@ -49,7 +51,6 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
         async all() { return { results: [{ id: 'approval-1', status: 'pending' }] }; },
         async run() { return { meta: { changes: 1 } }; },
       };
-      calls.push({ sql, params: [] });
       return statement;
     },
     async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
