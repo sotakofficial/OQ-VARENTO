@@ -11,16 +11,16 @@ Last checked: 2026-12-25
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
 
 Latest staging release:
-- Deployment: `9ca5c30e-0efc-42a4-b5d2-f5fb3f175e33`
-- Version: `2b5082a2-0de5-4293-ac5a-04107daf2b95` (version 102)
+- Deployment: `5498760a-8eda-4254-83a9-9384ccbc7393`
+- Version: `fa3f1070-2adc-4fc4-9fcb-ef389c3aa9cd` (version 102)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713767847` (staging and production).
+- Includes merged browser security headers and the six-character password UI correction. Code verification passed in GitHub Actions run `51714340811`; post-deployment staging and production smoke verification is queued by the documentation commit that records this release.
 
 Latest production release:
-- Deployment: `7fa5f02c-1a19-422e-8029-1cc84639b4d6`
-- Version: `2f333955-9c66-4aa2-9c70-2bd9593197be` (version 31)
+- Deployment: `e2320b98-5ebc-4865-8899-51e0fabaca6a`
+- Version: `2ccc3211-ea45-47d1-9d96-81ae014db32c` (version 31)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713767847`.
+- Includes merged browser security headers and the six-character password UI correction. The Worker upload is confirmed at 100% traffic with the production D1 and AI bindings preserved. Post-deployment smoke verification is queued by the documentation commit that records this release.
 
 Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
 
@@ -69,7 +69,7 @@ Earlier baseline GitHub Actions run `51707229122` passed:
 - Worker runtime tests, including authenticated owner manager/project/environment workflows
 - live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
 
-GitHub Actions run `51713767847` is the latest verified CI run. All three jobs completed successfully: syntax/typecheck/Vitest/runtime tests, staging live smoke tests, and production live smoke tests. Production health, homepage/PWA manifest, and owner-route protection passed. This run also supersedes the earlier post-deployment verification run `51713637635`.
+GitHub Actions run `51714340811` passed after the owner setup copy correction: syntax/typecheck/Vitest/runtime tests and live staging/production smoke tests all completed successfully. The release recorded above was uploaded after that run; the subsequent documentation commit triggers a fresh post-deployment smoke run.
 
 ## Owner activation still required
 
