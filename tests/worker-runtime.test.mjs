@@ -107,6 +107,31 @@ function mockUserPasswordEnv({ passwordHash } = {}) {
   return { DB, calls };
 }
 
+
+function mockUserPasswordResetEnv({ code = '123456', attempts = 0, brevoKey = 'test-brevo-key' } = {}) {
+  const calls = [];
+  const codeHash = createHash('sha256').update('user-1:' + code + ':' + brevoKey).digest('hex');
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM users u JOIN tenant_memberships m')) return { id: 'user-1', tenant_id: 'tenant-user-a' };
+          if (sql.includes('FROM password_reset_codes')) return { id: 'reset-1', code_hash: codeHash, attempts };
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls, BREVO_API_KEY: brevoKey, BREVO_SENDER_EMAIL: 'no-reply@example.test' };
+}
+
 function mockUserExportEnv() {
   const calls = [];
   const DB = {
@@ -405,6 +430,56 @@ test('owner create APIs bind tenant id into every inserted business and audit re
       for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
+});
+
+
+test('user password recovery request is safely disabled without configured email delivery on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const response = await worker.fetch(userChatRequest('/api/user/auth/forgot-password', { email: 'user@example.test' }), mockUserPasswordEnv(), {});
+    assert.equal(response.status, 503, name);
+    assert.equal((await response.json()).error, 'email_service_not_configured');
+  }
+});
+
+test('user password recovery does not reveal whether an account exists', async () => {
+  const env = mockUserPasswordResetEnv();
+  env.DB.prepare = (sql => {
+    const statement = { bind() { return statement; }, async first() { return null; }, async all() { return { results: [] }; }, async run() { return { meta: { changes: 1 } }; } };
+    return statement;
+  });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/auth/forgot-password', { email: 'unknown@example.test' }), env, {});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
+test('user password reset verifies the code, updates the password, revokes sessions, and audits the user on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserPasswordResetEnv();
+    const response = await worker.fetch(userChatRequest('/api/user/auth/reset-password', { email: 'user@example.test', code: '123456', new_password: 'recovered-secure-password', confirm_password: 'recovered-secure-password' }), env, {});
+    assert.equal(response.status, 200, name);
+    assert.deepEqual(await response.json(), { ok: true, sessions_revoked: true });
+    assert.ok(env.calls.some(x => x.sql.startsWith('UPDATE users SET password_hash=')));
+    assert.ok(env.calls.some(x => x.sql.startsWith('UPDATE auth_sessions SET revoked_at=')));
+    const audit = env.calls.find(x => x.sql.includes('user_password_reset'));
+    assert.ok(audit);
+    assert.equal(audit.params[1], 'tenant-user-a');
+  }
+});
+
+test('user password reset rejects mismatched confirmation and invalid codes', async () => {
+  const mismatch = await stagingWorker.fetch(userChatRequest('/api/user/auth/reset-password', { email: 'user@example.test', code: '123456', new_password: 'recovered-secure-password', confirm_password: 'not-the-same-password' }), mockUserPasswordResetEnv(), {});
+  assert.equal(mismatch.status, 400);
+  const invalid = await stagingWorker.fetch(userChatRequest('/api/user/auth/reset-password', { email: 'user@example.test', code: '000000', new_password: 'recovered-secure-password', confirm_password: 'recovered-secure-password' }), mockUserPasswordResetEnv(), {});
+  assert.equal(invalid.status, 400);
+});
+
+test('Arabic login page exposes a working password recovery form and both user reset endpoints', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/login'), mockEnv(), {});
+  const html = await response.text();
+  assert.match(html, /id="userForgotLink"/);
+  assert.match(html, /id="userResetForm"/);
+  assert.match(html, /api\/user\/auth\/forgot-password/);
+  assert.match(html, /api\/user\/auth\/reset-password/);
 });
 
 test('users can change their password with reauthentication and revoke other sessions on both Workers', async () => {
