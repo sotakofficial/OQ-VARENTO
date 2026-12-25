@@ -349,3 +349,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Main CI run `51864694492` passed typecheck, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production read-only smoke.
 - Staging Worker v132 was deployed at 100% from source commit `61d79fd6ce77e73b278158da9c813679ca5bd2f2`; deployment `b4547247-8e5e-4442-b231-19fb8368d97b`. Production Worker and D1 were not changed.
 - Staging remains integration-gated: Worker secret list is empty, GitHub repository connection is absent, R2 is not enabled, and email/payment/media providers are not configured. Real repository writes, uploads, email delivery, payment settlement, video generation, and live streaming are not operational.
+
+
+## 2026-12-26 — GitHub Pull Request CI monitoring (PR #70, Staging Worker v135)
+
+- PR #70 adds a bounded five-minute scheduler poll for GitHub Pull Requests created by approved repository-write tasks. It reads each PR and its commit check-runs, records CI state transitions in the durable agent-job timeline and run output, and isolates individual PR polling failures so they do not stop other queued tasks.
+- A task and manager assignment are marked completed only when the PR is merged and every observed check-run is completed with a successful/neutral/skipped conclusion. Pending or failed checks and closed-but-unmerged PRs remain blocked. The Worker never merges or deploys.
+- PR #70 CI run `51865215622` passed TypeScript, Vitest, Staging/Production Worker syntax, and Worker runtime tests.
+- Main CI run `51865282163` passed typecheck, Vitest, Staging/Production syntax, Worker runtime tests, Staging smoke, and Production read-only smoke.
+- Staging Worker v135 is active at 100%; version `26bd8984-6b9a-4293-ba6a-5f5a47816c15`, deployment `edfb0b51-6cff-41ab-8d6e-ac103e6bbaa5`, source main commit `a29b1940e7b917b78fd21977df56965ab3fbe3ba`.
+- The monitor safely no-ops until a Staging Worker secret `GITHUB_TOKEN` is configured. Cloudflare secret read-back is currently empty. No GitHub PR was polled against a live connected repository, so end-to-end CI status monitoring is implemented and tested with mocks but not yet verified against an actual project PR.
+- Production Worker and Production D1 remain unchanged.
