@@ -14,7 +14,11 @@ Used for public account verification and owner password recovery.
 
 ## GitHub and external agent execution
 
-No GitHub OAuth/App credentials or per-user installation grants are currently bound to either Worker. The current AI task runner generates and records plans; it does not edit repositories, deploy code, or call external services. Do not enable `ai_agents` or `agent_orchestration` until a scoped OAuth/App integration, tool allowlist, approval checks, audit records, and staging-only execution tests exist.
+The Staging Worker contains a guarded GitHub executor that can create a bounded branch, commit, and Pull Request for an explicitly connected project. It supports exact-context edits in large source files, rejects unsafe paths and production artifacts, treats repository content as untrusted data, and does not merge or deploy. Repository writes require a one-time owner approval bound to the exact task, project, repository, branch, manager, and employee; approval is consumed only after PR creation.
+
+**Current state: blocked pending owner configuration.** The Staging Worker currently has no `GITHUB_TOKEN` secret and no project repository connection, so no real repository-write E2E has been claimed. Before testing, create a GitHub fine-grained token scoped only to the intended repository with Metadata read, Contents read/write, and Pull requests read/write; add it as the Staging Worker secret `GITHUB_TOKEN` in Cloudflare, then connect the repository from Owner → Managers. Never paste the token into ChatGPT, D1, source files, or browser code. The current implementation uses a single Worker secret; migration to a GitHub App installation-token flow and fine-grained per-agent grants remains future work.
+
+Production Worker and D1 remain unchanged. Do not enable `ai_agents`, `agent_orchestration`, or external actions until credentials, explicit repository grants, tool allowlists, owner approval, audit records, and staging-only E2E tests are verified.
 
 ## Payments and withdrawals
 

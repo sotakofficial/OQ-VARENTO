@@ -52,3 +52,10 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0025_repository_write_approval_consumption.sql`: adds a one-time consumption marker and lookup index for task-scoped repository-write approvals. Applied to Staging D1 as migration 25. Repository writes now pause for an owner decision; approval requeues the exact task scope and is consumed only after a Pull Request is created.
+
+
+## 2026-12-26 repository-write approval gate
+
+- Migration `0025_repository_write_approval_consumption.sql` is applied to Staging D1. It adds `approvals.consumed_at` and a pending repository-write lookup index.
+- Staging repository writes require one-time owner approval bound to the task/repository/manager/employee scope; the approval is consumed after Pull Request creation.
+- The GitHub executor remains blocked until `GITHUB_TOKEN` is configured on the Staging Worker and a project repository connection is created. Production remains unchanged.
