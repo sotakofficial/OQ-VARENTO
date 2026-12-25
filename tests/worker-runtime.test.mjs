@@ -45,6 +45,22 @@ function ownerRequest(path, method = 'GET', body) {
   });
 }
 
+test('staging dedicated Arabic user login page renders accessible credential and provider states', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/login'), mockEnv(), {});
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /تسجيل الدخول/);
+  assert.match(html, /عنوان البريد الإلكتروني/);
+  assert.match(html, /كلمة المرور/);
+  assert.match(html, /userLoginPage/);
+  assert.match(html, /href="\/register"/);
+  assert.match(html, /Google/);
+  assert.match(html, /Apple/);
+  assert.match(html, /SAML/);
+  assert.match(html, /disabled/);
+  assert.match(html, /aria-live="polite"/);
+});
+
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
   const bound = [];
   const env = mockOwnerEnv();
