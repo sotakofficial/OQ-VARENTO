@@ -211,3 +211,21 @@ test('manager administration page renders and protected manager APIs require own
   }), mockEnv(), {});
   assert.equal(revoke.status, 401);
 });
+
+
+test('owner manager, workspace, and feature mutation routes pass the method gate and require authentication', async () => {
+  for (const path of [
+    '/api/owner/features',
+    '/api/owner/managers',
+    '/api/owner/manager-access',
+    '/api/owner/manager-access/revoke',
+    '/api/owner/workspaces',
+  ]) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: '{}',
+    }), mockEnv(), {});
+    assert.equal(response.status, 401, path + ': ' + await response.text());
+  }
+});
