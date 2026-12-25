@@ -18,7 +18,7 @@ function mockOwnerEnv() {
           async first() {
             if (sql.includes('FROM auth_sessions') && params[0] === testOwnerHash) return {
               id: 'owner-1', email: 'owner@example.test', display_name: 'Test Owner',
-              role: 'owner', expires_at: '2099-01-01T00:00:00.000Z',
+              role: 'owner', tenant_id: 'oqv-stage-primary', expires_at: '2099-01-01T00:00:00.000Z',
             };
             if (sql.includes('FROM feature_flags')) return { enabled: 0, mode: 'disabled' };
             return null;
@@ -43,6 +43,49 @@ function ownerRequest(path, method = 'GET', body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+
+test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
+  const bound = [];
+  const env = mockOwnerEnv();
+  const originalPrepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    const originalBind = statement.bind;
+    statement.bind = (...values) => { bound.push({ sql, values }); return originalBind(...values); };
+    return statement;
+  };
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/assistant'), env, {});
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).conversations, []);
+  const scoped = bound.find((entry) => entry.sql.includes('FROM owner_assistant_conversations WHERE tenant_id=? AND owner_user_id=?'));
+  assert.ok(scoped, 'conversation list query must be scoped by tenant and owner');
+  assert.deepEqual(scoped.values, ['oqv-stage-primary', 'owner-1']);
+});
+
+test('staging owner assistant history rejects a conversation outside the authenticated owner scope', async () => {
+  const response = await stagingWorker.fetch(
+    ownerRequest('/api/owner/assistant?conversation_id=foreign-conversation'),
+    mockOwnerEnv(),
+    {},
+  );
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, 'conversation_not_found');
+});
+
+test('staging owner assistant API rejects unauthenticated list and send requests', async () => {
+  for (const [method, body] of [['GET', undefined], ['POST', { message: 'test' }]]) {
+    const response = await stagingWorker.fetch(
+      new Request('https://example.test/api/owner/assistant', {
+        method,
+        headers: { Origin: 'https://example.test', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 401, method);
+  }
+});
 
 function mockEnv() {
   return {
