@@ -176,3 +176,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Deployed to Staging only: deployment `1ef63b25-3501-45b2-bf02-49ac41b486c0`, version `17a8f410-79c8-4642-ab83-fdd0987d1e42`, 100% traffic. Staging smoke passed. Read-back confirms D1/AI bindings, observability, compatibility date, and five-minute Cron schedule preserved.
 - Production remains unchanged at version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
 - This fixes a client-side parse defect that Worker syntax checks alone did not detect; future dashboard edits must keep the inline-script parser test.
+
+
+## 2026-12-25 follow-up — application-wide browser script audit
+
+- PR #21 merged as `011edc10ebebcdde20e44c4ce0bfcd35c43be0c9`.
+- Added automated inline-JavaScript parsing for the main user and owner surfaces on both Worker variants: `/login`, `/app`, `/owner`, `/owner/assistant`, `/owner/managers`, `/owner/agents`, and `/owner/treasury`.
+- This caught a real browser syntax defect in the owner agents page: newline escapes in the task result string were emitted as literal line breaks inside a JavaScript string. Corrected the Staging and Production Worker sources.
+- CI run `51812618021` passed all 55 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
+- Deployed to Staging only: deployment `0036a836-975c-4a5f-b93a-1fdfa84e383e`, version `0036a836-975c-4a5f-b93a-1fdfa84e383e` (deployment read-back pending verification). Staging smoke passed. Production was not deployed.
+- The browser script parser test is now a required regression guard; Worker syntax alone is insufficient for scripts embedded inside HTML string constants.
