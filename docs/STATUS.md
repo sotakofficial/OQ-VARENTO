@@ -19,7 +19,7 @@ Staging now runs PR #11 (which includes PR #10):
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
 - GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
-## User login interface update (PR validation pending)
+## User login interface update (PR #17 merged; deployment pending)
 
 - Added a dedicated Arabic RTL user login route at `/login`, visually based on the supplied reference: warm light page background, white rounded credential card, centered brand mark/title, accessible email/password fields, password visibility toggle, dark primary submit button, separator, provider-style rows, and account-creation link.
 - Login submits to the existing `/api/user/auth/login` endpoint and redirects to `/app#userChatPanel` only after the API confirms success. The existing authentication and session implementation was not bypassed or replaced.
@@ -132,4 +132,4 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Kept the owner application login separate at `/owner`, with its own `/api/auth/login` and owner-scoped session. The user application continues to use `/api/user/auth/login` and a separate user session cookie.
 - Disabled the owner password-recovery control with an explicit unavailable state while Brevo credentials are absent. The previous UI exposed a recovery form even though the API necessarily returned `email_service_not_configured`.
 - Added Worker runtime coverage for both Workers: dedicated login route, embedded `/app` login, owner login page, unavailable recovery state, cross-origin rejection on both login APIs, and unauthenticated session checks.
-- These changes are source/test changes only until PR CI passes and both Staging smoke tests and real authenticated acceptance are completed. Production has not been deployed or changed.
+- PR #17 is merged and CI passed. No Worker deployment was performed. Staging/Production smoke jobs were skipped, and real authenticated browser acceptance remains open. Production has not been deployed or changed.
