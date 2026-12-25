@@ -83,7 +83,7 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
 }
 
 
-function mockUserChatEnv({ quotaChanges = 1, aiFails = false } = {}) {
+function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member' } = {}) {
   const calls = [];
   let aiCalls = 0;
   const DB = {
@@ -93,7 +93,7 @@ function mockUserChatEnv({ quotaChanges = 1, aiFails = false } = {}) {
       const statement = {
         bind(...values) { call.params = values; return statement; },
         async first() {
-          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role, tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
           if (sql.includes("FROM feature_flags WHERE key='user_chat'")) return { enabled: 1, mode: 'active' };
           if (sql.includes('FROM conversations WHERE id=?')) return null;
           return null;
@@ -377,6 +377,15 @@ test('verified user chat creates and persists a tenant-bound conversation on bot
     assert.ok(assistantMessage);
     assert.equal(assistantMessage.params[2], 'رد اختباري للمستخدم.');
   }
+});
+
+test('viewer-only membership cannot create or send user chat messages', async () => {
+  const env = mockUserChatEnv({ role: 'viewer' });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), env, {});
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'read_only_role');
+  assert.equal(env.aiCalls, 0);
+  assert.ok(!env.calls.some(x => x.sql.startsWith('INSERT INTO conversations')));
 });
 
 test('user chat rejects unauthenticated, cross-origin, and foreign conversation requests', async () => {
