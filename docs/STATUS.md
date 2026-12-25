@@ -14,13 +14,13 @@ Latest staging release:
 - Deployment: `9ca5c30e-0efc-42a4-b5d2-f5fb3f175e33`
 - Version: `2b5082a2-0de5-4293-ac5a-04107daf2b95` (version 102)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713637635` (staging and production).
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713767847` (staging and production).
 
 Latest production release:
 - Deployment: `7fa5f02c-1a19-422e-8029-1cc84639b4d6`
 - Version: `2f333955-9c66-4aa2-9c70-2bd9593197be` (version 31)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke verification is running.
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713767847`.
 
 Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
 
@@ -60,7 +60,7 @@ Live staging D1 tests rejected cross-tenant task/project, project-environment, a
 
 ## Automated verification
 
-GitHub Actions run `51707229122` passed:
+Earlier baseline GitHub Actions run `51707229122` passed:
 - dependency installation
 - TypeScript typecheck
 - Vitest unit suite
@@ -69,7 +69,7 @@ GitHub Actions run `51707229122` passed:
 - Worker runtime tests, including authenticated owner manager/project/environment workflows
 - live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
 
-GitHub Actions run `51707660037` passed after the corrected production deployment. It completed dependency installation, TypeScript typecheck, Vitest, staging/production Worker syntax, runtime tests, live staging smoke tests, and live production smoke tests. Production health, homepage/PWA, and owner-route protection all passed against the current production release.
+GitHub Actions run `51713767847` is the latest verified CI run. All three jobs completed successfully: syntax/typecheck/Vitest/runtime tests, staging live smoke tests, and production live smoke tests. Production health, homepage/PWA manifest, and owner-route protection passed. This run also supersedes the earlier post-deployment verification run `51713637635`.
 
 ## Owner activation still required
 
