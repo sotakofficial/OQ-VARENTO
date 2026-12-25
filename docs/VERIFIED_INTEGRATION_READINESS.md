@@ -116,3 +116,12 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - The monitor will not complete a task for a changed PR head, pending/failing checks, or an unmerged closed PR; merged PRs with failing checks become failed, and closed-unmerged PRs become cancelled.
 - Cloudflare read-back confirms v136 active at 100%. Staging Worker secrets read-back is empty, so GitHub execution remains blocked until owner-managed `GITHUB_TOKEN` and a repository connection are configured.
 - Production remains unchanged.
+
+
+## 2026-12-26 — Staging Worker v137 release verification
+
+- PR #79 merged; main CI run `51866871401` passed the complete type/unit/runtime suite, Staging smoke, and Production read-only smoke.
+- Staging Worker v137 is active at 100% from main commit `d657a70c66c115821f5048ae5d37679aa48e7a41`.
+- GitHub PR monitor rotates the oldest checks first, records a heartbeat without duplicate events, and requires at least one successful check-run. PR recovery requires repository, base branch, and recorded commit SHA to match.
+- No Staging `GITHUB_TOKEN` secret or connected project repository is configured. No real repository task execution or live PR polling has been verified.
+- Production Worker and D1 remain unchanged. Third-party email, payment, and media/live credentials remain absent.
