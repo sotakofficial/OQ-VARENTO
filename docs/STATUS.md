@@ -244,3 +244,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - No Production Worker code or Production D1 schema was changed.
 - Remaining acceptance: sign in to Staging as the owner and exercise directive creation, listing, revocation, and a queued manager/employee task to verify the active instruction appears in its model context. Direct browser access from this session was unavailable, so do not mark that interactive acceptance as complete.
 - Important limitation: agent jobs still produce plans with `execution_scope: plan_only`. The directive system distributes owner instructions to planning contexts; it does not yet give employees a real repository/file/browser executor or guarantee compliance through a deterministic action-policy gate.
+
+
+## 2026-12-26 — Staging GitHub execution bridge (PR pending)
+
+- Added tenant-scoped project-to-repository connections (migration 0023) and an owner-authenticated API to connect a project to a GitHub repository.
+- Scheduled tasks for connected projects can use the Worker AI binding to propose bounded full-file changes, create a dedicated branch, commit changes, and open a GitHub Pull Request.
+- The executor excludes CI workflows, secrets, environment files, dependency lockfiles, and build/vendor directories; it limits changed files and payload sizes.
+- It does not merge or deploy. GitHub Actions pull-request checks and human review remain required.
+- Runtime prerequisite: a Cloudflare Worker secret named `GITHUB_TOKEN` with least-privilege Contents read/write and Pull requests read/write access to the selected repository. The token is not stored in D1 or returned by the API.
+- This is currently a Staging-only change. Migration 0023 and the Worker code must pass CI, then migration 0023 must be applied to Staging. A disposable end-to-end task is required before claiming repository execution is operational. Production remains unchanged.
