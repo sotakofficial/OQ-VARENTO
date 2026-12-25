@@ -81,11 +81,11 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
   return { DB, calls };
 }
 
-function ownerRequest(path, method = 'GET', body) {
+function ownerRequest(path, method = 'GET', body, cookieName = '__Host-oqv_stage_session') {
   return new Request('https://example.test' + path, {
     method,
     headers: {
-      Cookie: '__Host-oqv_stage_session=' + testOwnerToken,
+      Cookie: cookieName + '=' + testOwnerToken,
       Origin: 'https://example.test',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
@@ -243,15 +243,17 @@ test('public preview summary remains environment-scoped and does not depend on a
   assert.ok(env.calls.some(x => x.sql.includes('oqv-stage-primary')));
 });
 
-test('owner read APIs consistently use the authenticated tenant context', async () => {
+test('owner read APIs consistently use the authenticated tenant context on both Workers', async () => {
   const paths = ['/api/owner/summary', '/api/owner/runtime-controls', '/api/owner/jobs', '/api/owner/agents', '/api/owner/tasks', '/api/owner/approvals', '/api/owner/wallet', '/api/owner/audit', '/api/owner/managers', '/api/owner/projects', '/api/owner/environments', '/api/owner/manager-access', '/api/owner/workspaces'];
-  for (const path of paths) {
-    const env = mockTenantScopeEnv('tenant-zeta');
-    const response = await stagingWorker.fetch(ownerRequest(path), env, {});
-    assert.ok([200, 503].includes(response.status), path + ': ' + response.status);
-    const tenantQueries = env.calls.filter(x => /tenant_id=\\?/.test(x.sql) || x.sql.includes('tenant_id=?'));
-    assert.ok(tenantQueries.some(x => x.params.includes('tenant-zeta')), path + ': missing authenticated tenant binding');
-    assert.ok(!env.calls.some(x => x.sql.includes('oqv-stage-primary')), path + ': hard-coded Staging tenant leaked into owner API query');
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    for (const path of paths) {
+      const env = mockTenantScopeEnv('tenant-zeta');
+      const response = await worker.fetch(ownerRequest(path, 'GET', undefined, cookie), env, {});
+      assert.ok([200, 503].includes(response.status), name + ' ' + path + ': ' + response.status);
+      const tenantQueries = env.calls.filter(x => x.sql.includes('tenant_id=?'));
+      assert.ok(tenantQueries.some(x => x.params.includes('tenant-zeta')), name + ' ' + path + ': missing authenticated tenant binding');
+      assert.ok(!env.calls.some(x => x.sql.includes('oqv-stage-primary') || x.sql.includes('oqv-primary')), name + ' ' + path + ': hard-coded environment tenant leaked into owner API query');
+    }
   }
 });
 
