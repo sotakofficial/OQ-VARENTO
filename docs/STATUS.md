@@ -19,16 +19,28 @@ Staging now runs PR #11 (which includes PR #10):
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
 - GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
+## Current release snapshot — 2026-12-25
+
+- Main includes PR #28 (owner executive chat and owner-wide directives), PR #29 (correct owner-manager identity in the chat welcome), and PR #30 (the owner executive manager reads active directives for all staff scopes).
+- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version 119, deployment `444b4e86-8265-4e65-95b8-307816337537`, from commit `061bbb6df36e042d10f14262f7bae89c49a15fb3`. D1 `oq-varento-staging`, AI binding, five-minute Cron, persisted logs, and traces were read back after deployment.
+- Staging D1 migration 0022 is applied. Production Worker and Production D1 are unchanged; Production remains on version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
+- Main-push CI run #261 passed typecheck, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production smoke.
+- Owner directives support `all_staff`, `all_managers`, and `all_agents`. The executive manager receives all active scopes; specialist manager/agent task prompts receive the matching scope plus `all_staff`.
+- **Execution limitation:** directives are injected into AI planning context, not enforced by a deterministic action-policy gate. Agent jobs still return `execution_scope: plan_only`; they do not edit repositories, modify websites, create production features, or deploy. Owner approvals record decisions only and do not execute actions.
+- Owner chat attachments remain local preview only. R2 is not enabled, so files are not uploaded or stored server-side. Live authenticated owner acceptance of directive creation/revocation and a manager/employee task round-trip remains pending.
+
+## Historical implementation notes
+
 ## User login interface update (PR #17 merged and deployed to Staging)
 
 - Added a dedicated Arabic RTL user login route at `/login`, visually based on the supplied reference: warm light page background, white rounded credential card, centered brand mark/title, accessible email/password fields, password visibility toggle, dark primary submit button, separator, provider-style rows, and account-creation link.
 - Login submits to the existing `/api/user/auth/login` endpoint and redirects to `/app#userChatPanel` only after the API confirms success. The existing authentication and session implementation was not bypassed or replaced.
 - Google, Apple, and SAML rows are visibly marked as coming soon and disabled because no verified identity-provider integrations are configured. Password recovery is shown as unavailable until a verified email delivery flow is configured. No fake authentication actions were added.
-- Public navigation and homepage now link to `/login`. Automated runtime rendering coverage was added. This change is not deployed; PR CI and Staging validation remain required.
+- Public navigation and homepage link to `/login`. PR #17 was merged and its login changes were deployed to Staging; Production remains unchanged.
 
 ## Database verification
 
-Migrations 16–20 are recorded and applied in both D1 databases. Migration 20 adds `agent_runtime_controls`, `agent_jobs`, and `agent_job_events`, plus tenant-scope triggers and indexes. Both databases were read back after application; the migration record and default control row exist.
+Migrations 16–20 are recorded and applied in both D1 databases. Migration 20 adds `agent_runtime_controls`, `agent_jobs`, and `agent_job_events`, plus tenant-scope triggers and indexes. Migration 0022 (owner directives) is additionally applied to Staging only; Production remains unchanged.
 
 Runtime defaults: emergency stop off, max parallel agents 3, daily monetary budget unconfigured (zero), external-action approval required.
 
