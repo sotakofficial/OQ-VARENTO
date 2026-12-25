@@ -189,7 +189,7 @@ test('owner feature controls reject unauthenticated changes and keep integration
     body: JSON.stringify({ key: 'public_registration', enabled: true }),
   });
   const response = await stagingWorker.fetch(request, mockEnv(), {});
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 401, await response.text());
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
   assert.match(source, /feature_requires_integration/);
