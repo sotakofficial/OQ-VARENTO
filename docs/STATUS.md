@@ -47,7 +47,7 @@ Staging currently has eight pre-existing seeded tasks in `queued` state and zero
 - Scheduled Staging processing is configured, but a real queued-task-to-AI-plan end-to-end run has not yet been exercised. The current scheduled worker generates and records an AI execution plan only. It does not modify repositories, execute arbitrary code, or publish; tasks remain blocked for implementation/review.
 - Production Worker has not been updated with PR #9/#10 runtime-control routes or Cron schedule; it remains on its previous release intentionally.
 - Daily monetary budget is stored and displayed but not enforced because provider cost accounting is not integrated.
-- Task pause/resume/cancel APIs, owner-visible per-job event timeline, and push notifications remain incomplete.
+- PR #11 implements owner-visible job history and safe pause/resume/cancel controls, but these changes are not deployed yet. Push notifications remain incomplete.
 - Owner Executive Director still does not make verified repository changes or execute external tools.
 - Personal Director and Owner Executive Director have separate sessions/entry points, but full model/tool/permission and memory-isolation acceptance is incomplete.
 - GitHub App/OAuth credentials and per-user repository grants are not configured.
@@ -58,13 +58,19 @@ Staging currently has eight pre-existing seeded tasks in `queued` state and zero
 - Data export/deletion, retention automation, incident response, and full cross-tenant IDOR coverage still need implementation and acceptance tests.
 - Production currently has zero user accounts and zero owner memberships. The owner bootstrap helper is live at https://oq-varento-core.sotakofficial1.workers.dev/owner/bootstrap-helper. The owner must execute its generated SQL in the production D1 console and choose their password at https://oq-varento-core.sotakofficial1.workers.dev/owner/setup. Never send bootstrap tokens or passwords in chat.
 
+## In progress — PR #11
+
+- Adds owner-authenticated job list and per-job event timeline APIs.
+- Adds safe pause/resume/cancel controls for queued jobs; running tasks cannot be cancelled mid-inference.
+- Adds an owner dashboard section to inspect job status/history and operate permitted controls.
+- PR #11 is awaiting CI and has not been deployed.
+
 ## Next execution order
 
-1. Add and validate a staging-only authenticated test task to prove scheduled execution, then remove test artifacts.
-2. Add owner-visible job event timelines and safe pause/resume/cancel transitions.
-3. Add a true isolated project sandbox and least-privilege GitHub App/OAuth repository grants, followed by CI evidence, exact-payload approvals, promotion, and rollback.
-4. Build complete responsive user and owner chat experiences from the approved reference designs, preserving identity, memory, tool, and data isolation.
-5. Integrate provider-backed multimodal, media, voice, email/calendar/browser and model-router capabilities.
-6. Add measured provider-cost accounting before enabling budget enforcement; then finish payment, privacy, retention, incident response, and tenant-isolation acceptance testing.
+1. Pass CI for PR #11, deploy to Staging, and validate the owner job timeline and state transitions with a disposable test task.
+2. Add a true isolated project sandbox and least-privilege GitHub App/OAuth repository grants, followed by CI evidence, exact-payload approvals, promotion, and rollback.
+3. Build complete responsive user and owner chat experiences from the approved reference designs, preserving identity, memory, tool, and data isolation.
+4. Integrate provider-backed multimodal, media, voice, email/calendar/browser and model-router capabilities.
+5. Add measured provider-cost accounting before enabling budget enforcement; then finish payment, privacy, retention, incident response, and tenant-isolation acceptance testing.
 
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
