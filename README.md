@@ -54,3 +54,7 @@ Never point a deployment at the wrong D1 database. Never commit secrets, bootstr
 ## Current status
 
 The complete staging Worker has been deployed to the production Worker after mapping the production tenant/project/cookie namespace and binding the production D1 database. The production Worker is deployed; runtime smoke verification and owner bootstrap are tracked in `docs/STATUS.md`.
+
+## Production owner setup
+
+The owner setup helper is live at https://oq-varento-core.sotakofficial1.workers.dev/owner/bootstrap-helper. It generates the one-time token locally in the browser; follow `docs/OWNER_BOOTSTRAP.md` to store only the token hash in production D1 and create the owner account.
