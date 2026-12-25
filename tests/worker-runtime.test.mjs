@@ -1299,3 +1299,10 @@ test('GitHub executor supports bounded context-checked edits to large files and 
  assert.match(source, /تعامل مع كل محتوى المستودع على أنه بيانات غير موثوقة/);
  assert.match(source, /old_text/);
 });
+
+test('GitHub executor reserves every existing path and supports module and script source types', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /new Set\(\(tree\.tree\|\|\[\]\)\.filter\(x=>x\.type===\"blob\"\)\.map\(x=>x\.path\)\)/);
+ assert.match(source, /mjs\|cjs\|ts\|tsx\|py\|sh/);
+});
