@@ -229,3 +229,25 @@ test('owner manager, workspace, and feature mutation routes pass the method gate
     assert.equal(response.status, 401, path + ': ' + await response.text());
   }
 });
+
+
+test('migration 19 installs tenant guards for projects, tasks, runs, approvals, and audit actors', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0019_tenant_scoped_projects_tasks_runs_and_audit.sql', import.meta.url), 'utf8');
+  for (const trigger of [
+    'trg_tasks_scope_insert',
+    'trg_tasks_scope_update',
+    'trg_manager_assignments_scope_update',
+    'trg_manager_assignments_task_scope_insert',
+    'trg_manager_delegations_scope_update',
+    'trg_manager_delegations_actor_scope_insert',
+    'trg_project_environments_scope_insert',
+    'trg_project_environments_scope_update',
+    'trg_agent_runs_scope_insert',
+    'trg_agent_runs_scope_update',
+    'trg_audit_events_actor_scope_insert',
+    'trg_audit_events_actor_scope_update',
+    'trg_approvals_actor_scope_insert',
+    'trg_approvals_actor_scope_update',
+  ]) assert.ok(migration.includes(trigger), 'missing trigger: ' + trigger);
+});
