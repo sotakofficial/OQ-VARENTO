@@ -33,6 +33,31 @@ function mockOwnerEnv() {
     },
   };
 }
+
+function mockApprovalEnv(tenantId = 'tenant-alpha') {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      let params = [];
+      const call = { sql, params };
+      calls.push(call);
+      const statement = {
+        bind(...values) { params = values; call.params = params; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
+          return null;
+        },
+        async all() { return { results: [{ id: 'approval-1', status: 'pending' }] }; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
 function ownerRequest(path, method = 'GET', body) {
   return new Request('https://example.test' + path, {
     method,
@@ -136,6 +161,53 @@ test('user and owner authentication APIs reject cross-origin login requests on b
       assert.equal(response.status, 401, name + ': ' + path);
     }
   }
+});
+
+test('owner approvals list is scoped to the authenticated tenant, not a hard-coded environment', async () => {
+  const env = mockApprovalEnv('tenant-alpha');
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals'), env, {});
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).approvals[0].id, 'approval-1');
+  const list = env.calls.find(x => x.sql.includes('FROM approvals WHERE tenant_id=? ORDER BY')) ;
+  assert.deepEqual(list.params, ['tenant-alpha']);
+});
+
+test('owner can create an auditable pending approval without executing the requested action', async () => {
+  const env = mockApprovalEnv('tenant-alpha');
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals', 'POST', { action_type: 'repository_write', resource_type: 'repository', resource_id: 'repo-1', payload: { branch: 'feature/safe-change' } }), env, {});
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal(result.status, 'pending');
+  assert.equal(result.execution, 'not_executed');
+  const insert = env.calls.find(x => x.sql.startsWith('INSERT INTO approvals')) ;
+  assert.equal(insert.params[1], 'tenant-alpha');
+  assert.equal(insert.params[2], 'owner-1');
+  const audit = env.calls.find(x => x.sql.includes('approval_requested')) ;
+  assert.equal(audit.params[1], 'tenant-alpha');
+});
+
+test('owner approval decision is tenant-scoped and records a decision without triggering execution', async () => {
+  const env = mockApprovalEnv('tenant-alpha');
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', { id: '123e4567-e89b-12d3-a456-426614174000', decision: 'approved', note: 'Reviewed' }), env, {});
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.status, 'approved');
+  assert.equal(result.execution, 'not_executed');
+  const update = env.calls.find(x => x.sql.includes('UPDATE approvals SET status'));
+  assert.ok(update, JSON.stringify(env.calls.map(x => x.sql)));
+  assert.equal(update.params[5], 'tenant-alpha');
+  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events') && x.sql.includes('SELECT'));
+  assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
+  assert.equal(audit.params[1], 'tenant-alpha');
+  assert.equal(audit.params[3], 'approval_approved');
+});
+
+test('approval API rejects unauthenticated writes and malformed decisions', async () => {
+  const unauth = await stagingWorker.fetch(new Request('https://example.test/api/owner/approvals', { method: 'POST', headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ action_type: 'delete', resource_type: 'project' }) }), mockEnv(), {});
+  assert.equal(unauth.status, 401);
+  const env = mockApprovalEnv('tenant-alpha');
+  const bad = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', { id: 'bad', decision: 'approved' }), env, {});
+  assert.equal(bad.status, 400);
 });
 
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {

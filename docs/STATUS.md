@@ -133,3 +133,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Disabled the owner password-recovery control with an explicit unavailable state while Brevo credentials are absent. The previous UI exposed a recovery form even though the API necessarily returned `email_service_not_configured`.
 - Added Worker runtime coverage for both Workers: dedicated login route, embedded `/app` login, owner login page, unavailable recovery state, cross-origin rejection on both login APIs, and unauthenticated session checks.
 - PR #17 is merged and CI passed. Staging is deployed as recorded above; PR-event smoke jobs were skipped and the public Worker URL could not be exercised from the connector/web runtime. Real authenticated browser acceptance remains open. Production has not been deployed or changed.
+
+## 2026-12-25 follow-up — owner approval lifecycle (implementation pending CI)
+
+- Corrected the owner approvals list to bind the authenticated session tenant rather than a fixed Staging/Production tenant identifier.
+- Added authenticated, origin-checked approval creation with bounded JSON payloads and audit events.
+- Added tenant-scoped, conditional approve/reject decisions with actor attribution and audit events. These endpoints record decisions only; they do not execute repository, payment, publishing, deletion, or other external actions.
+- Added Worker runtime tests for tenant binding, request creation, decision audit, non-execution semantics, malformed input, and unauthenticated access.
+- This source change is not deployed until CI passes and the Staging database/runtime behavior is validated.
