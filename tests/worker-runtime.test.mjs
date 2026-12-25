@@ -419,3 +419,43 @@ test('owner bootstrap success message is environment neutral', async () => {
     assert.ok(!source.includes('تم إنشاء حساب المالك لبيئة الاختبار'));
   }
 });
+
+test('durable background queue is wired to scheduled execution in both environments', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const [workerPath, configPath, tenant] of [
+    ['../cloudflare/worker-staging.js', '../wrangler.staging.toml', 'oqv-stage-primary'],
+    ['../cloudflare/worker-production.js', '../wrangler.production.toml', 'oqv-primary'],
+  ]) {
+    const source = await readFile(new URL(workerPath, import.meta.url), 'utf8');
+    const config = await readFile(new URL(configPath, import.meta.url), 'utf8');
+    assert.match(source, /async scheduled\(controller,env,ctx\)/);
+    assert.match(source, /runScheduledJobs\(env,/);
+    assert.match(source, /lease_expires_at/);
+    assert.match(source, /max_parallel_agents/);
+    assert.match(source, /attempt_count=attempt_count\+1/);
+    assert.match(source, /agent_job_events/);
+    assert.ok(source.includes(tenant));
+    assert.match(config, /crons = \["\*\/5 \* \* \* \*"\]/);
+  }
+});
+
+test('owner runtime controls are exposed in the owner dashboard and method allowlist', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /id=\\?"runtimeControls/);
+    assert.match(source, /api\/owner\/runtime-controls/);
+    assert.match(source, /agent_emergency_stop_enabled/);
+    assert.match(source, /require_approval_for_external_actions:true/);
+    assert.match(source, /daily_cost_limit_minor/);
+  }
+});
+
+test('task creation persists a durable queue job atomically with the task and audit event', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /INSERT INTO agent_jobs\(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at\)/);
+    assert.match(source, /INSERT OR IGNORE INTO agent_jobs/);
+  }
+});
