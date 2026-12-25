@@ -12,10 +12,11 @@ function mockOwnerEnv() {
   return {
     DB: {
       prepare(sql) {
+        let params = [];
         const statement = {
-          bind() { return statement; },
+          bind(...values) { params = values; return statement; },
           async first() {
-            if (sql.includes('FROM auth_sessions')) return {
+            if (sql.includes('FROM auth_sessions') && params[0] === testOwnerHash) return {
               id: 'owner-1', email: 'owner@example.test', display_name: 'Test Owner',
               role: 'owner', expires_at: '2099-01-01T00:00:00.000Z',
             };
