@@ -114,6 +114,17 @@ for (const [name, worker, environment] of [
 }
 
 
+test('staging and production send strict transport and browser capability security headers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const response = await worker.fetch(new Request('https://example.test/'), mockEnv(), {});
+    assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000', name);
+    assert.equal(response.headers.get('permissions-policy'), 'camera=(self), microphone=(self), geolocation=()', name);
+    assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none', name);
+    assert.equal(response.headers.get('x-frame-options'), 'DENY', name);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff', name);
+  }
+});
+
 test('session tenant isolation is enforced in source and persisted at login', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
