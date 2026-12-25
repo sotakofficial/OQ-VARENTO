@@ -102,3 +102,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging and Production smoke jobs were skipped because this was a pull-request CI run. PR #14 changes tests only; it does not change Worker runtime code, so no Worker deployment was performed.
 - The tests now exercise authenticated owner conversation listing with tenant/owner query binding, unknown conversation rejection, and unauthenticated GET/POST rejection. These are mocked Worker runtime tests, not a live authenticated browser/database round-trip.
 - Issue #15 remains open for live Staging acceptance using a real owner session and cross-owner/cross-tenant negative checks. Do not mark the owner assistant end-to-end acceptance complete until those checks pass.
+
+
+## 2026-12-25 follow-up — media storage prerequisite
+
+- Checked the Cloudflare account R2 API. R2 is not enabled for this account; Cloudflare returns error 10042 and requires enabling R2 in the Cloudflare Dashboard before bucket provisioning is available.
+- No R2 bucket or R2 Worker binding was created. No storage charge or production change was initiated.
+- Until R2 is enabled and a private Staging bucket is provisioned, user/owner file uploads cannot be safely accepted as durable attachments. The current owner chat file picker is preview-only and sends text only; the API explicitly reports text-only modalities.
+- Next media-storage gate: enable R2 in the account dashboard, create a private Staging bucket, bind it only to Staging, implement tenant-scoped upload/download authorization and size/type limits, then test object isolation and deletion before considering Production.
