@@ -10,16 +10,22 @@ Last checked: 2026-12-25
 - Production D1: `oq-varento-core` (`909286da-a8ee-4883-bd5f-8e6db2e02839`)
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
 
-Latest deployed Worker releases remain:
-- Staging deployment `5498760a-8eda-4254-83a9-9384ccbc7393`, version `fa3f1070-2adc-4fc4-9fcb-ef389c3aa9cd`, 100% traffic.
+The previous production release remains unchanged:
 - Production deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, 100% traffic.
-- Both releases passed post-deployment smoke tests in GitHub Actions run `51714578732`.
+
+Staging now runs PR #10:
+- Deployment `169aa26d-b017-49e2-8868-cae37221278e`, version `dd157a0b-b27a-4a66-8745-b97ff98efa75`, 100% traffic.
+- Cron trigger: `*/5 * * * *`.
+- Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
+- GitHub Actions main push run `51803262875` passed syntax/type/Vitest/runtime tests and both staging and production smoke suites after the merge. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
 ## Database verification
 
 Migrations 16–20 are recorded and applied in both D1 databases. Migration 20 adds `agent_runtime_controls`, `agent_jobs`, and `agent_job_events`, plus tenant-scope triggers and indexes. Both databases were read back after application; the migration record and default control row exist.
 
 Runtime defaults: emergency stop off, max parallel agents 3, daily monetary budget unconfigured (zero), external-action approval required.
+
+Staging currently has eight pre-existing seeded tasks in `queued` state and zero durable jobs. PR #10 intentionally does not auto-enqueue old tasks; only tasks created after the new route is deployed create durable jobs. This prevents the new Cron trigger from unexpectedly running old seeded tasks.
 
 ## Implemented and deployed
 
@@ -33,24 +39,17 @@ Runtime defaults: emergency stop off, max parallel agents 3, daily monetary budg
 - User text-chat persistence and owner-assistant text endpoint using the configured Cloudflare AI binding.
 - Manager access, workspace, project, environment, and feature-flag changes write audit events with their database changes in a D1 batch.
 - Browser security headers and six-character password UI policy.
-- PR #9 merged: durable job/control schema, authenticated owner runtime-control APIs, and emergency-stop guard on manual task dispatch. Its Worker changes have not been deployed.
-
-## In progress — PR #10
-
-- Adds a five-minute Cron trigger to Staging and Production configuration.
-- Persists a durable job row atomically with each new task.
-- Adds a scheduled D1-backed task planner with conditional job claiming, lease expiry recovery, retry attempts, tenant scoping, and concurrency checks.
-- Adds runtime-control fields to the owner dashboard. Emergency stop blocks new scheduled work; external-action approval remains mandatory.
-- The scheduled worker generates and records an AI execution plan only. It does not modify repositories, execute arbitrary code, or publish. Tasks remain blocked for implementation/review.
-- Daily monetary budget is stored and displayed but is not enforced yet because provider cost accounting is not integrated.
-- PR #10 is awaiting CI. No code from PR #10 has been deployed.
+- PR #9 merged: durable job/control schema, authenticated owner runtime-control APIs, and emergency-stop guard on manual task dispatch.
+- PR #10 merged and deployed to Staging: five-minute scheduled job planner, durable task/job creation, conditional claims, lease expiry recovery, bounded retries, event records, concurrency ceiling, owner dashboard runtime settings, and emergency-stop enforcement for scheduled dispatch.
 
 ## Not yet complete / blocked
 
+- Scheduled Staging processing is configured, but a real queued-task-to-AI-plan end-to-end run has not yet been exercised. The current scheduled worker generates and records an AI execution plan only. It does not modify repositories, execute arbitrary code, or publish; tasks remain blocked for implementation/review.
+- Production Worker has not been updated with PR #9/#10 runtime-control routes or Cron schedule; it remains on its previous release intentionally.
+- Daily monetary budget is stored and displayed but not enforced because provider cost accounting is not integrated.
+- Task pause/resume/cancel APIs, owner-visible per-job event timeline, and push notifications remain incomplete.
 - Owner Executive Director still does not make verified repository changes or execute external tools.
 - Personal Director and Owner Executive Director have separate sessions/entry points, but full model/tool/permission and memory-isolation acceptance is incomplete.
-- Durable queue planning is in progress; task pause/resume/cancel APIs, push notifications, and verified background execution of actual project changes remain incomplete.
-- Strict monetary budget enforcement and full concurrency/load tests remain incomplete.
 - GitHub App/OAuth credentials and per-user repository grants are not configured.
 - Project environment records are metadata only; no isolated code runner, preview runtime, or approval-gated promotion pipeline exists.
 - Brevo is not configured on either Worker. Public registration and email recovery remain closed. The `oqvarento.eu.org` zone is pending and Cloudflare Email Sending is not configured for arbitrary public recipients.
@@ -61,11 +60,11 @@ Runtime defaults: emergency stop off, max parallel agents 3, daily monetary budg
 
 ## Next execution order
 
-1. Complete PR #10 CI, validate Cron behavior in Staging, and deploy Staging only after tests pass.
-2. Add owner-visible task event timelines and pause/resume/cancel controls with safe state transitions.
-3. Configure GitHub App/OAuth with least-privilege repository grants, isolated branch/sandbox execution, CI evidence, exact-payload approvals, promotion, and rollback.
+1. Add and validate a staging-only authenticated test task to prove scheduled execution, then remove test artifacts.
+2. Add owner-visible job event timelines and safe pause/resume/cancel transitions.
+3. Add a true isolated project sandbox and least-privilege GitHub App/OAuth repository grants, followed by CI evidence, exact-payload approvals, promotion, and rollback.
 4. Build complete responsive user and owner chat experiences from the approved reference designs, preserving identity, memory, tool, and data isolation.
 5. Integrate provider-backed multimodal, media, voice, email/calendar/browser and model-router capabilities.
-6. Finish payment, privacy, retention, incident response, and tenant-isolation acceptance testing.
+6. Add measured provider-cost accounting before enabling budget enforcement; then finish payment, privacy, retention, incident response, and tenant-isolation acceptance testing.
 
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
