@@ -84,6 +84,29 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
 
 
 
+
+function mockUserPasswordEnv({ passwordHash } = {}) {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT password_hash FROM users')) return { password_hash: passwordHash || authTestHash };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
 function mockUserExportEnv() {
   const calls = [];
   const DB = {
@@ -382,6 +405,665 @@ test('owner create APIs bind tenant id into every inserted business and audit re
       for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
+});
+
+test('users can change their password with reauthentication and revoke other sessions on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserPasswordEnv();
+    const response = await worker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: 'new-secure-password-2026', confirm_password: 'new-secure-password-2026' }), env, {});
+    assert.equal(response.status, 200, name);
+    assert.deepEqual(await response.json(), { ok: true, other_sessions_revoked: true });
+    const update = env.calls.find(x => x.sql.startsWith('UPDATE users SET password_hash='));
+    assert.ok(update);
+    assert.ok(String(update.params[0]).startsWith('pbkdf2, memberships, conversations, and messages on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserExportEnv();
+    const response = await worker.fetch(new Request('https://example.test/api/user/data-export', { headers: { Cookie: '__Host-oqv_user_session=' + testUserToken } }), env, {});
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get('content-type'), /application\/json/);
+    assert.match(response.headers.get('content-disposition'), /oq-varento-data-export\.json/);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const data = await response.json();
+    assert.equal(data.account.id, 'user-1');
+    assert.equal(data.memberships[0].tenant_id, 'tenant-user-a');
+    assert.equal(data.conversations[0].id, 'conversation-1');
+    assert.equal(data.messages[0].content_text, 'hello');
+    assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
+    assert.ok(!JSON.stringify(data).includes('password_hash')) ;
+    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
+  }
+});
+
+test('user data export requires authentication', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/api/user/data-export'), mockEnv(), {});
+  assert.equal(response.status, 401);
+});
+
+test('verified user chat creates and persists a tenant-bound conversation on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserChatEnv();
+    const response = await worker.fetch(userChatRequest('/api/user/chat', { message: 'ساعدني في تنظيم مشروعي' }), env, {});
+    assert.equal(response.status, 200, name);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.reply, 'رد اختباري للمستخدم.');
+    assert.equal(body.attachments_supported, false);
+    assert.ok(body.conversation_id);
+    assert.equal(env.aiCalls, 1);
+    const conversation = env.calls.find(x => x.sql.startsWith('INSERT INTO conversations')) ;
+    assert.ok(conversation);
+    assert.equal(conversation.params[1], 'tenant-user-a');
+    assert.equal(conversation.params[2], 'user-1');
+    const userMessage = env.calls.find(x => x.sql.includes("VALUES(?,?,'user',?,'text','[]')"));
+    assert.ok(userMessage);
+    const assistantMessage = env.calls.find(x => x.sql.includes("VALUES(?,?,'assistant',?,'text','[]',?,?,?)"));
+    assert.ok(assistantMessage);
+    assert.equal(assistantMessage.params[2], 'رد اختباري للمستخدم.');
+  }
+});
+
+test('viewer-only membership cannot create or send user chat messages', async () => {
+  const env = mockUserChatEnv({ role: 'viewer' });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), env, {});
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, 'read_only_role');
+  assert.equal(env.aiCalls, 0);
+  assert.ok(!env.calls.some(x => x.sql.startsWith('INSERT INTO conversations')));
+});
+
+test('user chat rejects unauthenticated, cross-origin, and foreign conversation requests', async () => {
+  const unauth = await stagingWorker.fetch(new Request('https://example.test/api/user/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) }), mockEnv(), {});
+  assert.equal(unauth.status, 401);
+  const crossOrigin = await stagingWorker.fetch(new Request('https://example.test/api/user/chat', { method: 'POST', headers: { Origin: 'https://attacker.example', Cookie: '__Host-oqv_user_session=' + testUserToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) }), mockUserChatEnv(), {});
+  assert.equal(crossOrigin.status, 403);
+  const foreign = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello', conversation_id: 'foreign-conversation-id' }), mockUserChatEnv(), {});
+  assert.equal(foreign.status, 404);
+});
+
+test('user chat quota denial skips inference and AI failures release reserved quota', async () => {
+  const quota = mockUserChatEnv({ quotaChanges: 0 });
+  const limited = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), quota, {});
+  assert.equal(limited.status, 429);
+  assert.equal(quota.aiCalls, 0);
+  const failed = mockUserChatEnv({ aiFails: true });
+  const unavailable = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'hello' }), failed, {});
+  assert.equal(unavailable.status, 503);
+  assert.equal(failed.aiCalls, 1);
+  assert.ok(failed.calls.some(x => x.sql.includes('reserved_neurons=MAX(0,reserved_neurons-100)')));
+});
+
+test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
+  const bound = [];
+  const env = mockOwnerEnv();
+  const originalPrepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    const originalBind = statement.bind;
+    statement.bind = (...values) => { bound.push({ sql, values }); return originalBind(...values); };
+    return statement;
+  };
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/assistant'), env, {});
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).conversations, []);
+  const scoped = bound.find((entry) => entry.sql.includes('FROM owner_assistant_conversations WHERE tenant_id=? AND owner_user_id=?'));
+  assert.ok(scoped, 'conversation list query must be scoped by tenant and owner');
+  assert.deepEqual(scoped.values, ['oqv-stage-primary', 'owner-1']);
+});
+
+test('staging owner assistant sends a message and persists both sides under the authenticated owner scope', async () => {
+  const bound = [];
+  const env = mockOwnerEnv();
+  const originalPrepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    const originalBind = statement.bind;
+    statement.bind = (...values) => { bound.push({ sql, values }); return originalBind(...values); };
+    return statement;
+  };
+  const response = await stagingWorker.fetch(
+    ownerRequest('/api/owner/assistant', 'POST', { message: 'اختبر حفظ المحادثة' }),
+    env,
+    {},
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.ok, true);
+  assert.equal(result.reply, 'تم إنشاء رد اختباري محفوظ.');
+  assert.ok(result.conversation_id);
+  const userInsert = bound.find((entry) => entry.sql.includes("INSERT INTO owner_assistant_messages") && entry.sql.includes("'user'"));
+  const assistantInsert = bound.find((entry) => entry.sql.includes("INSERT INTO owner_assistant_messages") && entry.sql.includes("'assistant'"));
+  assert.ok(userInsert, 'user message must be persisted');
+  assert.ok(assistantInsert, 'assistant reply must be persisted');
+  assert.deepEqual(userInsert.values.slice(1, 4), [result.conversation_id, 'oqv-stage-primary', 'owner-1']);
+  assert.deepEqual(assistantInsert.values.slice(1, 4), [result.conversation_id, 'oqv-stage-primary', 'owner-1']);
+});
+
+test('staging owner assistant history rejects a conversation outside the authenticated owner scope', async () => {
+  const response = await stagingWorker.fetch(
+    ownerRequest('/api/owner/assistant?conversation_id=foreign-conversation'),
+    mockOwnerEnv(),
+    {},
+  );
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, 'conversation_not_found');
+});
+
+test('staging owner assistant API rejects unauthenticated list and send requests', async () => {
+  for (const [method, body] of [['GET', undefined], ['POST', { message: 'test' }]]) {
+    const response = await stagingWorker.fetch(
+      new Request('https://example.test/api/owner/assistant', {
+        method,
+        headers: { Origin: 'https://example.test', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 401, method);
+  }
+});
+
+
+const authTestSalt = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
+const authTestPassword = 'correct-horse-battery-staple';
+const authTestHash = 'pbkdf2$100000$' + authTestSalt.toString('hex') + '$' + pbkdf2Sync(authTestPassword, authTestSalt, 100000, 32, 'sha256').toString('hex');
+function mockAuthEnv() {
+  return {
+    DB: {
+      prepare(sql) {
+        let params = [];
+        const statement = {
+          bind(...values) { params = values; return statement; },
+          async first() {
+            if (sql.includes('SELECT COUNT(*) n FROM login_attempts')) return { n: 0 };
+            if (sql.includes('FROM users u JOIN tenant_memberships m') && sql.includes('lower(u.email)=?')) {
+              if (params[0] !== 'owner@example.test') return null;
+              if (sql.includes("m.role IN ('owner','admin','member','viewer')")) return { id: 'user-1', password_hash: authTestHash, tenant_id: 'personal-tenant' };
+              if (sql.includes("m.role='owner'")) return { id: 'owner-1', password_hash: authTestHash };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return statement;
+      },
+      async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+    },
+  };
+}
+function mockEnv() {
+  return {
+    DB: {
+      prepare(sql) {
+        const statement = {
+          bind() { return statement; },
+          async first() {
+            if (sql.includes("sqlite_master")) return { n: 46 };
+            if (sql.includes("COUNT(*) n FROM tenant_memberships")) return { n: 0 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return statement;
+      },
+    },
+  };
+}
+
+for (const [name, worker, environment] of [
+  ["staging", stagingWorker, "staging"],
+  ["production", productionWorker, "production"],
+]) {
+  test(`${name}: public homepage renders`, async () => {
+    const response = await worker.fetch(
+      new Request("https://example.test/"),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /منظومة واحدة/);
+  });
+
+  test(`${name}: health endpoint confirms database access`, async () => {
+    const response = await worker.fetch(
+      new Request("https://example.test/api/health"),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.ok, true);
+    assert.equal(result.database, "connected");
+    assert.equal(result.schema_tables, 46);
+    assert.equal(result.environment, environment);
+  });
+
+  test(`${name}: owner API rejects unauthenticated requests`, async () => {
+    const response = await worker.fetch(
+      new Request("https://example.test/api/auth/me"),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 401);
+  });
+
+  test(`${name}: bootstrap helper is public but does not create an account by itself`, async () => {
+    const response = await worker.fetch(
+      new Request("https://example.test/owner/bootstrap-helper"),
+      mockEnv(),
+      {},
+    );
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") || "", /text\/html/);
+    assert.match(await response.text(), /توليد رمز آمن/);
+  });
+}
+
+
+test('staging and production send strict transport and browser capability security headers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const response = await worker.fetch(new Request('https://example.test/'), mockEnv(), {});
+    assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000', name);
+    assert.equal(response.headers.get('permissions-policy'), 'camera=(self), microphone=(self), geolocation=()', name);
+    assert.equal(response.headers.get('x-permitted-cross-domain-policies'), 'none', name);
+    assert.equal(response.headers.get('x-frame-options'), 'DENY', name);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff', name);
+  }
+});
+
+test('session tenant isolation is enforced in source and persisted at login', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /s\.tenant_id=m\.tenant_id/);
+  assert.match(source, /INSERT INTO auth_sessions\(id,user_id,tenant_id,token_hash,expires_at\)/);
+  assert.match(source, /user\.tenant_id,tokenHash,expires/);
+});
+
+test('tenant-bound session migration exists and revokes legacy sessions', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0016_tenant_bound_auth_sessions.sql', import.meta.url), 'utf8');
+  assert.match(migration, /ADD COLUMN tenant_id/);
+  assert.match(migration, /SET revoked_at/);
+  assert.match(migration, /VALUES \(16, 'tenant_bound_auth_sessions'\)/);
+});
+
+
+test('JSON request parsing enforces byte limits even without Content-Length', async () => {
+  const body = JSON.stringify({ email: 'x'.repeat(5000) });
+  const request = new Request('https://example.test/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body,
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'body_too_large');
+});
+
+test('task runner claims queued work with an atomic conditional update', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /UPDATE tasks SET status=\?,agent_id=\?,updated_at=\? WHERE id=\? AND status IN \(\?,\?\)/);
+  assert.match(source, /claimed\.meta\.changes!==1/);
+});
+
+
+test('task initialization failure restores the task to the queue', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /task_claim_setup_failed/);
+  assert.match(source, /SET status=\?,agent_id=NULL,updated_at=\? WHERE id=\? AND status=\?/);
+});
+
+
+test('tenant-scoped manager and AI budget migration defines all database guards', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0017_tenant_scoped_manager_and_ai_budget_triggers.sql', import.meta.url), 'utf8');
+  for (const trigger of [
+    'trg_ai_usage_neuron_ceiling',
+    'trg_manager_access_scope_insert',
+    'trg_manager_access_scope_update',
+    'trg_manager_assignments_scope_insert',
+    'trg_manager_context_scope_insert',
+    'trg_manager_context_scope_update',
+    'trg_manager_delegations_scope_insert',
+    'trg_manager_workspace_scope_insert',
+    'trg_manager_workspace_scope_update',
+  ]) assert.ok(migration.includes(trigger), 'missing trigger: ' + trigger);
+  assert.match(migration, /daily_ai_free_budget_exceeded/);
+  assert.match(migration, /manager has no work access to project/);
+});
+
+
+test('all authentication surfaces enforce a six-character password minimum', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-production.js', '../cloudflare/worker-staging.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /password\.length<6/);
+    assert.match(source, /next\.length<6/);
+    assert.match(source, /minlength="6"/);
+    assert.doesNotMatch(source, /password\.length<12|next\.length<12|minlength\s*=\s*["\u0027]?12/);
+  }
+});
+
+test('six-character password boundary is enforced at owner bootstrap and reset runtime routes', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const send = async (path, body) => worker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: JSON.stringify(body),
+    }), mockEnv(), {});
+
+    const bootstrapBase = {
+      token: 'ab'.repeat(32),
+      email: 'owner@example.test',
+      display_name: 'Test Owner',
+      confirm_password: '12345',
+    };
+    const tooShortBootstrap = await send('/api/auth/bootstrap', {
+      ...bootstrapBase, password: '12345',
+    });
+    assert.equal(tooShortBootstrap.status, 400, name + ': five-character bootstrap password must be rejected');
+    assert.equal((await tooShortBootstrap.json()).error, 'invalid_input_requirements');
+    const sixCharBootstrap = await send('/api/auth/bootstrap', {
+      ...bootstrapBase, password: '123456', confirm_password: '123456',
+    });
+    assert.equal(sixCharBootstrap.status, 403, name + ': six-character password must pass validation and reach one-time token verification');
+    assert.equal((await sixCharBootstrap.json()).error, 'invalid_or_expired_bootstrap_token');
+
+    const resetBase = { email: 'owner@example.test', code: '123456', confirm_password: '12345' };
+    const tooShortReset = await send('/api/auth/reset-password', {
+      ...resetBase, new_password: '12345',
+    });
+    assert.equal(tooShortReset.status, 400, name + ': five-character reset password must be rejected');
+    assert.equal((await tooShortReset.json()).error, 'invalid_reset_input');
+    const sixCharReset = await send('/api/auth/reset-password', {
+      ...resetBase, new_password: '123456', confirm_password: '123456',
+    });
+    assert.equal(sixCharReset.status, 400, name + ': six-character password must pass validation and reach account lookup');
+    assert.equal((await sixCharReset.json()).error, 'invalid_or_expired_code');
+  }
+});
+
+test('registration requires an explicit feature flag and configured email delivery', async () => {
+  const request = new Request('https://example.test/api/user/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ email: 'person@example.com', display_name: 'Person', password: 'long-secure-password', confirm_password: 'long-secure-password' }),
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'registration_unavailable');
+});
+
+test('registration and verification pages render without exposing registration secrets', async () => {
+  for (const path of ['/register', '/verify-email']) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path), mockEnv(), {});
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /OQ VARENTO|تأكيد/);
+  }
+});
+
+test('verified personal tenant owners are accepted by the user-session role policy', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /m\.role IN \('owner','admin','member','viewer'\)/);
+  assert.match(source, /INSERT INTO tenant_memberships\(tenant_id,user_id,role\) VALUES\(\?,\?,'owner'\)/);
+  assert.match(source, /email_verified_at IS NOT NULL/);
+});
+
+
+test('verified-user chat feature flag migration is versioned and idempotent', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0018_verified_user_text_chat_flag_seed.sql', import.meta.url), 'utf8');
+  assert.match(migration, /INSERT OR IGNORE INTO feature_flags/);
+  assert.match(migration, /'user_chat',1,'active'/);
+  assert.match(migration, /SELECT 18,'verified_user_text_chat_flag_seed'/);
+});
+
+
+test('supplier payout input is mapped to the ledger vendor enum', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /requestedPayee==="supplier"\?"vendor":requestedPayee/);
+  assert.match(source, /\["vendor","owner","contractor","refund","other"\]/);
+});
+
+
+test('owner feature controls reject unauthenticated changes and keep integrations gated', async () => {
+  const request = new Request('https://example.test/api/owner/features', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ key: 'public_registration', enabled: true }),
+  });
+  const response = await stagingWorker.fetch(request, mockEnv(), {});
+  assert.equal(response.status, 401, await response.text());
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /feature_requires_integration/);
+  assert.match(source, /email_verification_not_configured/);
+  assert.match(source, /Owner-controlled feature flag/);
+});
+
+
+test('manager administration page renders and protected manager APIs require owner auth', async () => {
+  const page = await stagingWorker.fetch(new Request('https://example.test/owner/managers'), mockEnv(), {});
+  assert.equal(page.status, 302);
+  assert.equal(new URL(page.headers.get('location')).pathname, '/owner');
+  const read = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access'), mockEnv(), {});
+  assert.equal(read.status, 401);
+  const revoke = await stagingWorker.fetch(new Request('https://example.test/api/owner/manager-access/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+    body: JSON.stringify({ manager_id: 'm1', project_id: 'p1' }),
+  }), mockEnv(), {});
+  assert.equal(revoke.status, 401);
+});
+
+
+test('owner manager, workspace, and feature mutation routes pass the method gate and require authentication', async () => {
+  for (const path of [
+    '/api/owner/features',
+    '/api/owner/managers',
+    '/api/owner/manager-access',
+    '/api/owner/manager-access/revoke',
+    '/api/owner/workspaces',
+  ]) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: '{}',
+    }), mockEnv(), {});
+    assert.equal(response.status, 401, path + ': ' + await response.text());
+  }
+});
+
+
+test('migration 19 installs tenant guards for projects, tasks, runs, approvals, and audit actors', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0019_tenant_scoped_projects_tasks_runs_and_audit.sql', import.meta.url), 'utf8');
+  for (const trigger of [
+    'trg_tasks_scope_insert',
+    'trg_tasks_scope_update',
+    'trg_manager_assignments_scope_update',
+    'trg_manager_assignments_task_scope_insert',
+    'trg_manager_delegations_scope_update',
+    'trg_manager_delegations_actor_scope_insert',
+    'trg_project_environments_scope_insert',
+    'trg_project_environments_scope_update',
+    'trg_agent_runs_scope_insert',
+    'trg_agent_runs_scope_update',
+    'trg_audit_events_actor_scope_insert',
+    'trg_audit_events_actor_scope_update',
+    'trg_approvals_actor_scope_insert',
+    'trg_approvals_actor_scope_update',
+  ]) assert.ok(migration.includes(trigger), 'missing trigger: ' + trigger);
+});
+
+
+test('project and environment mutations are method-allowed but owner-authenticated', async () => {
+  for (const path of ['/api/owner/projects', '/api/owner/environments']) {
+    const response = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: path.endsWith('/projects') ? JSON.stringify({ name: 'Test project' }) : JSON.stringify({ project_id: 'p1', environment: 'staging', config_json: '{}' }),
+    }), mockEnv(), {});
+    assert.equal(response.status, 401, path + ': ' + await response.text());
+  }
+});
+
+
+test('treasury payout creation and approval remain disabled without a verified payout provider', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  const gate = /payoutFlag=await env\.DB\.prepare\("SELECT enabled,mode FROM feature_flags WHERE key=\?"\)\.bind\("treasury_payouts"\)\.first\(\);if\(!payoutFlag\?\.enabled\|\|payoutFlag\.mode!=="active"\)/g;
+  assert.equal([...source.matchAll(gate)].length, 2);
+  assert.match(source, /treasury_payouts_disabled/);
+});
+
+
+test('authenticated owner can open manager administration and create managers/projects/environments', async () => {
+  const page = await stagingWorker.fetch(ownerRequest('/owner/managers'), mockOwnerEnv(), {});
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /إنشاء مشروع/);
+  const manager = await stagingWorker.fetch(ownerRequest('/api/owner/managers', 'POST', {
+    display_name: 'Test Manager', role_title: 'Security Manager', internal_label: 'security_test',
+  }), mockOwnerEnv(), {});
+  assert.equal(manager.status, 200);
+  assert.equal((await manager.json()).ok, true);
+  const project = await stagingWorker.fetch(ownerRequest('/api/owner/projects', 'POST', {
+    name: 'Test Project', description: 'Owner route integration test',
+  }), mockOwnerEnv(), {});
+  assert.equal(project.status, 201);
+  const environment = await stagingWorker.fetch(ownerRequest('/api/owner/environments', 'POST', {
+    project_id: 'project-test-id', environment: 'staging', config_json: '{"isolated":true}',
+  }), mockOwnerEnv(), {});
+  assert.equal(environment.status, 201);
+  assert.equal((await environment.json()).environment.status, 'provisioning');
+});
+
+test('owner feature toggles require email provider and treasury payouts remain blocked', async () => {
+  const registration = await stagingWorker.fetch(ownerRequest('/api/owner/features', 'POST', {
+    key: 'public_registration', enabled: true,
+  }), mockOwnerEnv(), {});
+  assert.equal(registration.status, 409);
+  assert.equal((await registration.json()).error, 'email_verification_not_configured');
+  const payout = await stagingWorker.fetch(ownerRequest('/api/owner/treasury/payouts', 'POST', {
+    amount_minor: 1000, currency: 'EGP', purpose: 'Test payout', payee_type: 'supplier',
+  }), mockOwnerEnv(), {});
+  assert.equal(payout.status, 503);
+  assert.equal((await payout.json()).error, 'treasury_payouts_disabled');
+});
+
+
+test('owner bootstrap success message is environment neutral', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.ok(source.includes('تم إنشاء حساب المالك بنجاح'));
+    assert.ok(!source.includes('تم إنشاء حساب المالك لبيئة الاختبار'));
+  }
+});
+
+test('durable background queue is wired to scheduled execution in both environments', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const [workerPath, configPath, tenant] of [
+    ['../cloudflare/worker-staging.js', '../wrangler.staging.toml', 'oqv-stage-primary'],
+    ['../cloudflare/worker-production.js', '../wrangler.production.toml', 'oqv-primary'],
+  ]) {
+    const source = await readFile(new URL(workerPath, import.meta.url), 'utf8');
+    const config = await readFile(new URL(configPath, import.meta.url), 'utf8');
+    assert.match(source, /async scheduled\(controller,env,ctx\)/);
+    assert.match(source, /runScheduledJobs\(env,/);
+    assert.match(source, /lease_expires_at/);
+    assert.match(source, /max_parallel_agents/);
+    assert.match(source, /attempt_count=attempt_count\+1/);
+    assert.match(source, /agent_job_events/);
+    assert.ok(source.includes(tenant));
+    assert.match(config, /crons = \["\*\/5 \* \* \* \*"\]/);
+  }
+});
+
+test('owner runtime controls are exposed in the owner dashboard and method allowlist', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.ok(source.includes('runtimeControls'));
+    assert.match(source, /api\/owner\/runtime-controls/);
+    assert.match(source, /agent_emergency_stop_enabled/);
+    assert.match(source, /require_approval_for_external_actions:true/);
+    assert.match(source, /daily_cost_limit_minor/);
+  }
+});
+
+test('task creation persists a durable queue job atomically with the task and audit event', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /INSERT INTO agent_jobs\(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at\)/);
+  }
+});
+
+test('background job controls require owner authentication in both environments', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const list = await worker.fetch(new Request('https://example.test/api/owner/jobs'), mockEnv(), {});
+    assert.equal(list.status, 401, name + ': job list must require owner auth');
+    const control = await worker.fetch(new Request('https://example.test/api/owner/jobs/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' },
+      body: JSON.stringify({ job_id: '0123456789abcdef0123456789abcdef', action: 'cancel' }),
+    }), mockEnv(), {});
+    assert.equal(control.status, 401, name + ': job controls must require owner auth');
+  }
+});
+
+test('background job control transitions are tenant-scoped, audited, and never cancel a running task', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /paused_by_owner/);
+    assert.match(source, /running_job_cannot_be_cancelled/);
+    assert.match(source, /job_state_changed_retry/);
+    assert.match(source, /INSERT INTO agent_job_events/);
+    assert.match(source, /agent_job_/);
+    assert.match(source, /api\/owner\/jobs\/control/);
+    assert.match(source, /api\/owner\/jobs\?id=/);
+  }
+});
+
+test('owner assistant history is persisted and scoped to the authenticated owner tenant', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /owner_assistant_conversations WHERE id=\? AND tenant_id=\? AND owner_user_id=\?/);
+  assert.match(source, /owner_assistant_messages WHERE conversation_id=\? AND tenant_id=\? AND owner_user_id=\?/);
+  assert.match(source, /INSERT INTO owner_assistant_messages/);
+  assert.match(source, /conversation_id:conv\.id/);
+  const migration = await readFile(new URL('../migrations/0021_owner_assistant_persistent_conversations.sql', import.meta.url), 'utf8');
+  assert.match(migration, /FOREIGN KEY\(conversation_id,tenant_id,owner_user_id\)/);
+  assert.match(migration, /trg_owner_assistant_message_scope/);
+});
+));
+    assert.equal(update.params[1], 'user-1');
+    const revoke = env.calls.find(x => x.sql.startsWith('UPDATE auth_sessions SET revoked_at='));
+    assert.ok(revoke);
+    assert.equal(revoke.params[1], 'user-1');
+    assert.ok(revoke.params[2]);
+    const audit = env.calls.find(x => x.sql.includes('user_password_changed'));
+    assert.ok(audit);
+    assert.equal(audit.params[1], 'tenant-user-a');
+  }
+});
+
+test('user password change rejects bad current password, weak password, and mismatched confirmation', async () => {
+  const badCurrent = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: 'wrong-password', new_password: 'new-secure-password', confirm_password: 'new-secure-password' }), mockUserPasswordEnv(), {});
+  assert.equal(badCurrent.status, 401);
+  const weak = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: '123', confirm_password: '123' }), mockUserPasswordEnv(), {});
+  assert.equal(weak.status, 400);
+  const mismatch = await stagingWorker.fetch(userChatRequest('/api/user/auth/change-password', { current_password: authTestPassword, new_password: 'new-secure-password', confirm_password: 'different-password' }), mockUserPasswordEnv(), {});
+  assert.equal(mismatch.status, 400);
 });
 
 test('authenticated users can export their own profile, memberships, conversations, and messages on both Workers', async () => {
