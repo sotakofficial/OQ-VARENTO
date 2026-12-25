@@ -16,7 +16,7 @@
     "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20261225.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4",
     "wrangler": "^4.52.0"
