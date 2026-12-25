@@ -107,3 +107,11 @@ test('task runner claims queued work with an atomic conditional update', async (
   assert.match(source, /UPDATE tasks SET status=\?,agent_id=\?,updated_at=\? WHERE id=\? AND status IN \(\?,\?\)/);
   assert.match(source, /claimed\.meta\.changes!==1/);
 });
+
+
+test('task initialization failure restores the task to the queue', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /task_claim_setup_failed/);
+  assert.match(source, /SET status=\?,agent_id=NULL,updated_at=\? WHERE id=\? AND status=\?/);
+});
