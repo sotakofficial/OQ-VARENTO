@@ -177,6 +177,16 @@ test('tenant-scoped manager and AI budget migration defines all database guards'
 });
 
 
+test('all authentication surfaces enforce a six-character password minimum', async () => {
+  for (const path of ['../cloudflare/worker-production.js', '../cloudflare/worker-staging.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /password\.length<6/);
+    assert.match(source, /next\.length<6/);
+    assert.match(source, /minlength="6"/);
+    assert.doesNotMatch(source, /password\.length<12|next\.length<12|minlength="12"/);
+  }
+});
+
 test('registration requires an explicit feature flag and configured email delivery', async () => {
   const request = new Request('https://example.test/api/user/auth/register', {
     method: 'POST',
