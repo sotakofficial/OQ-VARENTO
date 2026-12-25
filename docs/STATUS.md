@@ -110,3 +110,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - No R2 bucket or R2 Worker binding was created. No storage charge or production change was initiated.
 - Until R2 is enabled and a private Staging bucket is provisioned, user/owner file uploads cannot be safely accepted as durable attachments. The current owner chat file picker is preview-only and sends text only; the API explicitly reports text-only modalities.
 - Next media-storage gate: enable R2 in the account dashboard, create a private Staging bucket, bind it only to Staging, implement tenant-scoped upload/download authorization and size/type limits, then test object isolation and deletion before considering Production.
+
+
+## 2026-12-25 follow-up — owner assistant send-path test merged
+
+- PR #16 was merged to main as `44195e5d266a59a92c43cb7f455ea78199116f11` after GitHub Actions run `51805932169` passed the complete syntax job: dependency install, TypeScript typecheck, Vitest, both Worker syntax checks, production Worker preparation, and Worker runtime tests.
+- The added Worker runtime test drives an authenticated owner POST request with a deterministic AI stub, verifies the returned conversation ID/reply, and checks that both user and assistant message inserts carry the authenticated Staging tenant and owner IDs.
+- Staging and Production smoke jobs were skipped because this was a pull-request event. PR #16 changes tests only; no Worker deployment was performed.
+- This is mocked runtime coverage, not a live Cloudflare AI/D1 round-trip. Issue #15 remains open for live authenticated acceptance.
