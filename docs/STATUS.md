@@ -339,3 +339,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Current Staging Worker secret read-back is still empty (`[]`); no repository connection exists. Real GitHub PR creation remains blocked, and no token was requested or stored in chat.
 - PR #60's syntax/type/Vitest/runtime checks passed. Its PR smoke jobs were skipped; a main push smoke run after v131 deployment is being used to verify the active Staging and unchanged Production public surfaces.
 - Production Worker remains on its previous release; no Production deployment or D1 migration was made.
+
+
+## 2026-12-26 — Personal Director delivery recovery (PR #65, Staging Worker v132)
+
+- PR #65 preserves the user's message in the composer until `/api/user/chat` returns a successful response. The message is added to the visible transcript and the composer is cleared only after the API success check; a failed request leaves the user's text available for retry.
+- Regression coverage checks the Staging and Production Worker source for this ordering.
+- PR #65 merged as `947769641733e7bb14b1e1d1b6ffa5206967b105`.
+- Main CI run `51864694492` passed typecheck, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production read-only smoke.
+- Staging Worker v132 was deployed at 100% from source commit `61d79fd6ce77e73b278158da9c813679ca5bd2f2`; deployment `b4547247-8e5e-4442-b231-19fb8368d97b`. Production Worker and D1 were not changed.
+- Staging remains integration-gated: Worker secret list is empty, GitHub repository connection is absent, R2 is not enabled, and email/payment/media providers are not configured. Real repository writes, uploads, email delivery, payment settlement, video generation, and live streaming are not operational.
