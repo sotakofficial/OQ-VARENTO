@@ -1359,3 +1359,15 @@ test('Personal Director offers browser speech-to-text without uploading audio', 
  assert.ok(source.includes('rec.lang=\\\"ar-EG\\\"'));
  assert.ok(source.includes('راجع الرسالة قبل الإرسال'));
 });
+
+
+test('Owner Executive Director receives a tenant-scoped operational snapshot before responding', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('contextManagers,contextProjects,contextAgents,contextTasks'));
+ assert.ok(source.includes('FROM projects WHERE tenant_id=?'));
+ assert.ok(source.includes('FROM agents WHERE tenant_id=?'));
+ assert.ok(source.includes('FROM tasks WHERE tenant_id=? ORDER BY updated_at DESC LIMIT 12'));
+ assert.ok(source.includes('FROM project_repository_connections WHERE tenant_id=?'));
+ assert.ok(source.includes('السياق التشغيلي الحالي الموثق من قاعدة بيانات هذا المالك'));
+});
