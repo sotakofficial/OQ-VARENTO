@@ -211,3 +211,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - CI run `51813819458` passed 61 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks. Main push run `51813929161`: syntax/runtime and Staging smoke passed; Production read-only smoke passed (health, homepage/PWA manifest, owner API protection).
 - Deployed to Staging only: final verified deployment `ac0fc62b-7b47-4b5c-b40b-4ab8b8885850`, version `52c3d10e-bb11-40cc-be9c-912a34068ef7`, 100% traffic. Cloudflare read-back confirms AI/D1 bindings, compatibility date, persistent logs/traces, and five-minute Cron preserved. Production remains unchanged.
 - Account deletion, retention automation, and deletion/export audit workflow remain open; export is not deletion.
+
+
+## 2026-12-25 follow-up — user password change and authentication release
+
+- PR #25 merged as `69c1ec3d96ddc26fa1acaad4b6fc371f10831972`.
+- Added authenticated user password change at `POST /api/user/auth/change-password`. It requires the current password, validates confirmation and 6–128 character bounds, updates the password hash, revokes the user's other active sessions while retaining the current session, and writes a tenant-scoped audit event.
+- Added the change-password form to the authenticated user app. The dedicated Arabic `/login` page retains the white rounded-card / purple-focus / dark submit layout; Google, Apple, and SAML remain visibly disabled until their identity providers are configured. Password recovery remains unavailable until verified email delivery is configured.
+- CI PR run `51848722813` passed TypeScript, Vitest, Staging/Production Worker syntax, and Worker runtime tests. Main push run `51848805474` passed syntax, Staging smoke, and Production read-only smoke.
+- Deployed to Staging only: deployment `aa4a28f8-e661-4eba-be31-2487b21e9b9f`, version `1cd5f02f-8ff7-4e84-9b50-5476aa9079ba`, 100% traffic. Cloudflare read-back confirms AI and Staging D1 bindings, compatibility date, and persisted logs/traces. Production Worker and database were not modified.
+- The earlier PR checks failed because the runtime test file had duplicate test blocks and duplicate fixture declarations; the duplicate sections were removed, leaving 55 uniquely named runtime tests. The corrected PR check passed.
+- Remaining authentication acceptance: real authenticated owner/user browser sessions and cross-tenant live checks still require a valid test account; automated mocked runtime and public health smoke do not replace that acceptance.
