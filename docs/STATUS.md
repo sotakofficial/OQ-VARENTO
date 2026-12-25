@@ -232,3 +232,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - CI PR run `51849148282` passed TypeScript, Vitest, both Worker syntax checks, and 60 unique runtime tests. Main push run `51849224569` passed syntax, Staging smoke, and Production read-only smoke.
 - Deployed to Staging only: deployment `572680cd-7543-435a-92a9-fa69e0f11c9d`, version `d616ce4d-8bc1-40f4-8c6c-ac0a527a0ac8`, 100% traffic. AI and Staging D1 bindings and persistent observability remain configured. Production unchanged.
 - Email recovery intentionally returns `503 email_service_not_configured` until the Cloudflare Staging Worker has `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` secrets configured. The code path is implemented and tested; live email delivery is not yet available.
+
+
+## 2026-12-25 follow-up — owner-wide operating directives (development branch)
+
+- Added migration 0022 for tenant-scoped owner directives with active/revoked state, target scope (all staff, managers, or agents), priority, and membership-scope database guards.
+- Added owner-only directive create/list/revoke APIs and a control panel inside the owner executive assistant workspace. Creation and revocation write audit events.
+- Active directives are injected into the executive director's planning context and matching scheduled/manual specialist task prompts. This makes the directives available to the AI planning layer; it does not grant employees new tools or turn plan-only jobs into repository executors.
+- The changes are on branch `feat/owner-mandates-and-directives`, based on the owner-app chat branch. Migration 0022 has not been applied to Staging or Production. CI and authenticated Staging acceptance are pending. No deployment was made.
