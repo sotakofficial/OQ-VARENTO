@@ -636,6 +636,11 @@ test('user chat quota denial skips inference and AI failures release reserved qu
   assert.equal(unavailable.status, 503);
   assert.equal(failed.aiCalls, 1);
   assert.ok(failed.calls.some(x => x.sql.includes('reserved_neurons=MAX(0,reserved_neurons-100)')));
+  const inserted = failed.calls.find(x => x.sql.includes("INSERT INTO conversation_messages") && x.sql.includes("'user'"));
+  const rollback = failed.calls.find(x => x.sql.startsWith('DELETE FROM conversation_messages'));
+  assert.ok(inserted);
+  assert.ok(rollback, 'failed inference must remove the orphan user message');
+  assert.deepEqual(rollback.params, [inserted.params[0], inserted.params[1], 'tenant-user-a', 'user-1']);
 });
 
 test('staging owner assistant conversation list is authenticated and tenant scoped at runtime', async () => {
