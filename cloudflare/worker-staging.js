@@ -349,8 +349,8 @@ if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  env.DB.prepare("INSERT INTO agent_runs(id,tenant_id,agent_id,task_id,status,input_json,started_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.tenant_id,agent.id,task.id,"running",JSON.stringify({title:task.title,description:task.description||"",priority:task.priority}),now)
  ]);}catch(e){await env.DB.prepare("UPDATE tasks SET status=?,agent_id=NULL,updated_at=? WHERE id=? AND status=?").bind("queued",new Date().toISOString(),task.id,"running").run();return Response.json({error:"task_claim_setup_failed"},{status:503,headers:sec})}
  try{
- const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
  const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";const directiveContext=await loadOwnerDirectives(env,user.tenant_id,directiveScope);
+ const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
  {role:"system",content:"أنت موظف متخصص في منظومة OQ VARENTO. حلل المهمة وأخرج خطة عمل عملية بالعربية: ملخص، خطوات دقيقة، مخاطر واعتماديات، ومعايير قبول قابلة للاختبار. لا تدّع تنفيذ تغييرات أو نشر أو دفع لم تنفذها أداة فعلية."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة:\n"+directiveContext:"")},
  {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+task.title+". التفاصيل: "+(task.description||"غير محددة")}
  ],max_tokens:1600,temperature:0.25});
