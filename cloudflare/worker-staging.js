@@ -282,8 +282,10 @@ if(u.pathname==="/api/owner/features"&&request.method==="POST"){
  if(key==="public_registration"&&enabled&&(!env.BREVO_API_KEY||!env.BREVO_SENDER_EMAIL))return Response.json({error:"email_verification_not_configured"},{status:409,headers:sec});
  if(key==="user_chat"&&enabled&&!env.AI)return Response.json({error:"ai_binding_not_configured"},{status:409,headers:sec});
  const mode=enabled?"active":"disabled",now=new Date().toISOString();
- await env.DB.prepare("INSERT INTO feature_flags(key,enabled,mode,notes) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled,mode=excluded.mode").bind(key,enabled?1:0,mode,"Owner-controlled feature flag").run();
- await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'feature_flag_updated','feature_flag',?,?)").bind(crypto.randomUUID(),user.id,key,JSON.stringify({enabled,mode,updated_at:now})).run();
+ await env.DB.batch([
+ env.DB.prepare("INSERT INTO feature_flags(key,enabled,mode,notes) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled,mode=excluded.mode").bind(key,enabled?1:0,mode,"Owner-controlled feature flag"),
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,'oqv-stage-primary',?,'feature_flag_updated','feature_flag',?,?)").bind(crypto.randomUUID(),user.id,key,JSON.stringify({enabled,mode,updated_at:now}))
+ ]);
  return Response.json({ok:true,key,enabled,mode},{headers:sec});
 }
 
