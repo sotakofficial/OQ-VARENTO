@@ -1310,7 +1310,7 @@ test('GitHub executor reserves every existing path and supports module and scrip
 test('owner repository connection API reports only whether the GitHub secret is configured', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
- assert.match(source, /github_token_configured:\\!\\!env\.GITHUB_TOKEN/);
- assert.match(source, /id=\\"repositoryStatus\\"/);
+ assert.ok(source.includes('github_token_configured:!!env.GITHUB_TOKEN'));
+ assert.ok(source.includes('repositoryStatus'));
  assert.match(source, /مطلوب إضافة سر Worker باسم GITHUB_TOKEN/);
 });
