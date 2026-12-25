@@ -1,6 +1,6 @@
 # Verified external integration readiness
 
-Audit date: 2026-12-26 (Staging Worker v127 read-back)
+Audit date: 2026-12-26 (Staging Worker v132 deployment read-back)
 
 This document records what was checked live. It does not claim provider integrations are implemented.
 
@@ -91,3 +91,11 @@ The Worker/D1 foundation and existing CI are operational, but all third-party in
 - Staging Worker v131 is active at 100% and includes the owner-facing missing-GitHub-secret setup guidance plus the specialist-only employee dispatch safeguard.
 - Cloudflare read-back reports no Staging Worker secrets configured. GitHub repository writes remain blocked pending owner-managed `GITHUB_TOKEN` setup and a project repository connection.
 - Production Worker and D1 remain unchanged.
+
+
+## 2026-12-26 — Personal Director delivery recovery
+
+- PR #65 merged and deployed to Staging Worker v132.
+- Failed Personal Director chat requests no longer clear the user's message; the composer clears only after the API confirms success.
+- Main CI run `51864694492` passed the full syntax/type/unit/runtime job, Staging smoke, and Production read-only smoke.
+- External integration readiness is unchanged: Staging has no GitHub token secret or repository connection; R2 is unavailable; email, payment, and media provider credentials are absent. Production remains unchanged.
