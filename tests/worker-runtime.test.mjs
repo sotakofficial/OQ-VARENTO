@@ -1341,3 +1341,11 @@ test('Personal Director task APIs are tenant- and user-scoped with a separate ta
  assert.ok(source.includes('id=\\\"userTasksToggle\\\"'));
  assert.ok(source.includes('status=\'active\' LIMIT 1'));
 });
+
+
+test('Owner Executive Director accepts fenced JSON responses and owner PWA opens the full control center', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('const fence=String.fromCharCode(96).repeat(3)'));
+ assert.ok(source.includes('start_url:\"/owner/app\",scope:\"/owner/\"'));
+});
