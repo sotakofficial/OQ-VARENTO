@@ -94,3 +94,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Issue #15 tracks the remaining authenticated Staging acceptance: real owner message/reply round-trip, reload/history restoration, negative foreign-conversation read, second-owner tenant isolation where available, unauthenticated checks, and quota rollback behavior.
 - The Cloudflare API connector can manage account resources but cannot invoke the public Worker hostname from its execution environment. Do not report public Worker smoke checks as passed based on that connector.
 - Work scope is restricted to OQ VARENTO until its completion. No other project/repository is to be modified as part of this work.
+
+
+## 2026-12-25 follow-up — owner assistant isolation tests merged
+
+- PR #14 was merged to main as `bdf3f742391364800b348318a7fc342651ee60d7` after GitHub Actions run `51805489286` completed successfully. The syntax job passed dependency install, TypeScript typecheck, Vitest, Staging Worker syntax, production Worker preparation/syntax, and Worker runtime tests.
+- Staging and Production smoke jobs were skipped because this was a pull-request CI run. PR #14 changes tests only; it does not change Worker runtime code, so no Worker deployment was performed.
+- The tests now exercise authenticated owner conversation listing with tenant/owner query binding, unknown conversation rejection, and unauthenticated GET/POST rejection. These are mocked Worker runtime tests, not a live authenticated browser/database round-trip.
+- Issue #15 remains open for live Staging acceptance using a real owner session and cross-owner/cross-tenant negative checks. Do not mark the owner assistant end-to-end acceptance complete until those checks pass.
