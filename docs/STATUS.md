@@ -329,3 +329,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging Worker v130 is deployed at 100% from the merged main source. Cloudflare read-back confirmed the active version/deployment.
 - Main CI run `51863774681` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production smoke after v130 deployment.
 - Production Worker and D1 remain unchanged. GitHub real repository execution remains blocked until Staging `GITHUB_TOKEN` and a project repository connection are configured.
+
+
+## 2026-12-26 — Staging Worker v131
+
+- PR #60 improves the owner repository-approval panel: when `GITHUB_TOKEN` is missing, it now gives a direct Cloudflare Worker Secret setup instruction rather than a generic failure.
+- Staging Worker v131 is deployed at 100% from merged main source; Cloudflare deployment read-back confirmed the active version.
+- Current Staging Worker secret read-back is still empty (`[]`); no repository connection exists. Real GitHub PR creation remains blocked, and no token was requested or stored in chat.
+- PR #60's syntax/type/Vitest/runtime checks passed. Its PR smoke jobs were skipped; a main push smoke run after v131 deployment is being used to verify the active Staging and unchanged Production public surfaces.
+- Production Worker remains on its previous release; no Production deployment or D1 migration was made.
