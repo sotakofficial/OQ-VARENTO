@@ -93,9 +93,7 @@ No staging password hash or session was copied into production. Never send the b
 ## Next execution order
 
 1. Complete production owner bootstrap and verify login/logout/password change.
-2. Complete production owner bootstrap and verify login/logout/password change.
-3. Configure and verify email delivery before opening registration.
-4. Implement GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
-5. Integrate payment, media, privacy, and moderation providers before enabling those features.
-
+2. Configure and verify email delivery before opening registration.
+3. Implement GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
+4. Integrate payment, media, privacy, and moderation providers before enabling those features.
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
