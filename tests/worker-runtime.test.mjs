@@ -233,6 +233,16 @@ test('approval API rejects unauthenticated writes and malformed decisions', asyn
   assert.equal(bad.status, 400);
 });
 
+test('public preview summary remains environment-scoped and does not depend on an owner session', async () => {
+  const env = mockTenantScopeEnv('tenant-zeta');
+  const response = await stagingWorker.fetch(new Request('https://example.test/api/preview/summary'), env, {});
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.environment, 'staging');
+  assert.equal(body.production_data_copied, false);
+  assert.ok(env.calls.some(x => x.sql.includes('oqv-stage-primary')));
+});
+
 test('owner read APIs consistently use the authenticated tenant context', async () => {
   const paths = ['/api/owner/summary', '/api/owner/runtime-controls', '/api/owner/jobs', '/api/owner/agents', '/api/owner/tasks', '/api/owner/approvals', '/api/owner/wallet', '/api/owner/audit', '/api/owner/managers', '/api/owner/projects', '/api/owner/environments', '/api/owner/manager-access', '/api/owner/workspaces'];
   for (const path of paths) {
