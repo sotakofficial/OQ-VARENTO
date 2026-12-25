@@ -240,7 +240,7 @@ test('public preview summary remains environment-scoped and does not depend on a
   const body = await response.json();
   assert.equal(body.environment, 'staging');
   assert.equal(body.production_data_copied, false);
-  assert.ok(env.calls.some(x => x.sql.includes('oqv-stage-primary')));
+  assert.ok(env.calls.some(x => x.params.includes('oqv-stage-primary')));
 });
 
 test('owner read APIs consistently use the authenticated tenant context on both Workers', async () => {
