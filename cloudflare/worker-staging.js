@@ -170,11 +170,11 @@ if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  const id=crypto.randomUUID(),now=new Date().toISOString();
  const claimed=await env.DB.prepare("UPDATE tasks SET status=?,agent_id=?,updated_at=? WHERE id=? AND status IN (?,?)").bind("running",agent.id,now,task.id,"queued","pending").run();
  if(!claimed.meta||claimed.meta.changes!==1)return Response.json({error:"task_already_claimed"},{status:409,headers:sec});
- await env.DB.batch([
+ try{await env.DB.batch([
  env.DB.prepare("UPDATE agents SET status=? WHERE id=?").bind("active",agent.id),
  ...(task.assignment_id?[env.DB.prepare("UPDATE manager_assignments SET status=?,updated_at=? WHERE id=? AND status IN (?,?)").bind("running",now,task.assignment_id,"queued","blocked"),env.DB.prepare("UPDATE ai_managers SET status=?,updated_at=? WHERE id=?").bind("active",now,task.manager_id)]:[]),
  env.DB.prepare("INSERT INTO agent_runs(id,tenant_id,agent_id,task_id,status,input_json,started_at) VALUES(?,?,?,?,?,?,?)").bind(id,"oqv-stage-primary",agent.id,task.id,"running",JSON.stringify({title:task.title,description:task.description||"",priority:task.priority}),now)
- ]);
+ ]);}catch(e){await env.DB.prepare("UPDATE tasks SET status=?,agent_id=NULL,updated_at=? WHERE id=? AND status=?").bind("queued",new Date().toISOString(),task.id,"running").run();return Response.json({error:"task_claim_setup_failed"},{status:503,headers:sec})}
  try{
  const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
  {role:"system",content:"أنت موظف متخصص في منظومة OQ VARENTO. حلل المهمة وأخرج خطة عمل عملية بالعربية: ملخص، خطوات دقيقة، مخاطر واعتماديات، ومعايير قبول قابلة للاختبار. لا تدّع تنفيذ تغييرات أو نشر أو دفع لم تنفذها أداة فعلية."},
