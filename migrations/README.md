@@ -42,3 +42,7 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0023_project_scoped_github_execution_targets.sql`: adds tenant-scoped project-to-GitHub-repository bindings and tenant/creator-scope guards. Applied to Staging on 2026-12-25. The Staging Worker now supports bounded AI-generated GitHub branches and Pull Requests for connected projects; the runtime requires a Cloudflare Worker secret named `GITHUB_TOKEN`. Production migration and Worker remain unchanged pending Staging end-to-end acceptance and explicit production approval.
+
+
+- Manager-first execution and owner manual/scheduled queue unification were deployed to Staging in Worker v125 after CI run 280 passed. The scheduled E2E test verified manager delegation followed by employee plan generation; it did not edit repository files.
+- Real GitHub branch/commit/Pull Request execution remains gated until the Staging Worker secret `GITHUB_TOKEN` is configured and a project repository is connected. Production is unchanged.
