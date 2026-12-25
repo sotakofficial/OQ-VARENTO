@@ -10,39 +10,22 @@ Last checked: 2026-12-25
 - Production D1: `oq-varento-core` (`909286da-a8ee-4883-bd5f-8e6db2e02839`)
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
 
-Latest staging release:
-- Deployment: `5498760a-8eda-4254-83a9-9384ccbc7393`
-- Version: `fa3f1070-2adc-4fc4-9fcb-ef389c3aa9cd` (version 102)
-- Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment staging and production smoke tests passed in GitHub Actions run `51714578732`.
-
-Latest production release:
-- Deployment: `e2320b98-5ebc-4865-8899-51e0fabaca6a`
-- Version: `2ccc3211-ea45-47d1-9d96-81ae014db32c` (version 31)
-- Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. The Worker upload is confirmed at 100% traffic with the production D1 and AI bindings preserved. Post-deployment production smoke tests passed in GitHub Actions run `51714578732`.
-
-Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
+Latest Worker releases remain:
+- Staging deployment `5498760a-8eda-4254-83a9-9384ccbc7393`, version `fa3f1070-2adc-4fc4-9fcb-ef389c3aa9cd`, 100% traffic.
+- Production deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, 100% traffic.
+- Both releases passed post-deployment smoke tests in GitHub Actions run `51714578732`.
 
 ## Database verification
 
-Both databases have matching user-defined schema object names:
+Migrations 16–20 are recorded and applied in both D1 databases.
 
-- 45 application tables
-- 35 indexes
-- 44 triggers
-- 124 user-defined schema objects total
+Migration 20, `durable_agent_runtime_control_plane`, was applied to staging first and then production. Post-application read-back confirmed:
+- `agent_runtime_controls`, `agent_jobs`, and `agent_job_events` exist in both databases.
+- The migration 20 record exists in both databases.
+- The default tenant runtime row exists in both databases.
+- Defaults: emergency stop disabled (normal operating state), max parallel agents 3, monetary daily budget not configured (zero), and external-action approval required.
 
-Migrations 16–19 are recorded and applied to both databases:
-
-- 16 — tenant-bound authentication sessions; legacy unscoped sessions revoked.
-- 17 — nine manager/project/agent scope and AI budget guards.
-- 18 — verified-user text chat feature flag seeded if absent.
-- 19 — fourteen project/task/run/approval/audit tenant-scope guards.
-
-Historical migration records 1–15 remain different: staging records 1–15, production records 1–13. Do not fabricate missing history. The verified DDL snapshot is `schema/current-d1-schema.sql`; see `migrations/README.md`.
-
-Live staging D1 tests rejected cross-tenant task/project, project-environment, and agent-run inserts. The daily AI budget trigger rejected an 8,001-neuron update with `daily_ai_free_budget_exceeded`. Temporary test rows were deleted.
+Migration 20 adds a durable schema foundation, not a functioning queue consumer. The Worker does not yet enforce these runtime controls or consume durable jobs. No live feature claim is made for background execution or kill-switch enforcement.
 
 ## Implemented and deployed
 
@@ -53,49 +36,30 @@ Live staging D1 tests rejected cross-tenant task/project, project-environment, a
 - Owner feature-flag controls with server-side allowlists, provider prerequisites, and audit logging.
 - Manager administration: create managers, grant/revoke project access, register workspaces, create projects, and register logical development/staging/production environments.
 - Logical environments remain `provisioning`; they are metadata only until a real isolated runtime is connected and verified.
-- Owner POST method allowlist corrected for feature, manager, workspace, project, and environment APIs.
-- Supplier payout input mapped to the ledger's `vendor` enum. Payout creation and approval remain blocked while the verified payout-provider feature is disabled.
+- User text-chat persistence and owner-assistant text endpoint using the configured Cloudflare AI binding.
 - Manager access, workspace, project, environment, and feature-flag changes write audit events with their database changes in a D1 batch.
-- The legacy manager page was replaced by the new owner workspace page.
+- Browser security headers and six-character password UI policy.
 
-## Automated verification
+## Not yet complete / blocked
 
-Earlier baseline GitHub Actions run `51707229122` passed:
-- dependency installation
-- TypeScript typecheck
-- Vitest unit suite
-- staging Worker syntax
-- generated production Worker syntax
-- Worker runtime tests, including authenticated owner manager/project/environment workflows
-- live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
-
-GitHub Actions run `51714578732` passed after deployment of the owner setup copy correction. All three jobs succeeded: syntax/typecheck/Vitest/runtime tests, live staging smoke tests, and live production smoke tests.
-
-## Owner activation still required
-
-Production currently has zero user accounts and zero owner memberships. The browser-only bootstrap helper is live:
-
-https://oq-varento-core.sotakofficial1.workers.dev/owner/bootstrap-helper
-
-The owner must run the generated SQL in the production D1 console, then set a new owner password at:
-
-https://oq-varento-core.sotakofficial1.workers.dev/owner/setup
-
-No staging password hash or session was copied into production. Never send the bootstrap token, password, or session cookie in chat.
-
-## Integrations and features still blocked
-
-- Brevo is not configured on either Worker. Public registration and email recovery remain closed. Cloudflare Email Sending is also not ready for public signups: the `oqvarento.eu.org` zone is pending, no sending subdomain is configured, and the account's recipient mode is `verified_only`.
-- GitHub App/OAuth credentials and per-user repository grants are not configured. The AI task runner generates and records plans; it does not yet edit repositories or execute external tools.
+- Owner Executive Director still produces plans; it does not yet make verified repository changes or execute external tools.
+- User Personal Director and Owner Executive Director have separate sessions/entry points, but the full model/tool/permission and memory isolation acceptance suite is incomplete.
+- Durable job tables now exist, but no background queue consumer, lease recovery loop, pause/resume/cancel APIs, or push notifications are integrated.
+- Runtime kill-switch, concurrency and monetary budget settings are stored but not yet enforced by the Worker. The existing hard safety restrictions remain in effect.
+- GitHub App/OAuth credentials and per-user repository grants are not configured.
+- Project environment records are metadata only; no isolated code runner, preview runtime, or approval-gated promotion pipeline exists.
+- Brevo is not configured on either Worker. Public registration and email recovery remain closed. The `oqvarento.eu.org` zone is pending and Cloudflare Email Sending is not configured for arbitrary public recipients.
 - Payment collection, subscriptions, deposits, withdrawals, and payouts are not connected to a verified provider. The ledger remains simulation/accounting-only.
 - Video generation, character animation, live audio/video, media storage/transcoding, and provider-backed moderation are not complete.
-- Project environment records are metadata only; there is no isolated code runner, preview runtime, or approval-gated promotion pipeline.
-- Data export/deletion, retention automation, full incident response, and complete cross-tenant IDOR coverage still need implementation and acceptance tests.
+- Data export/deletion, retention automation, complete incident response, and full cross-tenant IDOR coverage still need implementation and acceptance tests.
+- Production currently has zero user accounts and zero owner memberships. The owner bootstrap helper is live at https://oq-varento-core.sotakofficial1.workers.dev/owner/bootstrap-helper. The owner must execute its generated SQL in the production D1 console and choose their password at https://oq-varento-core.sotakofficial1.workers.dev/owner/setup. Never send bootstrap tokens or passwords in chat.
 
 ## Next execution order
 
-1. Complete production owner bootstrap and verify login/logout/password change.
-2. Configure and verify email delivery before opening registration.
-3. Implement GitHub App/OAuth execution with per-user/repository grants and approval-gated writes.
-4. Integrate payment, media, privacy, and moderation providers before enabling those features.
+1. Integrate and test the durable job consumer, lease/retry recovery, pause/resume/cancel, hard kill-switch and budget/concurrency enforcement.
+2. Configure GitHub App/OAuth with least-privilege repository grants, isolated branch/sandbox execution, CI evidence, exact-payload approvals, promotion and rollback.
+3. Build the complete responsive user and owner chat experiences from the approved reference designs, with strict separation of identity, memory, tools and data.
+4. Complete provider-backed multimodal, media, voice, email/calendar/browser and model-router integrations.
+5. Finish payment, privacy, retention, incident response and tenant-isolation acceptance testing.
+
 A successful build is not a completed product. A deployed Worker is not proof every feature works. Only tested, provider-backed behavior may be marked complete.
