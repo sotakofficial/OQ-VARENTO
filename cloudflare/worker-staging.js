@@ -233,6 +233,19 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
  return Response.json({ok:true},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }
+if(u.pathname==="/api/user/auth/change-password"&&request.method==="POST"){
+ if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
+ let d;try{d=await readBody()}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
+ const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
+ const current=String(d.current_password||""),next=String(d.new_password||"");
+ if(next.length<6||next.length>128)return Response.json({error:"new_password_must_be_6_to_128_characters"},{status:400,headers:sec});
+ if(next!==String(d.confirm_password||""))return Response.json({error:"password_confirmation_mismatch"},{status:400,headers:sec});
+ if(next===current)return Response.json({error:"new_password_must_be_different"},{status:400,headers:sec});
+ const row=await env.DB.prepare("SELECT password_hash FROM users WHERE id=? AND status='active'").bind(user.id).first();if(!row||!await verifyPassword(current,row.password_hash||""))return Response.json({error:"current_password_incorrect"},{status:401,headers:sec});
+ const hash=await makePasswordHash(next),now=new Date().toISOString(),token=userCookieToken(),tokenHash=token?await sha(token):"";
+ await env.DB.batch([env.DB.prepare("UPDATE users SET password_hash=? WHERE id=?").bind(hash,user.id),env.DB.prepare("UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND token_hash<>? AND revoked_at IS NULL").bind(now,user.id,tokenHash),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'user_password_changed','user',?,'{}')").bind(crypto.randomUUID(),user.tenant_id,user.id,user.id)]);
+ return Response.json({ok:true,other_sessions_revoked:true},{headers:sec})
+}
 if(u.pathname==="/api/user/auth/me"&&request.method==="GET"){const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});return Response.json({id:user.id,email:user.email,display_name:user.display_name,role:user.role},{headers:sec})}
 if(u.pathname==="/api/user/auth/logout"&&request.method==="POST"){if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});const token=userCookieToken();if(token)await env.DB.prepare("UPDATE auth_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(new Date().toISOString(),await sha(token)).run();return Response.json({ok:true},{headers:{...sec,"set-cookie":clearUserCookie()}})}
 if(u.pathname==="/api/user/conversations"&&request.method==="GET"){const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const selectedId=String(u.searchParams.get("id")||"").trim();if(selectedId){const owned=await env.DB.prepare("SELECT id,title FROM conversations WHERE id=? AND tenant_id=? AND user_id=? AND status='active'").bind(selectedId,user.tenant_id,user.id).first();if(!owned)return Response.json({error:"conversation_not_found"},{status:404,headers:sec});const messages=await env.DB.prepare("SELECT id,role,content_text,modality,created_at FROM conversation_messages WHERE conversation_id=? ORDER BY created_at ASC,rowid ASC LIMIT 200").bind(selectedId).all();return Response.json({conversation:owned,messages:messages.results||[]},{headers:sec})}const rows=await env.DB.prepare("SELECT id,title,status,created_at,updated_at FROM conversations WHERE tenant_id=? AND user_id=? AND status='active' ORDER BY updated_at DESC LIMIT 50").bind(user.tenant_id,user.id).all();return Response.json({conversations:rows.results||[]},{headers:sec})}
