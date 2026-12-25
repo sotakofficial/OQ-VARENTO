@@ -1160,3 +1160,62 @@ test('owner assistant history is persisted and scoped to the authenticated owner
   assert.match(migration, /FOREIGN KEY\(conversation_id,tenant_id,owner_user_id\)/);
   assert.match(migration, /trg_owner_assistant_message_scope/);
 });
+
+
+test('owner-issued directives are tenant-scoped, owner-only, and auditable', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const unauth = await worker.fetch(new Request('https://example.test/api/owner/directives', {
+      method: 'POST', headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ directive_text: 'التزم بمعايير الأمان', scope: 'all_staff' }),
+    }), mockEnv(), {});
+    assert.equal(unauth.status, 401, name + ': unauthenticated directive creation must be rejected');
+  }
+  const env = mockOwnerEnv(), bound = [], originalPrepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const statement = originalPrepare(sql), originalBind = statement.bind;
+    statement.bind = (...values) => { bound.push({ sql, values }); return originalBind(...values); };
+    return statement;
+  };
+  const created = await stagingWorker.fetch(ownerRequest('/api/owner/directives', 'POST', {
+    directive_text: 'يجب اجتياز الاختبارات قبل أي نشر.', scope: 'all_staff',
+  }), env, {});
+  assert.equal(created.status, 201);
+  const payload = await created.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.directive.scope, 'all_staff');
+  assert.ok(bound.some(x => x.sql.includes('INSERT INTO owner_directives') && x.values[1] === 'oqv-stage-primary' && x.values[5] === 'owner-1'));
+  assert.ok(bound.some(x => x.sql.includes("owner_directive_created")));
+});
+
+test('owner directive API validates scope and provides authenticated read/revoke routes', async () => {
+  const invalid = await stagingWorker.fetch(ownerRequest('/api/owner/directives', 'POST', {
+    directive_text: 'تعليمات صحيحة بطول كافٍ', scope: 'production_everyone',
+  }), mockOwnerEnv(), {});
+  assert.equal(invalid.status, 400);
+  const read = await stagingWorker.fetch(ownerRequest('/api/owner/directives'), mockOwnerEnv(), {});
+  assert.equal(read.status, 200);
+  assert.deepEqual((await read.json()).directives, []);
+  for (const worker of [stagingWorker, productionWorker]) {
+    const revoke = await worker.fetch(new Request('https://example.test/api/owner/directives/revoke', {
+      method: 'POST', headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: '0123456789abcdef0123456789abcdef' }),
+    }), mockEnv(), {});
+    assert.equal(revoke.status, 401);
+  }
+});
+
+test('owner directives are injected into executive and specialist AI task contexts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /loadOwnerDirectives\\(env,tenant,directiveScope\\)/);
+    assert.match(source, /loadOwnerDirectives\\(env,user\\.tenant_id,"all_managers"\\)/);
+    assert.match(source, /owner_directive_created/);
+    assert.match(source, /owner_directive_revoked/);
+    assert.match(source, /api\\/owner\\/directives\\/revoke/);
+  }
+  const migration = await readFile(new URL('../migrations/0022_owner_directives_for_managers_and_agents.sql', import.meta.url), 'utf8');
+  assert.match(migration, /scope IN \\('all_staff','all_managers','all_agents'\\)/);
+  assert.match(migration, /trg_owner_directive_creator_scope/);
+  assert.match(migration, /tenant_id TEXT NOT NULL REFERENCES tenants/);
+});
