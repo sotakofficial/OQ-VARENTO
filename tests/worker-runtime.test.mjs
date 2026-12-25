@@ -1543,3 +1543,10 @@ test('GitHub PR monitor never completes a task while checks are pending or faili
 });
 
 // End of GitHub PR monitor regression coverage.
+
+
+test('GitHub PR monitor does not cancel a task when a closed PR has a mismatched approved scope', async () => {
+ const calls=[];const env={GITHUB_TOKEN:'test-token',DB:{prepare(sql){let params=[];const statement={sql,params:[],bind(...values){params=values;statement.params=values;return statement},async all(){return {results:[{run_id:'run-5',task_id:'task-5',job_id:'job-5',output_json:JSON.stringify({execution_scope:'github_pull_request',execution:{repository:'sotakofficial/OQ-VARENTO',branch:'task-branch',base_branch:'main',commit_sha:'f'.repeat(40),pull_request_number:81}})}]}},async first(){return null},async run(){calls.push({sql,params});return {meta:{changes:1}}}};return statement},async batch(statements){for(const x of statements)calls.push({sql:x.sql,params:x.params});return statements.map(()=>({meta:{changes:1}))}}};
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify({state:'closed',merged:false,head:{sha:'1'.repeat(40),ref:'task-branch',repo:{full_name:'sotakofficial/OQ-VARENTO'}},base:{ref:'main'}})}});
+ try{const {pollGithubPullRequestChecks}=await import('../cloudflare/worker-staging.js');const result=await pollGithubPullRequestChecks(env,'tenant-a');assert.equal(result.processed,1);assert.ok(!calls.some(x=>x.sql.startsWith("UPDATE tasks SET status='cancelled'")));assert.ok(calls.some(x=>x.sql.includes('agent_github_pull_request_scope_mismatch')))}finally{globalThis.fetch=originalFetch}
+});
