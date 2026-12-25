@@ -125,7 +125,7 @@ test('user and owner application inline scripts parse across all main surfaces o
       const html = await response.text();
       const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
       for (const [index, script] of scripts.entries()) {
-        assert.doesNotThrow(() => new Function(script), name + ' ' + path + ' inline script ' + index);
+        try { new Function(script); } catch (error) { assert.fail(name + ' ' + path + ' inline script ' + index + ': ' + error.message + ' :: ' + script); }
       }
     }
   }
