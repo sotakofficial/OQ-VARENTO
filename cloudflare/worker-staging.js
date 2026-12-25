@@ -15,7 +15,8 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
  const tree=await api("/repos/"+owner+"/"+repo+"/git/trees/"+baseCommit.tree.sha+"?recursive=1");
  if(tree.truncated)throw new Error("repository_tree_truncated");
  const forbidden=p=>/(^|\/)(\.github|node_modules|dist|build|coverage|vendor)(\/|$)/i.test(p)||/(^|\/)(\.env[^/]*|secrets?[^/]*|.*\.pem|.*\.key|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|worker-production\.js|wrangler\.production\.toml)$/i.test(p);
- const candidates=(tree.tree||[]).filter(x=>x.type==="blob"&&x.size<=300000&&!forbidden(x.path)&&/\.(js|jsx|ts|tsx|json|md|css|html|sql|toml|yaml|yml)$/i.test(x.path));
+ const existingPaths=new Set((tree.tree||[]).filter(x=>x.type==="blob").map(x=>x.path));
+ const candidates=(tree.tree||[]).filter(x=>x.type==="blob"&&x.size<=300000&&!forbidden(x.path)&&/\.(js|jsx|mjs|cjs|ts|tsx|py|sh|json|md|mdx|css|html|sql|toml|yaml|yml)$/i.test(x.path));
  const taskText=(String(task.title||"")+" "+String(task.description||"")).toLowerCase();
  const terms=[...new Set(taskText.match(/[a-z][a-z0-9_]{3,}|[\u0600-\u06ff]{3,}/gi)||[])].slice(0,14);
  const score=p=>terms.reduce((n,k)=>n+(p.toLowerCase().includes(k.toLowerCase())?4:0),0)+(/worker-staging\.js$/i.test(p)?(terms.some(k=>/task|worker|manager|employee|مهمة|موظف|مدير|تشغيل|محرك/i.test(k))?5:0):0);
@@ -46,12 +47,12 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
  const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick)){raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"")}
  let plan;try{plan=JSON.parse(raw)}catch{throw new Error("agent_patch_invalid_json")};
  const byPath=new Map(files.map(f=>[f.path,f]));
- const existingPaths=new Set(candidates.map(x=>x.path));
+
  const edits=Array.isArray(plan.edits)?plan.edits:[];
  const newFiles=Array.isArray(plan.new_files)?plan.new_files:[];
  if(!edits.length&&!newFiles.length)throw new Error("agent_proposed_no_file_changes");
  if(edits.length+newFiles.length>6)throw new Error("agent_patch_file_limit_exceeded");
- const safePath=p=>typeof p==="string"&&p.length<=180&&!p.startsWith("/")&&!p.split("/").some(x=>!x||x==="."||x==="..")&&!forbidden(p)&&/\.(js|jsx|ts|tsx|json|md|css|html|sql|toml|yaml|yml)$/i.test(p);
+ const safePath=p=>typeof p==="string"&&p.length<=180&&!p.startsWith("/")&&!p.split("/").some(x=>!x||x==="."||x==="..")&&!forbidden(p)&&/\.(js|jsx|mjs|cjs|ts|tsx|py|sh|json|md|mdx|css|html|sql|toml|yaml|yml)$/i.test(p);
  const modified=new Map();let total=0;
  for(const edit of edits){
   if(!safePath(edit.path)||!byPath.has(edit.path)||typeof edit.old_text!=="string"||edit.old_text.length<8||edit.old_text.length>5000||typeof edit.new_text!=="string"||edit.new_text.length>8000)throw new Error("agent_patch_rejected_path_or_size");
