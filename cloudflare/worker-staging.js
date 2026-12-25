@@ -577,7 +577,7 @@ if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){
  if(!approval)return Response.json({error:"approval_not_found"},{status:404,headers:sec});if(approval.status!=="pending")return Response.json({error:"approval_not_pending"},{status:409,headers:sec});
  let repositoryTask=null;
  if(approval.action_type==="repository_write"&&approval.resource_type==="task"){
-  if(!env.GITHUB_TOKEN)return Response.json({error:"github_token_not_configured"},{status:409,headers:sec});
+  if(decision==="approved"&&!env.GITHUB_TOKEN)return Response.json({error:"github_token_not_configured"},{status:409,headers:sec});
   let payload;try{payload=JSON.parse(approval.payload_json||"{}")}catch{return Response.json({error:"approval_payload_invalid"},{status:409,headers:sec})}
   const [task,connection,assignment]=await Promise.all([
    env.DB.prepare("SELECT id,title,description,project_id,agent_id,status FROM tasks WHERE id=? AND tenant_id=?").bind(approval.resource_id,user.tenant_id).first(),
