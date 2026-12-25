@@ -125,3 +125,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - The added Worker runtime test drives an authenticated owner POST request with a deterministic AI stub, verifies the returned conversation ID/reply, and checks that both user and assistant message inserts carry the authenticated Staging tenant and owner IDs.
 - Staging and Production smoke jobs were skipped because this was a pull-request event. PR #16 changes tests only; no Worker deployment was performed.
 - This is mocked runtime coverage, not a live Cloudflare AI/D1 round-trip. Issue #15 remains open for live authenticated acceptance.
+
+## 2026-12-25 follow-up — login coverage across both applications and environments
+
+- Extended the dedicated Arabic `/login` experience to both Staging and Production Worker source so the user website and installable user PWA share the same entry point; the existing `/app` embedded login remains supported.
+- Kept the owner application login separate at `/owner`, with its own `/api/auth/login` and owner-scoped session. The user application continues to use `/api/user/auth/login` and a separate user session cookie.
+- Disabled the owner password-recovery control with an explicit unavailable state while Brevo credentials are absent. The previous UI exposed a recovery form even though the API necessarily returned `email_service_not_configured`.
+- Added Worker runtime coverage for both Workers: dedicated login route, embedded `/app` login, owner login page, unavailable recovery state, cross-origin rejection on both login APIs, and unauthenticated session checks.
+- These changes are source/test changes only until PR CI passes and both Staging smoke tests and real authenticated acceptance are completed. Production has not been deployed or changed.
