@@ -7,6 +7,7 @@ import productionWorker from "../cloudflare/worker-production.js";
 
 
 const testOwnerToken = 'ab'.repeat(32);
+const testUserToken = 'cd'.repeat(32);
 const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
 function mockOwnerEnv() {
   return {
