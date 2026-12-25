@@ -10,6 +10,7 @@ const testOwnerToken = 'ab'.repeat(32);
 const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
 function mockOwnerEnv() {
   return {
+    AI: { async run() { return { choices: [{ message: { content: 'تم إنشاء رد اختباري محفوظ.' } }], usage: { prompt_tokens: 5, completion_tokens: 7, neurons: 12 } }; } },
     DB: {
       prepare(sql) {
         let params = [];
@@ -60,6 +61,34 @@ test('staging owner assistant conversation list is authenticated and tenant scop
   const scoped = bound.find((entry) => entry.sql.includes('FROM owner_assistant_conversations WHERE tenant_id=? AND owner_user_id=?'));
   assert.ok(scoped, 'conversation list query must be scoped by tenant and owner');
   assert.deepEqual(scoped.values, ['oqv-stage-primary', 'owner-1']);
+});
+
+test('staging owner assistant sends a message and persists both sides under the authenticated owner scope', async () => {
+  const bound = [];
+  const env = mockOwnerEnv();
+  const originalPrepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    const originalBind = statement.bind;
+    statement.bind = (...values) => { bound.push({ sql, values }); return originalBind(...values); };
+    return statement;
+  };
+  const response = await stagingWorker.fetch(
+    ownerRequest('/api/owner/assistant', 'POST', { message: 'اختبر حفظ المحادثة' }),
+    env,
+    {},
+  );
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.ok, true);
+  assert.equal(result.reply, 'تم إنشاء رد اختباري محفوظ.');
+  assert.ok(result.conversation_id);
+  const userInsert = bound.find((entry) => entry.sql.includes("INSERT INTO owner_assistant_messages") && entry.sql.includes("'user'"));
+  const assistantInsert = bound.find((entry) => entry.sql.includes("INSERT INTO owner_assistant_messages") && entry.sql.includes("'assistant'"));
+  assert.ok(userInsert, 'user message must be persisted');
+  assert.ok(assistantInsert, 'assistant reply must be persisted');
+  assert.deepEqual(userInsert.values.slice(1, 4), [result.conversation_id, 'oqv-stage-primary', 'owner-1']);
+  assert.deepEqual(assistantInsert.values.slice(1, 4), [result.conversation_id, 'oqv-stage-primary', 'owner-1']);
 });
 
 test('staging owner assistant history rejects a conversation outside the authenticated owner scope', async () => {
