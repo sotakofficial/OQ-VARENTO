@@ -31,9 +31,49 @@ jobs:
       - name: Run Worker runtime tests
         run: node --test tests/worker-runtime.test.mjs
 
-  production-smoke:
+  staging-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check staging health and database
+        env:
+          BASE_URL: https://oq-varento-staging.sotakofficial1.workers.dev
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/api/health" -o health.json
+          node -e "const h=require('./health.json'); if(!h.ok || h.database!=='connected' || h.environment!=='staging') { console.error(h); process.exit(1); } console.log('Staging health OK:', h.service, h.schema_tables, 'tables');"
+      - name: Check registration pages and PWA
+        env:
+          BASE_URL: https://oq-varento-staging.sotakofficial1.workers.dev
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$BASE_URL/" -o homepage.html
+          grep -q 'منظومة واحدة' homepage.html
+          curl --fail --silent --show-error "$BASE_URL/manifest.webmanifest" -o manifest.json
+          curl --fail --silent --show-error "$BASE_URL/register" -o register.html
+          grep -q 'إنشاء حساب' register.html
+          curl --fail --silent --show-error "$BASE_URL/verify-email" -o verify.html
+          grep -q 'تأكيد' verify.html
+          curl --fail --silent --show-error "$BASE_URL/api/public-config" -o config.json
+          node -e "const c=require('./config.json'); if(c.environment!=='staging' || c.registration!=='closed') { console.error(c); process.exit(1); } console.log('Registration correctly gated:', c.registration_reason);"
+      - name: Verify owner routes and mutations are protected
+        env:
+          BASE_URL: https://oq-varento-staging.sotakofficial1.workers.dev
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/owner/managers")
+          test "$status" = "302"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/owner/manager-access")
+          test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "Origin: $BASE_URL" -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/owner/features")
+          test "$status" = "401"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H "Origin: $BASE_URL" -H "Content-Type: application/json" -d '{}' "$BASE_URL/api/owner/projects")
+          test "$status" = "401"
+
+  production-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [syntax, staging-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Check production health endpoint
