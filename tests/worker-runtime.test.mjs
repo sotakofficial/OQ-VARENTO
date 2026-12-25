@@ -193,10 +193,13 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   const result = await response.json();
   assert.equal(result.status, 'approved');
   assert.equal(result.execution, 'not_executed');
-  const update = env.calls.find(x => x.sql.startsWith('UPDATE approvals SET status='));
+  const update = env.calls.find(x => x.sql.includes('UPDATE approvals SET status'));
+  assert.ok(update, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(update.params[5], 'tenant-alpha');
-  const audit = env.calls.find(x => x.sql.includes('approval_approved')) ;
+  const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events') && x.sql.includes('SELECT'));
+  assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
+  assert.equal(audit.params[3], 'approval_approved');
 });
 
 test('approval API rejects unauthenticated writes and malformed decisions', async () => {
