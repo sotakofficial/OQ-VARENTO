@@ -1326,3 +1326,18 @@ test('Personal Director tasks are user-scoped and separate from owner workforce 
  assert.ok(source.includes('لا تملك صلاحيات لوحة المالك'));
  assert.ok(source.includes('task_created:taskCreated'));
 });
+
+
+test('Personal Director task APIs are tenant- and user-scoped with a separate task ledger', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.ok(source.includes('u.pathname===\"/api/user/tasks\"&&request.method===\"GET\"'));
+ assert.ok(source.includes('u.pathname===\"/api/user/tasks\"&&request.method===\"PATCH\"'));
+ assert.ok(source.includes('WHERE tenant_id=? AND user_id=? ORDER BY CASE status'));
+ assert.ok(source.includes('user_personal_task_events'));
+ assert.ok(source.includes('أنت المدير الشخصي الذكي للمستخدم'));
+ assert.ok(source.includes('لا تملك صلاحيات لوحة المالك'));
+ assert.ok(source.includes('task_created:taskCreated'));
+ assert.ok(source.includes('id=\\\"userTasksToggle\\\"'));
+ assert.ok(source.includes('status=\'active\' LIMIT 1'));
+});
