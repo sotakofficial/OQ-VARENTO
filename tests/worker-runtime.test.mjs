@@ -277,7 +277,7 @@ test('owner create APIs bind tenant id into every inserted business and audit re
       const audit = env.calls.find(x => x.sql.includes('INSERT INTO audit_events')) ;
       assert.ok(audit, name + ' ' + path + ': missing audit insert');
       assert.ok(audit.params.includes('tenant-zeta'), name + ' ' + path + ': audit insert missing tenant binding');
-      for (const call of env.calls) assert.equal((call.sql.match(/\\?/g) || []).length, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
+      for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
 });
