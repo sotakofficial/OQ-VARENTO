@@ -115,3 +115,22 @@ test('task initialization failure restores the task to the queue', async () => {
   assert.match(source, /task_claim_setup_failed/);
   assert.match(source, /SET status=\?,agent_id=NULL,updated_at=\? WHERE id=\? AND status=\?/);
 });
+
+
+test('tenant-scoped manager and AI budget migration defines all database guards', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const migration = await readFile(new URL('../migrations/0017_tenant_scoped_manager_and_ai_budget_triggers.sql', import.meta.url), 'utf8');
+  for (const trigger of [
+    'trg_ai_usage_neuron_ceiling',
+    'trg_manager_access_scope_insert',
+    'trg_manager_access_scope_update',
+    'trg_manager_assignments_scope_insert',
+    'trg_manager_context_scope_insert',
+    'trg_manager_context_scope_update',
+    'trg_manager_delegations_scope_insert',
+    'trg_manager_workspace_scope_insert',
+    'trg_manager_workspace_scope_update',
+  ]) assert.ok(migration.includes(trigger), 'missing trigger: ' + trigger);
+  assert.match(migration, /daily_ai_free_budget_exceeded/);
+  assert.match(migration, /manager has no work access to project/);
+});
