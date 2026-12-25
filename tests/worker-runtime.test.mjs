@@ -1227,7 +1227,7 @@ test('owner executive manager identity and directive controls are embedded in th
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /OWNER EXECUTIVE AI MANAGER/);
     assert.match(source, /ownerDirectiveForm/);
-    assert.match(source, /api\\/owner\\/directives/);
-    assert.match(source, /\\+assistantHtml\\+/);
+    assert.match(source, /api\/owner\/directives/);
+    assert.match(source, /\+assistantHtml\+/);
   }
 });
