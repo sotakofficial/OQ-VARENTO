@@ -409,3 +409,13 @@ test('owner feature toggles require email provider and treasury payouts remain b
   assert.equal(payout.status, 503);
   assert.equal((await payout.json()).error, 'treasury_payouts_disabled');
 });
+
+
+test('owner bootstrap success message is environment neutral', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.ok(source.includes('تم إنشاء حساب المالك بنجاح'));
+    assert.ok(!source.includes('تم إنشاء حساب المالك لبيئة الاختبار'));
+  }
+});
