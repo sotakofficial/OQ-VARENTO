@@ -14,7 +14,7 @@ Latest staging release:
 - Deployment: `9ca5c30e-0efc-42a4-b5d2-f5fb3f175e33`
 - Version: `2b5082a2-0de5-4293-ac5a-04107daf2b95` (version 102)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke verification is running.
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke passed in GitHub Actions run `51713637635` (staging and production).
 
 Latest production release:
 - Deployment: `7fa5f02c-1a19-422e-8029-1cc84639b4d6`
@@ -85,7 +85,7 @@ No staging password hash or session was copied into production. Never send the b
 
 ## Integrations and features still blocked
 
-- Brevo is not configured on either Worker. Public registration and email recovery remain closed.
+- Brevo is not configured on either Worker. Public registration and email recovery remain closed. Cloudflare Email Sending is also not ready for public signups: the `oqvarento.eu.org` zone is pending, no sending subdomain is configured, and the account's recipient mode is `verified_only`.
 - GitHub App/OAuth credentials and per-user repository grants are not configured. The AI task runner generates and records plans; it does not yet edit repositories or execute external tools.
 - Payment collection, subscriptions, deposits, withdrawals, and payouts are not connected to a verified provider. The ledger remains simulation/accounting-only.
 - Video generation, character animation, live audio/video, media storage/transcoding, and provider-backed moderation are not complete.
