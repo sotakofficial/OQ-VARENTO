@@ -12,6 +12,7 @@ const optionalReplacements = [
   ["oqv-stage-core", "oqv-core"],
   ["staging", "production"],
   ["Staging", "Production"],
+  ["STAGING", "PRODUCTION"],
   ["مالك الاختبار", "مالك المنصة"],
 ];
 
