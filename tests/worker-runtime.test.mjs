@@ -1230,7 +1230,7 @@ test('owner executive manager identity and directive controls are embedded in th
     assert.match(source, /create_task/);
     assert.match(source, /owner_chat_task_dispatched/);
     assert.match(source, /أهلاً، أنا المدير التنفيذي للمالك/);
-    assert.match(source, /ownerDirectiveForm/);
+    assert.doesNotMatch(source, /ownerDirectiveForm/);
     assert.match(source, /api\/owner\/directives/);
     assert.match(source, /\+assistantHtml\+/);
   }
