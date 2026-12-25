@@ -3,6 +3,45 @@ async function loadOwnerDirectives(env,tenant,scope){
  const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND (scope='all_staff' OR ?='all' OR scope=?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope,scope).all();
  return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
 }
+
+async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
+ if(!env.GITHUB_TOKEN)throw new Error("github_token_not_configured");
+ const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||"");
+ if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_repository_binding");
+ const api=async(path,method="GET",body)=>{const r=await fetch("https://api.github.com"+path,{method,headers:{"Authorization":"Bearer "+env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});const raw=await r.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,300)}}if(!r.ok)throw new Error("github_api_"+r.status+":"+String(data.message||"request_failed").slice(0,120));return data};
+ const base=String(connection.base_branch||"main");
+ const ref=await api("/repos/"+owner+"/"+repo+"/git/ref/heads/"+encodeURIComponent(base));
+ const baseCommit=await api("/repos/"+owner+"/"+repo+"/git/commits/"+ref.object.sha);
+ const tree=await api("/repos/"+owner+"/"+repo+"/git/trees/"+baseCommit.tree.sha+"?recursive=1");
+ if(tree.truncated)throw new Error("repository_tree_truncated");
+ const candidates=(tree.tree||[]).filter(x=>x.type==="blob"&&x.size<=18000&&/\.(js|jsx|ts|tsx|json|md|css|html|sql|toml|yaml|yml)$/i.test(x.path)&&!/(^|\/)(\.github|node_modules|dist|build|coverage|vendor)(\/|$)/i.test(x.path)&&!/(^|\/)(\.env[^/]*|secrets?[^/]*|.*\.pem|.*\.key)$/i.test(x.path)).slice(0,14);
+ const files=[];
+ for(const item of candidates){try{const b=await api("/repos/"+owner+"/"+repo+"/git/blobs/"+item.sha);if(b.encoding!=="base64")continue;const raw=atob(String(b.content||"").replace(/\s/g,""));const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));files.push({path:item.path,content:new TextDecoder().decode(bytes)});}catch{}}
+ if(!files.length)throw new Error("no_readable_source_files");
+ const prompt={task:{title:task.title,description:task.description||"",manager:task.manager_name||"مدير المشروع",manager_role:task.manager_role||"",manager_instructions:task.manager_instructions||""},employee:{name:agent.name,role:agent.role},owner_directives:directiveContext||"",repository:{owner,repo,base_branch:base},source_files:files};
+ const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
+  {role:"system",content:"أنت مهندس برمجيات تنفذ المهمة على المستودع المرفق. أخرج JSON صالحًا فقط بالشكل {\"summary\":\"...\",\"files\":[{\"path\":\"relative/path\",\"content\":\"complete file content\"}]}. الملفات المعروضة هي السياق الفعلي. أعد المحتوى الكامل لكل ملف تريد تغييره، ولا تضع diff. لا تلمس الأسرار أو إعدادات النشر أو workflows أو ملفات الاعتماديات lock. لا تخترع نتائج اختبارات. اجعل التغيير محدودًا بالمهمة. إذا كانت المهمة لا يمكن تنفيذها بأمان، أخرج files فارغة واذكر السبب في summary. "+(directiveContext?"تعليمات المالك: "+directiveContext:"")},
+  {role:"user",content:JSON.stringify(prompt)}
+ ],max_tokens:6500,temperature:0.15});
+ let raw=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
+ const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick)){raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"")}
+ let plan;try{plan=JSON.parse(raw)}catch{throw new Error("agent_patch_invalid_json")};
+ const patches=Array.isArray(plan.files)?plan.files:[];
+ if(!patches.length)throw new Error("agent_proposed_no_file_changes");
+ if(patches.length>5)throw new Error("agent_patch_file_limit_exceeded");
+ const safePath=p=>typeof p==="string"&&p.length<=180&&!p.startsWith("/")&&!p.split("/").some(x=>!x||x==="."||x==="..")&&!/(^|\/)(\.github|node_modules|dist|build|coverage|vendor)(\/|$)/i.test(p)&&!/(^|\/)(\.env[^/]*|secrets?[^/]*|.*\.pem|.*\.key|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i.test(p)&&/\.(js|jsx|ts|tsx|json|md|css|html|sql|toml|yaml|yml)$/i.test(p);
+ let total=0;for(const p of patches){if(!safePath(p.path)||typeof p.content!=="string"||p.content.length>30000)throw new Error("agent_patch_rejected_path_or_size");total+=p.content.length}if(total>80000)throw new Error("agent_patch_total_size_exceeded");
+ const branch="oqv-ai/task-"+String(task.id).slice(0,8)+"-"+crypto.randomUUID().slice(0,8);
+ await api("/repos/"+owner+"/"+repo+"/git/refs","POST",{ref:"refs/heads/"+branch,sha:ref.object.sha});
+ const entries=[];
+ for(const p of patches){const blob=await api("/repos/"+owner+"/"+repo+"/git/blobs","POST",{content:p.content,encoding:"utf-8"});entries.push({path:p.path,mode:"100644",type:"blob",sha:blob.sha})}
+ const newTree=await api("/repos/"+owner+"/"+repo+"/git/trees","POST",{base_tree:baseCommit.tree.sha,tree:entries});
+ const commit=await api("/repos/"+owner+"/"+repo+"/git/commits","POST",{message:"AI task: "+String(task.title).slice(0,60),tree:newTree.sha,parents:[ref.object.sha]});
+ await api("/repos/"+owner+"/"+repo+"/git/refs/heads/"+encodeURIComponent(branch),"PATCH",{sha:commit.sha});
+ const pr=await api("/repos/"+owner+"/"+repo+"/pulls","POST",{title:"[OQ VARENTO] "+String(task.title).slice(0,180),head:branch,base,body:"## Automated implementation proposal\n\n"+String(plan.summary||"تم إعداد تعديل آلي للمهمة.").slice(0,3000)+"\n\n- Task: "+task.id+"\n- Agent: "+agent.name+" ("+agent.role+")\n- Manager: "+String(task.manager_name||"غير محدد")+"\n- Changed files: "+patches.map(x=>x.path).join(", ")+"\n\n**لم يتم الدمج أو النشر.** شغّل GitHub Actions فحوص Pull Request، وتتطلب مراجعة بشرية قبل الدمج."});
+ return {repository:owner+"/"+repo,branch,commit_sha:commit.sha,pull_request_number:pr.number,pull_request_url:pr.html_url,changed_files:patches.map(x=>x.path),summary:String(plan.summary||"").slice(0,3000),ci_expected:"pull_request"};
+}
+
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
@@ -11,7 +50,7 @@ async function runScheduledJobs(env,tenant){
  await env.DB.prepare("UPDATE tasks SET status=CASE WHEN EXISTS(SELECT 1 FROM agent_jobs j WHERE j.tenant_id=tasks.tenant_id AND j.task_id=tasks.id AND j.status='failed') THEN 'failed' ELSE 'queued' END,updated_at=? WHERE tenant_id=? AND status='running' AND id IN (SELECT task_id FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','failed') AND last_error_code='lease_expired')").bind(now,tenant,tenant).run();
  let processed=0;
  for(let n=0;n<Number(controls.max_parallel_agents||1);n++){
-  const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id FROM agent_jobs j JOIN tasks t ON t.id=j.task_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
+  const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id,t.project_id,ma.manager_id,ma.employee_agent_id,ma.instructions manager_instructions,m.display_name manager_name,m.role_title manager_role FROM agent_jobs j JOIN tasks t ON t.id=j.task_id LEFT JOIN manager_assignments ma ON ma.task_id=t.id AND ma.tenant_id=t.tenant_id AND ma.status IN ('queued','blocked') LEFT JOIN ai_managers m ON m.id=ma.manager_id AND m.tenant_id=ma.tenant_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
   if(!c)break;
   const lease=new Date(Date.now()+5*60*1000).toISOString();
   const claim=await env.DB.prepare("UPDATE agent_jobs SET status='running',worker_id=?,lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','scheduled') AND (SELECT COUNT(*) FROM agent_jobs WHERE tenant_id=? AND status='running')<(SELECT max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?) AND (SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?)=0").bind(workerId,lease,now,c.job_id,tenant,tenant,tenant,tenant).run();
@@ -21,7 +60,7 @@ async function runScheduledJobs(env,tenant){
    await env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,updated_at=? WHERE id=? AND status='running'").bind(now,c.job_id).run();
    continue;
   }
-  let agent=c.agent_id?await env.DB.prepare("SELECT id,name,role FROM agents WHERE id=? AND tenant_id=?").bind(c.agent_id,tenant).first():null;
+  const assignedAgentId=c.employee_agent_id||c.agent_id;let agent=assignedAgentId?await env.DB.prepare("SELECT id,name,role FROM agents WHERE id=? AND tenant_id=?").bind(assignedAgentId,tenant).first():null;
   if(!agent)agent=await env.DB.prepare("SELECT id,name,role FROM agents WHERE tenant_id=? ORDER BY CASE WHEN role='personal_director' THEN 0 ELSE 1 END LIMIT 1").bind(tenant).first();
   if(!agent){
    await env.DB.batch([
@@ -40,6 +79,21 @@ async function runScheduledJobs(env,tenant){
   try{
    const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
    const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
+   const repository=c.project_id?await env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(tenant,c.project_id).first():null;
+   if(repository){
+    const execution=await executeGithubPullRequest(env,{...repository},{id:c.task_id,title:c.title,description:[c.description||"",c.manager_instructions||""].filter(Boolean).join("\n\n"),manager_name:c.manager_name,manager_role:c.manager_role},agent,directiveContext);
+    const end=new Date().toISOString();
+    await env.DB.batch([
+     env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"github_pull_request",execution}),end,runId),
+     env.DB.prepare("UPDATE tasks SET status='blocked',updated_at=? WHERE id=? AND tenant_id=?").bind(end,c.task_id,tenant),
+     env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=NULL,updated_at=? WHERE id=? AND status='running'").bind(end,c.job_id),
+     env.DB.prepare("UPDATE manager_assignments SET status='blocked',updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('running','queued')").bind(end,c.task_id,tenant),
+     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'pull_request_created',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({run_id:runId,...execution})),
+     env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_created','task',?,?)").bind(crypto.randomUUID(),tenant,c.task_id,JSON.stringify({run_id:runId,pull_request_url:execution.pull_request_url,repository:execution.repository}))
+    ]);
+    processed++;
+    continue;
+   }
    const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
     {role:"system",content:"أنت وكيل متخصص في OQ VARENTO. حلل المهمة وأنتج خطة تنفيذ دقيقة بالعربية تشمل الملخص والخطوات والاعتماديات والمخاطر ومعايير القبول. لا تدّع تنفيذ تعديل ملفات أو نشر أو إجراء خارجي دون أداة فعلية. أوقف المهمة عند الحاجة إلى صلاحية أو موافقة غير متاحة."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة، التزم بها ما لم تتعارض مع الأمان أو القانون أو صلاحيات النظام:\n"+directiveContext:"")},
     {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+c.title+". التفاصيل: "+(c.description||"غير محددة")}
@@ -312,7 +366,7 @@ if(u.pathname==="/api/user/chat"&&request.method==="POST"){
 if(u.pathname==="/api/owner/summary"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const tenant=user.tenant_id;const [a,t,p,e]=await Promise.all([env.DB.prepare("SELECT COUNT(*) n FROM agents WHERE tenant_id=?").bind(tenant).first(),env.DB.prepare("SELECT COUNT(*) n FROM tasks WHERE tenant_id=?").bind(tenant).first(),env.DB.prepare("SELECT COUNT(*) n FROM approvals WHERE tenant_id=?").bind(tenant).first(),env.DB.prepare("SELECT COUNT(*) n FROM project_environments WHERE tenant_id=?").bind(tenant).first()]);return Response.json({agents:a.n,tasks:t.n,approvals:p.n,environments:e.n,wallet_mode:"simulation_only",production_deployment:"owner_approval_required"},{headers:sec})}
 
 
-if(request.method!=="GET"&&request.method!=="HEAD"&&!["/api/auth/bootstrap","/api/auth/login","/api/auth/logout","/api/auth/change-password","/api/auth/forgot-password","/api/auth/reset-password","/api/owner/treasury/payouts","/api/owner/directives","/api/owner/directives/revoke","/api/owner/assistant","/api/owner/tasks","/api/owner/tasks/run-next","/api/owner/features","/api/owner/managers","/api/owner/manager-access","/api/owner/manager-access/revoke","/api/owner/workspaces","/api/owner/projects","/api/owner/environments","/api/owner/runtime-controls","/api/owner/approvals","/api/owner/approvals/decision","/api/owner/jobs/control"].includes(u.pathname)&&!u.pathname.startsWith("/api/owner/treasury/payouts/")&&!u.pathname.startsWith("/api/user/"))return Response.json({error:"method_not_allowed"},{status:405,headers:sec});
+if(request.method!=="GET"&&request.method!=="HEAD"&&!["/api/auth/bootstrap","/api/auth/login","/api/auth/logout","/api/auth/change-password","/api/auth/forgot-password","/api/auth/reset-password","/api/owner/treasury/payouts","/api/owner/directives","/api/owner/directives/revoke","/api/owner/assistant","/api/owner/tasks","/api/owner/tasks/run-next","/api/owner/features","/api/owner/managers","/api/owner/manager-access","/api/owner/manager-access/revoke","/api/owner/workspaces","/api/owner/projects","/api/owner/project-repositories","/api/owner/environments","/api/owner/runtime-controls","/api/owner/approvals","/api/owner/approvals/decision","/api/owner/jobs/control"].includes(u.pathname)&&!u.pathname.startsWith("/api/owner/treasury/payouts/")&&!u.pathname.startsWith("/api/user/"))return Response.json({error:"method_not_allowed"},{status:405,headers:sec});
 if(u.pathname==="/api/health"){try{let x=await env.DB.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").first();return Response.json({ok:true,service:"OQ VARENTO",environment:"staging",database:"connected",schema_tables:x.n,auth:"separate_owner_and_verified_user_sessions",owner_access:"session_protected",paid_services:false,ai_binding:"prepared",ai_inference:"owner_and_verified_user_text_chat",ai_daily_neuron_ceiling:8000},{headers:sec})}catch{return Response.json({ok:false,error:"database_unavailable"},{status:503,headers:sec})}}
 if(u.pathname==="/api/public/plans"&&request.method==="GET"){const [p,e]=await Promise.all([env.DB.prepare("SELECT id,code,name,audience,status,price_minor,currency,billing_interval FROM subscription_plans WHERE status IN (?,?) ORDER BY CASE WHEN code=? THEN 0 ELSE 1 END,code").bind("active","draft","free").all(),env.DB.prepare("SELECT p.code,e.feature_key,e.enabled,e.included_units,e.unit_period,e.config_json FROM plan_entitlements e JOIN subscription_plans p ON p.id=e.plan_id ORDER BY p.code,e.feature_key").all()]);return Response.json({plans:p.results,entitlements:e.results,checkout_enabled:false},{headers:sec})}
 if(u.pathname==="/api/public-config"){const registration=await env.DB.prepare("SELECT enabled,mode FROM feature_flags WHERE key=?").bind("public_registration").first();const open=!!(registration?.enabled&&registration.mode==="active"&&env.BREVO_API_KEY&&env.BREVO_SENDER_EMAIL);return Response.json({name:"OQ VARENTO",tagline:"INTELLIGENCE WITHOUT LIMITS",environment:"staging",registration:open?"open":"closed",registration_reason:open?null:!env.BREVO_API_KEY||!env.BREVO_SENDER_EMAIL?"email_verification_not_configured":"registration_disabled_by_owner",owner_console:"locked",wallet:"simulation_only",paid_services:false,automatic_upgrades:false,ai_model:"@cf/zai-org/glm-4.7-flash",ai_inference:"owner_and_verified_user_text_chat",ai_daily_neuron_ceiling:8000},{headers:sec})}
