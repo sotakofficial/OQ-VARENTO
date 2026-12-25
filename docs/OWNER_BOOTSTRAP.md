@@ -10,7 +10,7 @@ The production database intentionally has no owner account yet. Do not copy stag
 4. Open the Cloudflare dashboard and select D1 database `oq-varento-core` → Console. Run the SQL statement once. It stores only the SHA-256 hash and a 30-minute expiry.
 5. Keep the generated token in your browser clipboard or password manager; do not paste it into ChatGPT or GitHub.
 6. Open the [production owner setup page](https://oq-varento-core.sotakofficial1.workers.dev/owner/setup).
-7. Enter the token, owner display name, email, and a new password of at least 12 characters.
+7. Enter the token, owner display name, email, and a new password of at least 6 characters.
 8. After setup succeeds, sign in at the [owner dashboard](https://oq-varento-core.sotakofficial1.workers.dev/owner).
 
 ## Security properties
