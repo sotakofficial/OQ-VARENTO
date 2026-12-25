@@ -1497,3 +1497,19 @@ test('Owner approval UI explains the missing GitHub secret instead of a generic 
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
  assert.ok(source.includes('أضف سر GITHUB_TOKEN إلى Worker في Cloudflare قبل اعتماد كتابة المستودع.'));
 });
+
+
+test('Personal Director keeps the message in the composer until the chat API succeeds', async () => {
+ const { readFile } = await import('node:fs/promises');
+ for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+  const source = await readFile(new URL(path, import.meta.url), 'utf8');
+  const submitStart = source.indexOf('if(!message)return;send.disabled=true;');
+  const apiSuccess = source.indexOf('if(!r.ok)throw new Error(x.error||', submitStart);
+  const appendSent = source.indexOf('addMessage(', submitStart);
+  const clearComposer = source.indexOf('field.value=', submitStart);
+  assert.ok(submitStart >= 0, path + ': send path missing');
+  assert.ok(apiSuccess > submitStart, path + ': API success check missing');
+  assert.ok(appendSent > apiSuccess, path + ': user message rendered before API success');
+  assert.ok(clearComposer > apiSuccess, path + ': composer cleared before API success');
+ }
+});
