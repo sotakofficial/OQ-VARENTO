@@ -59,3 +59,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 - Migration `0025_repository_write_approval_consumption.sql` is applied to Staging D1. It adds `approvals.consumed_at` and a pending repository-write lookup index.
 - Staging repository writes require one-time owner approval bound to the task/repository/manager/employee scope; the approval is consumed after Pull Request creation.
 - The GitHub executor remains blocked until `GITHUB_TOKEN` is configured on the Staging Worker and a project repository connection is created. Production remains unchanged.
+
+
+- 2026-12-26: Staging Worker v130 applies the specialist employee role allowlist. An explicitly assigned inactive/non-employee agent is not replaced by another agent; unassigned tasks can fall back only to active specialist employee roles. Main CI run `51863774681` passed runtime tests and both Staging/Production smoke suites. Production remains unchanged.
