@@ -328,4 +328,5 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - PR #56 fixes employee selection in the Staging scheduler. A manager-assigned inactive, missing, or non-employee agent is no longer silently replaced; fallback selection is limited to active specialist employee roles and excludes Personal Director/System Director roles.
 - Staging Worker v130 is deployed at 100% from the merged main source. Cloudflare read-back confirmed the active version/deployment.
 - Main CI run `51863774681` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke, and Production smoke after v130 deployment.
+- The real scheduled manager→employee→pending-approval E2E was separately verified on Staging using a disposable task; no GitHub branch/commit/PR was created, and temporary task/connection/approval records were removed while retaining the audit event.
 - Production Worker and D1 remain unchanged. GitHub real repository execution remains blocked until Staging `GITHUB_TOKEN` and a project repository connection are configured.
