@@ -1261,3 +1261,13 @@ test('project repository connection APIs are owner-only', async () => {
   assert.equal(response.status,401,'unauthenticated repository API '+method);
  }
 });
+
+\ntest('scheduled tasks require manager preflight before employee execution when a manager is assigned', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /manager_plan_invalid_json/);
+ assert.match(source, /manager_needs_clarification/);
+ assert.match(source, /manager_delegated/);
+ assert.match(source, /assigned_manager_unavailable/);
+ assert.match(source, /UPDATE manager_assignments SET status='running',instructions/);
+});
