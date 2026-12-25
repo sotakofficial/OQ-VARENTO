@@ -12,7 +12,7 @@
 
 ## Source of truth
 
-`cloudflare/worker-staging.js` is the full staging Worker source. Run `npm run prepare:production` to generate `cloudflare/worker-production.js`. The transform maps the staging tenant, cookie namespace, and environment labels to production and fails if staging-only identifiers remain.
+`cloudflare/worker-staging.js` is the full staging Worker source. Run `npm run prepare:production` to generate `cloudflare/worker-production.js`. The transform maps the platform tenant, cookie namespace, and runtime environment labels to production while preserving the user-selectable Development, Staging, and Production project environments. It fails if staging-only identifiers or labels remain.
 
 The D1 schema snapshot is `schema/current-d1-schema.sql`; it is for review/recovery only. Apply numbered migrations in `migrations/` in order. Historical versions 1–15 predate the checked-in migration files; see `migrations/README.md`. Migrations 16–19 are versioned and applied to both live databases.
 
