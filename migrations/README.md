@@ -2,9 +2,10 @@
 
 ## Current database state (2026-12-25)
 
-- Production and staging both have 45 application tables, 35 indexes, and 44 triggers (Cloudflare's internal `_cf_KV` table is excluded).
-- The user-defined SQLite objects now match across the two databases. Remaining differences in `sqlite_master.sql` are formatting-only differences in historical CREATE statements.
-- Both databases have migration 16, 17, 18, and 19 recorded and applied.
+- Production and staging have migration 20 recorded and applied.
+- Migration 20 adds three tenant-scoped application tables, three indexes, and four tenant/actor-scope triggers. The baseline object counts above migration 20 were 45 tables, 35 indexes, and 44 triggers.
+- Both databases were checked after application: the three tables, the migration record, and the default runtime-control row are present.
+- Runtime controls default to kill switch off, concurrency 3, no configured monetary budget (zero means no budget is configured), and mandatory approval for external actions.
 
 ## Versioned migrations preserved in this repository
 
@@ -12,6 +13,7 @@
 - `0017_tenant_scoped_manager_and_ai_budget_triggers.sql`: installs nine database guards for manager/project/agent tenant consistency and the daily free-AI neuron ceiling.
 - `0018_verified_user_text_chat_flag_seed.sql`: seeds the verified-user text-chat flag only when absent.
 - `0019_tenant_scoped_projects_tasks_runs_and_audit.sql`: adds 14 tenant-consistency guards for projects, tasks, manager assignments/delegations, environments, agent runs, approvals, and audit actors.
+- `0020_durable_agent_runtime_control_plane.sql`: adds per-tenant runtime safety settings, durable scheduled/queued job records, job event history, retry/lease fields, and tenant/actor-scope guards.
 
 ## Historical migrations 1–15
 
@@ -19,9 +21,9 @@ The live databases predate the checked-in migration directory. Their migration h
 
 - Staging records versions 1–15.
 - Production records versions 1–13; its older migration numbering differs from staging.
-- Both schemas now have the same user-defined objects after migrations 16–19.
+- Both databases have migrations 16–20 recorded and applied.
 
-Do not fabricate missing historical migration records or execute an inferred baseline against a live database. The complete DDL reference snapshot is in `schema/current-d1-schema.sql`. It is a review/recovery reference, not an executable migration.
+Do not fabricate missing historical migration records or execute an inferred baseline against a live database. The complete DDL reference snapshot is in `schema/current-d1-schema.sql`. It is a review/recovery reference, not an executable migration and will be refreshed separately after schema acceptance.
 
 ## Change procedure
 
@@ -32,3 +34,5 @@ Do not fabricate missing historical migration records or execute an inferred bas
 5. Record the applied version and runtime evidence in `docs/STATUS.md`.
 
 Production and staging are separate databases. Never copy credentials, sessions, bootstrap tokens, or user data between them.
+
+**Important:** Migration 20 creates the durable data foundation only. The current Worker does not yet consume `agent_jobs` or enforce the runtime controls. Do not represent background execution, kill-switch enforcement, or budget enforcement as live until the Worker integration and end-to-end tests are complete.
