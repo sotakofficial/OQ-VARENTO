@@ -83,6 +83,34 @@ function mockTenantScopeEnv(tenantId = 'tenant-zeta') {
 }
 
 
+
+function mockUserExportEnv() {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, params: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.params = values; return statement; },
+        async first() {
+          if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role: 'member', tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM users WHERE id=?')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', created_at: '2026-12-01T00:00:00.000Z', email_verified_at: '2026-12-01T00:00:00.000Z' };
+          return null;
+        },
+        async all() {
+          if (sql.includes('FROM tenant_memberships')) return { results: [{ tenant_id: 'tenant-user-a', role: 'member', created_at: '2026-12-01T00:00:00.000Z' }] };
+          if (sql.includes('FROM conversation_messages')) return { results: [{ id: 'message-1', conversation_id: 'conversation-1', role: 'user', content_text: 'hello', modality: 'text' }] };
+          if (sql.includes('FROM conversations')) return { results: [{ id: 'conversation-1', tenant_id: 'tenant-user-a', title: 'My conversation', status: 'active' }] };
+          return { results: [] };
+        },
+        async run() { return { meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
+  };
+  return { DB, calls };
+}
+
 function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member' } = {}) {
   const calls = [];
   let aiCalls = 0;
@@ -354,6 +382,30 @@ test('owner create APIs bind tenant id into every inserted business and audit re
       for (const call of env.calls) assert.equal(call.sql.split('?').length - 1, call.params.length, name + ' ' + path + ': SQL placeholder/binding mismatch: ' + call.sql);
     }
   }
+});
+
+test('authenticated users can export their own profile, memberships, conversations, and messages on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserExportEnv();
+    const response = await worker.fetch(new Request('https://example.test/api/user/data-export', { headers: { Cookie: '__Host-oqv_user_session=' + testUserToken } }), env, {});
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get('content-type'), /application\/json/);
+    assert.match(response.headers.get('content-disposition'), /oq-varento-data-export\.json/);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const data = await response.json();
+    assert.equal(data.account.id, 'user-1');
+    assert.equal(data.memberships[0].tenant_id, 'tenant-user-a');
+    assert.equal(data.conversations[0].id, 'conversation-1');
+    assert.equal(data.messages[0].content_text, 'hello');
+    assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
+    assert.ok(!JSON.stringify(data).includes('password_hash')) ;
+    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
+  }
+});
+
+test('user data export requires authentication', async () => {
+  const response = await stagingWorker.fetch(new Request('https://example.test/api/user/data-export'), mockEnv(), {});
+  assert.equal(response.status, 401);
 });
 
 test('verified user chat creates and persists a tenant-bound conversation on both Workers', async () => {
