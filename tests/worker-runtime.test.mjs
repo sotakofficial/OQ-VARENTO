@@ -1208,14 +1208,14 @@ test('owner directives are injected into executive and specialist AI task contex
   const { readFile } = await import('node:fs/promises');
   for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
-    assert.match(source, /loadOwnerDirectives\\(env,tenant,directiveScope\\)/);
-    assert.match(source, /loadOwnerDirectives\\(env,user\\.tenant_id,"all_managers"\\)/);
+    assert.match(source, /loadOwnerDirectives\(env,tenant,directiveScope\)/);
+    assert.match(source, /loadOwnerDirectives\(env,user\.tenant_id,"all_managers"\)/);
     assert.match(source, /owner_directive_created/);
     assert.match(source, /owner_directive_revoked/);
-    assert.match(source, /api\\/owner\\/directives\\/revoke/);
+    assert.match(source, /api\/owner\/directives\/revoke/);
   }
   const migration = await readFile(new URL('../migrations/0022_owner_directives_for_managers_and_agents.sql', import.meta.url), 'utf8');
-  assert.match(migration, /scope IN \\('all_staff','all_managers','all_agents'\\)/);
+  assert.match(migration, /scope IN \('all_staff','all_managers','all_agents'\)/);
   assert.match(migration, /trg_owner_directive_creator_scope/);
   assert.match(migration, /tenant_id TEXT NOT NULL REFERENCES tenants/);
 });
