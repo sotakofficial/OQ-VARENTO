@@ -17,7 +17,7 @@ export async function executeGithubPullRequest(env,connection,task,agent,directi
  const existingPull=Array.isArray(existingPulls)?existingPulls[0]:null;
  if(existingPull){
   if(existingPull.state==="closed"&&!existingPull.merged)throw new Error("github_existing_pull_request_closed");
-  return {repository:owner+"/"+repo,branch,commit_sha:null,pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
+  return {repository:owner+"/"+repo,branch:String(existingPull.head?.ref||branch),base_branch:String(existingPull.base?.ref||base),commit_sha:String(existingPull.head?.sha||""),pull_request_number:existingPull.number,pull_request_url:existingPull.html_url,changed_files:[],summary:"Recovered the existing Pull Request for this task; no duplicate branch or PR was created.",ci_expected:"pull_request",reused_existing:true};
  }
  const ref=await api("/repos/"+owner+"/"+repo+"/git/ref/heads/"+encodeURIComponent(base));
  const baseCommit=await api("/repos/"+owner+"/"+repo+"/git/commits/"+ref.object.sha);
