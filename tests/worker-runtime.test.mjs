@@ -67,14 +67,14 @@ test('user and owner login surfaces render on both Staging and Production', asyn
     assert.equal(login.status, 200, name + ': /login');
     const loginHtml = await login.text();
     assert.match(loginHtml, /userLoginPage/, name + ': dedicated user login form');
-    assert.match(loginHtml, /\\/api\\/user\\/auth\\/login/, name + ': dedicated user login endpoint');
+    assert.ok(loginHtml.includes('/api/user/auth/login'), name + ': dedicated user login endpoint');
     const app = await worker.fetch(new Request('https://example.test/app'), mockEnv(), {});
     assert.equal(app.status, 200, name + ': /app');
-    assert.match(await app.text(), /id=\\?"userLogin\\?"/, name + ': embedded user login form');
+    assert.ok((await app.text()).includes('id="userLogin"'), name + ': embedded user login form');
     const owner = await worker.fetch(new Request('https://example.test/owner'), mockEnv(), {});
     assert.equal(owner.status, 200, name + ': /owner');
     const ownerHtml = await owner.text();
-    assert.match(ownerHtml, /id=\\?"loginForm\\?"/, name + ': owner login form');
+    assert.ok(ownerHtml.includes('id="loginForm"'), name + ': owner login form');
     assert.match(ownerHtml, /استعادة كلمة المرور غير متاحة مؤقتًا/, name + ': recovery must not appear available without email provider');
     assert.match(ownerHtml, /disabled aria-disabled="true"/, name + ': unavailable recovery is disabled');
   }
