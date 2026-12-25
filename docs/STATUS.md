@@ -153,3 +153,15 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Deployed PR #18 to Staging only: deployment `f657e602-2040-47c7-81f1-86499b133f55`, version `1467d74c-8e46-4c18-9d61-bb71b30e3236`, 100% traffic. Read-back confirmed D1 and AI bindings, compatibility date, observability, and `*/5 * * * *` Cron schedule are preserved. Production was not changed. Cloudflare deployment read-back confirms Production remains deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, at 100% traffic.
 - Staging D1 schema read-back confirmed the approvals and audit_events columns required by the new endpoints. No approval records were created during schema verification.
 - Remaining: live authenticated approval creation/decision round-trip, real-owner browser acceptance, and an exact-payload execution/promotion/rollback pipeline. Approvals are not a substitute for an execution engine.
+
+
+## 2026-12-25 follow-up — owner tenant isolation hardening
+
+- PR #19 merged as `8e040ec912d87c45b9e0e40fc3f794e4f8dff71f`.
+- Owner session validation now follows the tenant ID stored on the authenticated session membership rather than comparing it to a fixed environment tenant literal.
+- Owner dashboard and operations APIs now bind the authenticated tenant across summary, runtime controls, jobs, agents, tasks, approvals, wallet, audit, managers, projects, environments, manager access, and workspaces. Owner-created records and their audit events use the same tenant ID.
+- Added regression coverage across both Staging and Production Worker source for tenant-scoped reads and creation writes, including SQL placeholder/bind-count checks. Also protected the public environment preview route from accidentally depending on an owner session.
+- CI run `51810980758` passed dependency install, typecheck, Vitest, Staging/Production Worker syntax, and all Worker runtime tests. Main push run `51811072391`: syntax/runtime and Staging smoke passed; Production smoke was queued at last check.
+- Deployed to Staging only: deployment `6d1a1f7c-7eb8-42ac-b2fd-a5592442e5c8`, version `51231f8d-5469-46d2-a089-56647d4b4ca7`, 100% traffic. Read-back confirmed AI/D1 bindings, compatibility date, observability, and the five-minute Cron schedule were preserved.
+- Production remains unchanged at deployment `e2320b98-5ebc-4865-8899-51e0fabaca6a`, version `2ccc3211-ea45-47d1-9d96-81ae014db32c`, 100% traffic.
+- Remaining acceptance: real multi-owner tenant login/selection and authenticated cross-tenant browser tests. Owner login/bootstrap still provisions the environment's primary owner tenant; this PR hardens session-bound API scope but does not by itself finish tenant onboarding or membership switching.
