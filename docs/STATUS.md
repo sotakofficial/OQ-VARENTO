@@ -7,10 +7,10 @@ Last checked: 2026-12-25
 - GitHub repository: `sotakofficial/OQ-VARENTO` (currently public).
 - Production Worker: `oq-varento-core`.
 - Production URL: https://oq-varento-core.sotakofficial1.workers.dev
-- Latest production deployment: `7fcbad6269b14d24af03d32e872be957`.
+- Latest production deployment: `082d85cd-428e-4c39-a12f-c79310505161` (version `4794652e-7658-495e-93c5-8d29a812315f`, 100% traffic).
 - Staging Worker: `oq-varento-staging`.
 - Staging URL: https://oq-varento-staging.sotakofficial1.workers.dev
-- Latest staging deployment: `51653b0085714c42bdeb531642861739`.
+- Latest staging deployment: `5e2eda7e-79ca-4585-8b09-72d1b4588743` (version `30268d85-3243-4b64-9b3e-24ad9aed904b`, 100% traffic).
 - Both Workers have Cloudflare AI and their own isolated D1 database bindings.
 - Both D1 databases have 46 tables with matching table definitions.
 - Production contains 11 specialist agents, 8 tasks, 1 project, plan/entitlement catalog, and treasury foundation.
@@ -20,9 +20,9 @@ Last checked: 2026-12-25
 - Fixed the AI request parameter: Workers AI accepts `max_tokens`; the previous `max_completion_tokens` parameter exhausted the model's reasoning budget and could return empty content. The staging and production Workers now use supported token limits.
 - GitHub Actions run `51703570793` passed: staging and generated production syntax checks, runtime tests for both Workers, live production health/database check, homepage, PWA manifest, public bootstrap-helper route, and unauthenticated owner API rejection.
 - Owner API is confirmed to reject unauthenticated requests with HTTP 401.
-- Production database schema history has 13 recorded migrations; staging has 15. Their actual table definitions match, but the migration history still needs consolidation into version-controlled SQL.
+- Added and applied migration 16 `tenant_bound_auth_sessions` to both production and staging. `auth_sessions.tenant_id` now scopes each session to one tenant; legacy unbound sessions were revoked rather than assigned an arbitrary tenant. Verified the new column and migration record in both databases, with zero active unbound sessions. The older migration histories still differ (production has earlier missing version records 14–15), so a full baseline reconciliation remains required.
 
-## Required owner activation
+## Latest security repair (2026-12-25)\n\n- Fixed tenant isolation for authenticated sessions. Owner and user session validation now requires the session tenant to match the membership tenant. User login stores the selected membership tenant on the session; owner bootstrap and owner login store the production/staging primary tenant.\n- Updated and deployed both Workers after applying the database migration.\n- Added regression tests for session-tenant binding and the migration SQL. The GitHub Actions run lookup did not return a run for the latest connector-created commits, so CI has not yet been independently confirmed for this change.\n\n## Required owner activation
 
 - Production currently has zero user accounts and zero owner memberships. A public client-only helper is live at `/owner/bootstrap-helper`; it generates the token locally and displays the SQL needed to store only its hash in production D1.
 - I did not copy the staging password hash or session into production. The production owner must initialize a new password through the one-time bootstrap flow.
