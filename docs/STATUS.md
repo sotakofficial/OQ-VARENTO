@@ -254,3 +254,14 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - It does not merge or deploy. GitHub Actions pull-request checks and human review remain required.
 - Runtime prerequisite: a Cloudflare Worker secret named `GITHUB_TOKEN` with least-privilege Contents read/write and Pull requests read/write access to the selected repository. The token is not stored in D1 or returned by the API.
 - This is currently a Staging-only change. Migration 0023 and the Worker code must pass CI, then migration 0023 must be applied to Staging. A disposable end-to-end task is required before claiming repository execution is operational. Production remains unchanged.
+
+
+## 2026-12-26 — GitHub execution bridge deployed to Staging
+
+- PR #35 merged to main as `37a602a45d494173aa630c5ba4afaf5d4b07d2d1`.
+- Main CI run `51856959391` passed syntax, typecheck, Vitest, Worker runtime tests, Staging smoke, and Production smoke.
+- Staging D1 migration 0023 (`project_scoped_github_execution_targets`) was applied and read back successfully.
+- Staging Worker version 123 is deployed at 100% traffic; Cloudflare read-back confirms the deployment and the existing five-minute Cron trigger. Production Worker and Production D1 were not changed.
+- The new executor creates a bounded branch/commit/Pull Request for a task when its project has an enabled GitHub repository connection. It never merges or deploys.
+- **Execution remains gated:** Staging currently has no Worker secret named `GITHUB_TOKEN` and no project repository connections. The owner API therefore returns `github_token_not_configured` until a least-privilege GitHub fine-grained token is added as a Cloudflare Worker secret. Do not mark autonomous repository edits operational before configuring that secret, connecting a project repository, and passing a disposable end-to-end task plus PR CI.
+- Existing eight seeded tasks have no durable queue jobs; they are not automatically dispatched by the new executor. Only tasks with durable jobs are eligible.
