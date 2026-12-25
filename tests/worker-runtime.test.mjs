@@ -820,10 +820,10 @@ test('JSON request parsing enforces byte limits even without Content-Length', as
 test('scheduled task runner atomically claims the durable job and then the queued task', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
-  assert.match(source, /UPDATE agent_jobs SET status='running',worker_id=\\?,lease_expires_at=\\?,attempt_count=attempt_count\\+1/);
-  assert.match(source, /claim\\.meta\\.changes!==1/);
-  assert.match(source, /UPDATE tasks SET status='running',updated_at=\\? WHERE id=\\? AND tenant_id=\\? AND status IN \\('queued','pending'\\)/);
-  assert.match(source, /taskClaim\\.meta\\.changes!==1/);
+  assert.match(source, /UPDATE agent_jobs SET status='running',worker_id=\?,lease_expires_at=\?,attempt_count=attempt_count\+1/);
+  assert.match(source, /claim\.meta\.changes!==1/);
+  assert.match(source, /UPDATE tasks SET status='running',updated_at=\? WHERE id=\? AND tenant_id=\? AND status IN \('queued','pending'\)/);
+  assert.match(source, /taskClaim\.meta\.changes!==1/);
 });
 
 
@@ -831,7 +831,7 @@ test('scheduled task runner returns a task to the queue when no employee is conf
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
   assert.match(source, /no_agent_configured/);
-  assert.match(source, /UPDATE tasks SET status='queued',updated_at=\\? WHERE id=\\? AND tenant_id=\\?/);
+  assert.match(source, /UPDATE tasks SET status='queued',updated_at=\? WHERE id=\? AND tenant_id=\?/);
   assert.match(source, /UPDATE agent_jobs SET status='failed',last_error_code='no_agent_configured'/);
 });
 
