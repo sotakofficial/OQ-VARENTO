@@ -11,9 +11,10 @@ Last checked: 2026-12-25
 - Staging D1: `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`)
 
 Latest staging release:
-- Deployment: `8181930d-8be8-41f1-b12f-546fe0b0723d`
-- Version: `2d057181-cf3f-463f-9d2c-2f1a5506512c`
+- Deployment: `9ca5c30e-0efc-42a4-b5d2-f5fb3f175e33`
+- Version: `2b5082a2-0de5-4293-ac5a-04107daf2b95` (version 102)
 - Traffic: 100%
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment live smoke verification is running.
 
 Latest production release:
 - Deployment: `d74a7f60-15ef-4f08-b543-d9fe23d2eab5`
