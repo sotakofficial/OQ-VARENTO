@@ -441,8 +441,8 @@ test('authenticated users can export their own profile, memberships, conversatio
     const env = mockUserExportEnv();
     const response = await worker.fetch(new Request('https://example.test/api/user/data-export', { headers: { Cookie: '__Host-oqv_user_session=' + testUserToken } }), env, {});
     assert.equal(response.status, 200, name);
-    assert.match(response.headers.get('content-type'), /application\\/json/);
-    assert.match(response.headers.get('content-disposition'), /oq-varento-data-export\\.json/);
+    assert.match(response.headers.get('content-type'), /application\/json/);
+    assert.match(response.headers.get('content-disposition'), /oq-varento-data-export\.json/);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const data = await response.json();
     assert.equal(data.account.id, 'user-1');
