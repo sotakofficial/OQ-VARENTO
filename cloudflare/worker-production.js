@@ -43,7 +43,7 @@ export async function pollGithubPullRequestChecks(env,tenant){
     statements.push(env.DB.prepare("UPDATE tasks SET status='failed',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
     statements.push(env.DB.prepare("UPDATE manager_assignments SET status='failed',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
     statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_merged_with_failed_checks','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
-   }else if(closedUnmerged){
+   }else if(closedUnmerged&&scopeMatches){
     statements.push(env.DB.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
     statements.push(env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(checkedAt,row.task_id,tenant));
     statements.push(env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,'agent_github_pull_request_closed_unmerged','task',?,?)").bind(crypto.randomUUID(),tenant,row.task_id,JSON.stringify(monitoring)));
