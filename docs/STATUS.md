@@ -222,3 +222,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Deployed to Staging only: deployment `aa4a28f8-e661-4eba-be31-2487b21e9b9f`, version `1cd5f02f-8ff7-4e84-9b50-5476aa9079ba`, 100% traffic. Cloudflare read-back confirms AI and Staging D1 bindings, compatibility date, and persisted logs/traces. Production Worker and database were not modified.
 - The earlier PR checks failed because the runtime test file had duplicate test blocks and duplicate fixture declarations; the duplicate sections were removed, leaving 55 uniquely named runtime tests. The corrected PR check passed.
 - Remaining authentication acceptance: real authenticated owner/user browser sessions and cross-tenant live checks still require a valid test account; automated mocked runtime and public health smoke do not replace that acceptance.
+
+
+## 2026-12-25 follow-up — user password recovery
+
+- PR #26 merged as `678dbae034aaee9e51181b73eb5bab2e41d33fc6`.
+- Added `POST /api/user/auth/forgot-password` and `POST /api/user/auth/reset-password` for verified user accounts. Recovery codes are one-time, six digits, expire after 10 minutes, are limited to three requests per user/hour and five validation attempts, and do not disclose whether an account exists.
+- Successful reset updates the password hash, revokes all active sessions, and records a tenant-scoped audit event. The Arabic login page now has a working recovery form.
+- CI PR run `51849148282` passed TypeScript, Vitest, both Worker syntax checks, and 60 unique runtime tests. Main push run `51849224569` passed syntax, Staging smoke, and Production read-only smoke.
+- Deployed to Staging only: deployment `572680cd-7543-435a-92a9-fa69e0f11c9d`, version `d616ce4d-8bc1-40f4-8c6c-ac0a527a0ac8`, 100% traffic. AI and Staging D1 bindings and persistent observability remain configured. Production unchanged.
+- Email recovery intentionally returns `503 email_service_not_configured` until the Cloudflare Staging Worker has `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` secrets configured. The code path is implemented and tested; live email delivery is not yet available.
