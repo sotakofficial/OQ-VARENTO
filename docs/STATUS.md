@@ -1,6 +1,6 @@
 # OQ VARENTO — verified project status
 
-Last checked: 2026-12-25
+Last checked: 2026-12-26
 
 ## Live infrastructure and releases
 
@@ -320,3 +320,13 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - D1 read-back confirmed the pending approval was unconsumed and the job event log ended at `repository_write_approval_requested`. No GitHub branch, commit, or Pull Request was created.
 - Temporary test connection, task, job, manager assignment, agent run, and pending approval were deleted. The audit event was retained; read-back confirmed zero remaining temporary tasks, connections, or approvals.
 - The owner approval UI now gives a clear message when `GITHUB_TOKEN` is missing. Production remains unchanged.
+
+
+## 2026-12-26 — Worker v130 specialist dispatch isolation
+
+- PR #53 adds Worker runtime acceptance tests for Personal Director task-list authorization, tenant/user scoping, viewer write denial, task status updates and event audit records, invalid states, and missing/foreign task rejection.
+- PR #56 restricts scheduled employee selection to specialist employee roles. An explicitly assigned inactive, missing, or non-employee agent is not silently replaced; fallback selection is limited to active specialist employee roles and excludes Personal Director/System Director.
+- Staging Worker v130 is deployed at 100% from the merged main source. Cloudflare read-back confirmed version 130 active.
+- Main CI run `51863774681` passed TypeScript, Vitest, Staging/Production syntax, Worker runtime tests, Staging smoke, and Production smoke after v130 deployment.
+- The real scheduled manager→employee→pending-approval E2E was separately verified on Staging and its temporary data cleaned up; no GitHub branch/commit/PR was created.
+- Production Worker and D1 remain unchanged. Real GitHub repository execution remains blocked until Staging `GITHUB_TOKEN` and a project repository connection are configured.
