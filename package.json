@@ -5,12 +5,15 @@
   "description": "OQ VARENTO Universal AI platform",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev:staging": "wrangler dev --config wrangler.staging.toml",
+    "dev:production": "wrangler dev --config wrangler.production.toml",
+    "prepare:production": "node scripts/prepare-production.mjs",
+    "check:worker": "node --check cloudflare/worker-staging.js && npm run prepare:production && node --check cloudflare/worker-production.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy:staging": "wrangler deploy --env staging",
-    "deploy:production": "wrangler deploy --env production"
+    "deploy:staging": "npm run check:worker && wrangler deploy --config wrangler.staging.toml",
+    "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20261225.0",
