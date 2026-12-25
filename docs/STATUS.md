@@ -85,3 +85,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Staging Worker was updated to commit 0dc30e71ac07861d418c2431937a1013a2702345. Cloudflare read-back confirms the active deployment is 100% on version 04e40a58-4217-49cf-b233-ca2672fc3c7e, with AI and Staging D1 bindings and observability enabled. Production remains unchanged.
 - A live authenticated owner conversation round-trip and cross-account negative test have not yet been performed. Do not mark owner chat acceptance complete until those tests pass.
 - Remaining product gaps in docs/REQUIREMENTS.md remain open; in particular, there is still no repository-editing executor, isolated code sandbox, approval/promotion pipeline, live payments, or provider-backed multimodal stack.
+
+
+## 2026-12-25 follow-up — owner assistant isolation acceptance
+
+- PR #14 is open and not merged. It adds Worker runtime tests for owner-authenticated conversation listing, tenant/owner query scoping, unknown conversation rejection, and unauthenticated GET/POST rejection. Do not treat these tests as accepted until the PR CI run passes and the change is merged.
+- GitHub connector did not return a workflow run for PR #14 at the time of this check. The main branch remains at the prior documentation commit; no Staging or Production deployment was made for PR #14.
+- Issue #15 tracks the remaining authenticated Staging acceptance: real owner message/reply round-trip, reload/history restoration, negative foreign-conversation read, second-owner tenant isolation where available, unauthenticated checks, and quota rollback behavior.
+- The Cloudflare API connector can manage account resources but cannot invoke the public Worker hostname from its execution environment. Do not report public Worker smoke checks as passed based on that connector.
+- Work scope is restricted to OQ VARENTO until its completion. No other project/repository is to be modified as part of this work.
