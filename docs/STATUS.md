@@ -186,3 +186,11 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - CI run `51812618021` passed all 55 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
 - Deployed to Staging only: deployment `d88c8271-71d2-430e-896c-7037ddc0963f`, version `0036a836-975c-4a5f-b93a-1fdfa84e383e`, 100% traffic. Cloudflare read-back confirms the active version. Staging smoke passed, and Production read-only smoke passed (health, homepage/PWA manifest, owner API protection). Production was not deployed or changed.
 - The browser script parser test is now a required regression guard; Worker syntax alone is insufficient for scripts embedded inside HTML string constants.
+
+
+## 2026-12-25 follow-up — verified user chat runtime coverage
+
+- PR #22 merged as `5ee744c494b3637230874911e0c12912e5c270c2`.
+- Added Staging and Production Worker runtime tests for verified user chat: tenant/user-bound conversation creation, user and assistant message persistence, unauthenticated rejection, cross-origin rejection, foreign conversation 404, quota denial without inference, and AI failure reservation release.
+- CI run `51813039285` passed all 58 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks. This PR changed tests only; no Worker deployment was required.
+- User chat remains text-only. Attachments, image/audio processing, and multi-model routing are not implemented. Real authenticated user browser acceptance is still pending.
