@@ -16,6 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install project test and type dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Type-check TypeScript foundation
+        run: npm run typecheck
+      - name: Run Vitest unit suite
+        run: npm test
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
