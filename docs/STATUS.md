@@ -202,3 +202,12 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Viewer-only user memberships can no longer create/send user chat messages; the API returns 403 `read_only_role` before conversation creation or AI inference. Owner/admin/member roles retain existing chat access.
 - CI run `51813287876` passed 59 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks.
 - Deployed to Staging only: deployment `00902340-aacf-4266-aade-7042a762a901`, version `a4d3e514-106f-4bb0-bfa8-3f7f1268c0d7`, 100% traffic. Staging smoke passed, and Production read-only smoke passed. Production remains unchanged at version `2ccc3211-ea45-47d1-9d96-81ae014db32c`.
+
+
+## 2026-12-25 follow-up — user data export
+
+- PR #24 merged as `11b85207775b0cc9770c775d7ea844ae09c9a9a0`.
+- Added authenticated `GET /api/user/data-export` to export the user's profile, memberships, conversations, and messages. All export queries bind the authenticated user ID. Password hashes, authentication sessions, verification tokens, and provider secrets are excluded; response is marked no-store and downloaded as JSON.
+- CI run `51813819458` passed 61 Worker runtime tests, typecheck, Vitest, and both Worker syntax checks. Main push run `51813929161`: syntax/runtime and Staging smoke passed; Production read-only smoke was queued at last check.
+- Deployed to Staging only: final verified deployment `ac0fc62b-7b47-4b5c-b40b-4ab8b8885850`, version `52c3d10e-bb11-40cc-be9c-912a34068ef7`, 100% traffic. Cloudflare read-back confirms AI/D1 bindings, compatibility date, persistent logs/traces, and five-minute Cron preserved. Production remains unchanged.
+- Account deletion, retention automation, and deletion/export audit workflow remain open; export is not deletion.
