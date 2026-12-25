@@ -5,7 +5,7 @@ describe("OQ VARENTO Worker foundation", () => {
   it("returns a health response with security headers", async () => {
     const response = await worker.fetch(
       new Request("https://example.test/health"),
-      { APP_ENV: "test" },
+      { APP_ENV: "development" },
     );
 
     expect(response.status).toBe(200);
@@ -13,7 +13,7 @@ describe("OQ VARENTO Worker foundation", () => {
     expect(await response.json()).toMatchObject({
       ok: true,
       service: "oq-varento-core",
-      environment: "test",
+      environment: "development",
     });
   });
 
