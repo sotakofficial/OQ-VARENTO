@@ -10,8 +10,12 @@ const requiredReplacements = [
 ];
 const optionalReplacements = [
   ["oqv-stage-core", "oqv-core"],
-  ["staging", "production"],
-  ["Staging", "Production"],
+  ['environment:"staging"', 'environment:"production"'],
+  ["initialized in staging", "initialized in production"],
+  ["Staging فقط", "Production فقط"],
+  ["جلسة خاصة · Staging", "جلسة خاصة · Production"],
+  ["OWNER FINANCE · STAGING", "OWNER FINANCE · PRODUCTION"],
+  ["STAGING PREVIEW", "PRODUCTION"],
   ["STAGING", "PRODUCTION"],
   ["مالك الاختبار", "مالك المنصة"],
 ];
@@ -28,6 +32,9 @@ for (const [from, to] of optionalReplacements) {
 for (const forbidden of ["oqv-stage-primary", "__Host-oqv_stage_session"]) {
   if (source.includes(forbidden)) throw new Error(`Staging-only value remains in production source: ${forbidden}`);
 }
+
+if (!source.includes('environment:"production"')) throw new Error("Production environment marker missing.");
+if (!source.includes('["development","staging","production"]')) throw new Error("Project staging environment option must remain available in production.");
 
 await writeFile(output, source, "utf8");
 process.stdout.write(`Prepared production Worker (${Buffer.byteLength(source)} bytes).\n`);
