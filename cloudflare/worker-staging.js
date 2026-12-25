@@ -79,7 +79,7 @@ async function executeGithubPullRequest(env,connection,task,agent,directiveConte
 }
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
- const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
+ const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
  await env.DB.prepare("UPDATE agent_jobs SET status=CASE WHEN attempt_count>=max_attempts THEN 'failed' ELSE 'queued' END,worker_id=NULL,lease_expires_at=NULL,next_attempt_at=NULL,last_error_code='lease_expired',updated_at=? WHERE tenant_id=? AND status='running' AND lease_expires_at<?").bind(now,tenant,now).run();
  await env.DB.prepare("UPDATE tasks SET status=CASE WHEN EXISTS(SELECT 1 FROM agent_jobs j WHERE j.tenant_id=tasks.tenant_id AND j.task_id=tasks.id AND j.status='failed') THEN 'failed' ELSE 'queued' END,updated_at=? WHERE tenant_id=? AND status='running' AND id IN (SELECT task_id FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','failed') AND last_error_code='lease_expired')").bind(now,tenant,tenant).run();
@@ -114,8 +114,13 @@ async function runScheduledJobs(env,tenant){
   try{
    const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
    const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
-   let managerBrief=String(c.manager_instructions||""),managerPlan=null;
-   if(c.manager_id){
+   const repository=c.project_id?await env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(tenant,c.project_id).first():null;
+   let managerBrief=String(c.manager_instructions||""),managerPlan=null,approvedRepositoryApproval=null,approvedRepositoryPayload=null;
+   if(repository&&Number(controls.require_approval_for_external_actions)===1){
+    const candidate=await env.DB.prepare("SELECT id,payload_json FROM approvals WHERE tenant_id=? AND action_type='repository_write' AND resource_type='task' AND resource_id=? AND status='approved' AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(tenant,c.task_id).first();
+    if(candidate){try{const p=JSON.parse(candidate.payload_json||"{}");if(p.task_id===c.task_id&&p.project_id===String(c.project_id||"")&&p.task_title===String(c.title||"")&&p.task_description===String(c.description||"")&&p.repository_owner===String(repository.repository_owner||"")&&p.repository_name===String(repository.repository_name||"")&&p.base_branch===String(repository.base_branch||"main")&&p.manager_id===String(c.manager_id||"")&&p.employee_agent_id===agent.id){approvedRepositoryApproval=candidate;approvedRepositoryPayload=p;managerBrief=String(p.manager_instructions||"")}}catch{}}
+   }
+   if(c.manager_id&&!approvedRepositoryApproval){
     const manager=await env.DB.prepare("SELECT id,display_name,role_title,persona_json,private_owner_notes FROM ai_managers WHERE id=? AND tenant_id=? AND status='active'").bind(c.manager_id,tenant).first();
     if(!manager)throw new Error("assigned_manager_unavailable");
     const managerDirectives=await loadOwnerDirectives(env,tenant,"all_managers");
@@ -132,6 +137,7 @@ async function runScheduledJobs(env,tenant){
      await env.DB.batch([
       env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"manager_preflight",manager:manager.display_name,manager_plan:managerPlan}),end,runId),
       env.DB.prepare("UPDATE tasks SET status='blocked',updated_at=? WHERE id=? AND tenant_id=?").bind(end,c.task_id,tenant),
+     ...(approvedRepositoryApproval?[env.DB.prepare("UPDATE approvals SET consumed_at=? WHERE id=? AND tenant_id=? AND status='approved' AND consumed_at IS NULL").bind(end,approvedRepositoryApproval.id,tenant)]:[]),
       env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=?,updated_at=? WHERE id=? AND status='running'").bind(reason,end,c.job_id),
       env.DB.prepare("UPDATE manager_assignments SET status='blocked',updated_at=? WHERE task_id=? AND tenant_id=?").bind(end,c.task_id,tenant),
       env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),tenant,c.job_id,reason,JSON.stringify({run_id:runId,manager_id:manager.id,manager_plan:managerPlan}))
@@ -147,8 +153,27 @@ async function runScheduledJobs(env,tenant){
      env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'manager_delegated',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({manager_id:manager.id,manager_name:manager.display_name,employee_id:agent.id,manager_plan:managerPlan}))
     ]);
    }
-   const repository=c.project_id?await env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(tenant,c.project_id).first():null;
+   if(c.manager_id&&approvedRepositoryApproval){await env.DB.prepare("UPDATE manager_assignments SET status='running',updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('queued','blocked')").bind(new Date().toISOString(),c.task_id,tenant).run();}
    if(repository){
+    const approvalPayload={task_id:c.task_id,project_id:String(c.project_id||""),task_title:String(c.title||""),task_description:String(c.description||""),repository_owner:String(repository.repository_owner||""),repository_name:String(repository.repository_name||""),base_branch:String(repository.base_branch||"main"),manager_id:String(c.manager_id||""),employee_agent_id:agent.id,manager_instructions:String(managerBrief||"")};
+    const approvalPayloadJson=JSON.stringify(approvalPayload);
+    if(Number(controls.require_approval_for_external_actions)===1&&!approvedRepositoryApproval){
+     const existing=await env.DB.prepare("SELECT id FROM approvals WHERE tenant_id=? AND action_type='repository_write' AND resource_type='task' AND resource_id=? AND status='pending' AND payload_json=? ORDER BY created_at DESC LIMIT 1").bind(tenant,c.task_id,approvalPayloadJson).first();
+     const approvalId=existing?.id||crypto.randomUUID(),end=new Date().toISOString();
+     if(!existing)await env.DB.batch([
+      env.DB.prepare("INSERT INTO approvals(id,tenant_id,requested_by,action_type,resource_type,resource_id,payload_json,status,created_at) VALUES(?,?,NULL,'repository_write','task',?,?,'pending',?)").bind(approvalId,tenant,c.task_id,approvalPayloadJson,end),
+      env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,'repository_write_approval_requested','approval',?,?,?)").bind(crypto.randomUUID(),tenant,approvalId,JSON.stringify({task_id:c.task_id,project_id:c.project_id,repository:approvalPayload.repository_owner+"/"+approvalPayload.repository_name,base_branch:approvalPayload.base_branch}),end)
+     ]);
+     await env.DB.batch([
+      env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"awaiting_owner_approval",approval_id:approvalId,approval_payload:approvalPayload}),end,runId),
+      env.DB.prepare("UPDATE tasks SET status='blocked',updated_at=? WHERE id=? AND tenant_id=?").bind(end,c.task_id,tenant),
+      env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code='awaiting_owner_approval',updated_at=? WHERE id=? AND status='running'").bind(end,c.job_id),
+      env.DB.prepare("UPDATE manager_assignments SET status='blocked',instructions=?,updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('running','queued')").bind(managerBrief,end,c.task_id,tenant),
+      env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'repository_write_approval_requested',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({run_id:runId,approval_id:approvalId,repository:approvalPayload.repository_owner+"/"+approvalPayload.repository_name,base_branch:approvalPayload.base_branch}))
+     ]);
+     processed++;continue;
+    }
+    if(approvedRepositoryApproval&&approvedRepositoryApproval.payload_json!==approvalPayloadJson)throw new Error("repository_approval_scope_mismatch");
     const execution=await executeGithubPullRequest(env,{...repository},{id:c.task_id,title:c.title,description:[c.description||"",managerBrief].filter(Boolean).join("\n\n"),manager_name:c.manager_name,manager_role:c.manager_role},agent,directiveContext);
     const end=new Date().toISOString();
     await env.DB.batch([
@@ -541,9 +566,52 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
  return Response.json({ok:true,task:{id,title,status:"queued",priority,agent_id:agent?.id||null,assigned_role:role}},{status:201,headers:sec})
  }
 if(u.pathname==="/api/owner/tasks"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,title,status,priority,created_at,updated_at FROM tasks WHERE tenant_id=? ORDER BY priority DESC,created_at DESC").bind(user.tenant_id).all();return Response.json({tasks:q.results},{headers:sec})}
-if(u.pathname==="/api/owner/approvals"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status,requested_by,decided_by,decision_note,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(user.tenant_id).all();return Response.json({approvals:q.results||[]},{headers:sec})}
+if(u.pathname==="/api/owner/approvals"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status,requested_by,decided_by,decision_note,created_at,decided_at,consumed_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(user.tenant_id).all();return Response.json({approvals:q.results||[]},{headers:sec})}
 if(u.pathname==="/api/owner/approvals"&&request.method==="POST"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});let d;try{d=await readBody(12000)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}const action=String(d.action_type||"").trim(),resource=String(d.resource_type||"").trim(),resourceId=String(d.resource_id||"").trim()||null;const allowedActions=new Set(["external_action","payment","delete","publish","repository_write","deployment","email_send","data_export"]);const allowedResources=new Set(["project","task","repository","deployment","payment","message","user_data","external_service"]);if(!allowedActions.has(action)||!allowedResources.has(resource)||resourceId&&resourceId.length>160)return Response.json({error:"invalid_approval_request"},{status:400,headers:sec});const payload=d.payload===undefined?{}:d.payload;if(!payload||typeof payload!=="object"||Array.isArray(payload))return Response.json({error:"payload_must_be_object"},{status:400,headers:sec});let payloadJson;try{payloadJson=JSON.stringify(payload)}catch{return Response.json({error:"invalid_payload"},{status:400,headers:sec})}if(payloadJson.length>8000)return Response.json({error:"payload_too_large"},{status:413,headers:sec});const id=crypto.randomUUID(),now=new Date().toISOString();try{await env.DB.batch([env.DB.prepare("INSERT INTO approvals(id,tenant_id,requested_by,action_type,resource_type,resource_id,payload_json,status,created_at) VALUES(?,?,?,?,?,?,?,'pending',?)").bind(id,user.tenant_id,user.id,action,resource,resourceId,payloadJson,now),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,'approval_requested','approval',?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,resourceId,JSON.stringify({action_type:action,resource_type:resource}),now)])}catch{return Response.json({error:"approval_request_save_failed"},{status:409,headers:sec})}return Response.json({ok:true,id,status:"pending",execution:"not_executed"},{status:201,headers:sec})}
-if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});let d;try{d=await readBody(2048)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}const id=String(d.id||"").trim(),decision=String(d.decision||"").trim(),note=String(d.note||"").trim();if(!/^[a-f0-9-]{16,64}$/i.test(id)||!["approved","rejected"].includes(decision)||note.length>500)return Response.json({error:"invalid_approval_decision"},{status:400,headers:sec});const now=new Date().toISOString();try{await env.DB.batch([env.DB.prepare("UPDATE approvals SET status=?,decided_by=?,decision_note=?,decided_at=? WHERE id=? AND tenant_id=? AND status='pending'").bind(decision,user.id,note||null,now,id,user.tenant_id),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) SELECT ?,?,?,?,'approval',?,?,? WHERE EXISTS(SELECT 1 FROM approvals WHERE id=? AND tenant_id=? AND status=? AND decided_by=? AND decided_at=?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,id,JSON.stringify({decision,note:note||null}),now,id,user.tenant_id,decision,user.id,now)])}catch{return Response.json({error:"approval_decision_save_failed"},{status:409,headers:sec})}const row=await env.DB.prepare("SELECT id,status,decided_by,decided_at FROM approvals WHERE id=? AND tenant_id=?").bind(id,user.tenant_id).first();if(!row)return Response.json({error:"approval_not_found"},{status:404,headers:sec});if(row.status!==decision||row.decided_by!==user.id)return Response.json({error:"approval_not_pending"},{status:409,headers:sec});return Response.json({ok:true,id,status:decision,execution:"not_executed"},{headers:sec})}
+if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){
+ const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
+ let d;try{d=await readBody(2048)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
+ const id=String(d.id||"").trim(),decision=String(d.decision||"").trim(),note=String(d.note||"").trim();if(!/^[a-f0-9-]{16,64}$/i.test(id)||!["approved","rejected"].includes(decision)||note.length>500)return Response.json({error:"invalid_approval_decision"},{status:400,headers:sec});
+ const approval=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals WHERE id=? AND tenant_id=?").bind(id,user.tenant_id).first();
+ if(!approval)return Response.json({error:"approval_not_found"},{status:404,headers:sec});if(approval.status!=="pending")return Response.json({error:"approval_not_pending"},{status:409,headers:sec});
+ let repositoryTask=null;
+ if(approval.action_type==="repository_write"&&approval.resource_type==="task"){
+  let payload;try{payload=JSON.parse(approval.payload_json||"{}")}catch{return Response.json({error:"approval_payload_invalid"},{status:409,headers:sec})}
+  const [task,connection,assignment]=await Promise.all([
+   env.DB.prepare("SELECT id,title,description,project_id,agent_id,status FROM tasks WHERE id=? AND tenant_id=?").bind(approval.resource_id,user.tenant_id).first(),
+   env.DB.prepare("SELECT repository_owner,repository_name,base_branch FROM project_repository_connections WHERE tenant_id=? AND project_id=? AND enabled=1").bind(user.tenant_id,String(payload.project_id||"")).first(),
+   env.DB.prepare("SELECT manager_id,instructions FROM manager_assignments WHERE tenant_id=? AND task_id=? ORDER BY created_at DESC LIMIT 1").bind(user.tenant_id,approval.resource_id).first()
+  ]);
+  if(!task||task.status!=="blocked"||!connection)return Response.json({error:"approval_scope_changed"},{status:409,headers:sec});
+  const expected={task_id:task.id,project_id:String(task.project_id||""),task_title:String(task.title||""),task_description:String(task.description||""),repository_owner:String(connection.repository_owner||""),repository_name:String(connection.repository_name||""),base_branch:String(connection.base_branch||"main"),manager_id:String(assignment?.manager_id||""),employee_agent_id:String(task.agent_id||""),manager_instructions:String(assignment?.instructions||"")};
+  if(JSON.stringify(payload)!==JSON.stringify(expected))return Response.json({error:"approval_scope_changed"},{status:409,headers:sec});
+  repositoryTask={id:task.id};
+ }
+ const now=new Date().toISOString(),statements=[
+  env.DB.prepare("UPDATE approvals SET status=?,decided_by=?,decision_note=?,decided_at=? WHERE id=? AND tenant_id=? AND status='pending'").bind(decision,user.id,note||null,now,id,user.tenant_id),
+  env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,"approval",id,JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now)
+ ];
+ if(repositoryTask){
+  if(decision==="approved"){
+   statements.push(
+    env.DB.prepare("UPDATE tasks SET status='queued',updated_at=? WHERE id=? AND tenant_id=? AND status='blocked'").bind(now,repositoryTask.id,user.tenant_id),
+    env.DB.prepare("UPDATE agent_jobs SET status='queued',next_attempt_at=NULL,last_error_code=NULL,updated_at=? WHERE task_id=? AND tenant_id=? AND status='succeeded'").bind(now,repositoryTask.id,user.tenant_id),
+    env.DB.prepare("UPDATE manager_assignments SET status='queued',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(now,repositoryTask.id,user.tenant_id),
+    env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json,actor_user_id) SELECT ?,tenant_id,id,'repository_write_approved',?,? FROM agent_jobs WHERE tenant_id=? AND task_id=?").bind(crypto.randomUUID(),JSON.stringify({approval_id:id,approved_at:now}),user.id,user.tenant_id,repositoryTask.id)
+   );
+  }else{
+   statements.push(
+    env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,updated_at=? WHERE task_id=? AND tenant_id=? AND status='succeeded'").bind(now,repositoryTask.id,user.tenant_id),
+    env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE task_id=? AND tenant_id=? AND status='blocked'").bind(now,repositoryTask.id,user.tenant_id),
+    env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json,actor_user_id) SELECT ?,tenant_id,id,'repository_write_rejected',?,? FROM agent_jobs WHERE tenant_id=? AND task_id=?").bind(crypto.randomUUID(),JSON.stringify({approval_id:id,rejected_at:now}),user.id,user.tenant_id,repositoryTask.id)
+   );
+  }
+ }
+ try{await env.DB.batch(statements)}catch{return Response.json({error:"approval_decision_save_failed"},{status:409,headers:sec})}
+ const row=await env.DB.prepare("SELECT id,status,decided_by,decided_at FROM approvals WHERE id=? AND tenant_id=?").bind(id,user.tenant_id).first();
+ if(!row||row.status!==decision||row.decided_by!==user.id)return Response.json({error:"approval_not_pending"},{status:409,headers:sec});
+ return Response.json({ok:true,id,status:decision,execution:repositoryTask?(decision==="approved"?"queued_for_scheduled_execution":"cancelled"):"not_executed"},{headers:sec});
+}
 if(u.pathname==="/api/owner/features"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT key,enabled,mode,notes FROM feature_flags ORDER BY key").all();return Response.json({features:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/features"&&request.method==="POST"){
  const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
