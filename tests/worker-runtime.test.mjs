@@ -178,6 +178,7 @@ test('tenant-scoped manager and AI budget migration defines all database guards'
 
 
 test('all authentication surfaces enforce a six-character password minimum', async () => {
+  const { readFile } = await import('node:fs/promises');
   for (const path of ['../cloudflare/worker-production.js', '../cloudflare/worker-staging.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /password\.length<6/);
