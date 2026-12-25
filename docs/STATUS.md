@@ -19,6 +19,13 @@ Staging now runs PR #11 (which includes PR #10):
 - Bindings were read back and confirmed: D1 `DB`, AI `AI`; observability and persisted invocation logs remain enabled.
 - GitHub Actions main push run `51803847986` is running after PR #11 merge; PR #11's pull-request CI run `51803768196` passed syntax/type/Vitest/runtime tests. PR #10's main push run `51803262875` passed both staging and production smoke suites. These smoke suites verify health, public pages/PWA and unauthenticated owner-route protection; they do not test an authenticated scheduled AI task end-to-end.
 
+## User login interface update (PR validation pending)
+
+- Added a dedicated Arabic RTL user login route at `/login`, visually based on the supplied reference: warm light page background, white rounded credential card, centered brand mark/title, accessible email/password fields, password visibility toggle, dark primary submit button, separator, provider-style rows, and account-creation link.
+- Login submits to the existing `/api/user/auth/login` endpoint and redirects to `/app#userChatPanel` only after the API confirms success. The existing authentication and session implementation was not bypassed or replaced.
+- Google, Apple, and SAML rows are visibly marked as coming soon and disabled because no verified identity-provider integrations are configured. Password recovery is shown as unavailable until a verified email delivery flow is configured. No fake authentication actions were added.
+- Public navigation and homepage now link to `/login`. Automated runtime rendering coverage was added. This change is not deployed; PR CI and Staging validation remain required.
+
 ## Database verification
 
 Migrations 16–20 are recorded and applied in both D1 databases. Migration 20 adds `agent_runtime_controls`, `agent_jobs`, and `agent_job_events`, plus tenant-scope triggers and indexes. Both databases were read back after application; the migration record and default control row exist.
