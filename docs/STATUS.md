@@ -14,13 +14,13 @@ Latest staging release:
 - Deployment: `5498760a-8eda-4254-83a9-9384ccbc7393`
 - Version: `fa3f1070-2adc-4fc4-9fcb-ef389c3aa9cd` (version 102)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. Code verification passed in GitHub Actions run `51714340811`; post-deployment staging and production smoke verification is queued by the documentation commit that records this release.
+- Includes merged browser security headers and the six-character password UI correction. Post-deployment staging and production smoke tests passed in GitHub Actions run `51714578732`.
 
 Latest production release:
 - Deployment: `e2320b98-5ebc-4865-8899-51e0fabaca6a`
 - Version: `2ccc3211-ea45-47d1-9d96-81ae014db32c` (version 31)
 - Traffic: 100%
-- Includes merged browser security headers and the six-character password UI correction. The Worker upload is confirmed at 100% traffic with the production D1 and AI bindings preserved. Post-deployment smoke verification is queued by the documentation commit that records this release.
+- Includes merged browser security headers and the six-character password UI correction. The Worker upload is confirmed at 100% traffic with the production D1 and AI bindings preserved. Post-deployment production smoke tests passed in GitHub Actions run `51714578732`.
 
 Both Workers retain separate D1 bindings and Cloudflare AI bindings. The production deployment uses the production D1 database, not staging.
 
@@ -69,7 +69,7 @@ Earlier baseline GitHub Actions run `51707229122` passed:
 - Worker runtime tests, including authenticated owner manager/project/environment workflows
 - live staging health, homepage/PWA, registration gate, and owner-route authorization smoke tests
 
-GitHub Actions run `51714340811` passed after the owner setup copy correction: syntax/typecheck/Vitest/runtime tests and live staging/production smoke tests all completed successfully. The release recorded above was uploaded after that run; the subsequent documentation commit triggers a fresh post-deployment smoke run.
+GitHub Actions run `51714578732` passed after deployment of the owner setup copy correction. All three jobs succeeded: syntax/typecheck/Vitest/runtime tests, live staging smoke tests, and live production smoke tests.
 
 ## Owner activation still required
 
