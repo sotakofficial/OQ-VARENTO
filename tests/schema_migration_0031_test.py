@@ -27,7 +27,7 @@ class Migration0031Tests(unittest.TestCase):
           INSERT INTO tenant_memberships VALUES ('t1','u1','owner'),('t2','u2','owner');
           INSERT INTO projects VALUES ('p1','t1'),('p2','t2');
           INSERT INTO agents VALUES ('a1','t1'),('a2','t2');
-          INSERT INTO approvals VALUES ('ap1','t1'),('ap2','t2');
+          INSERT INTO approvals VALUES ('ap1','t1'),('ap2','t2'),('ap3','t1');
           INSERT INTO auth_sessions VALUES ('s1','u1','t1'),('s2','u2','t2');
           INSERT INTO agent_runtime_controls(tenant_id) VALUES ('t1'),('t2');
         """)
@@ -54,7 +54,7 @@ class Migration0031Tests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""INSERT INTO repository_signed_approvals
               (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,tests_manifest_sha256,payload_sha256,signature_b64,signing_key_version,expires_at,created_by,nonce)
-              VALUES ('sig2','t1','ap2','p1','a1','sotakofficial','OQ-VARENTO','feat/p0','1123456789abcdef0123456789abcdef01234567',
+              VALUES ('sig2','t1','ap3','p1','a1','sotakofficial','OQ-VARENTO','feat/p0','1123456789abcdef0123456789abcdef01234567',
               'c' || printf('%063d',0),'d' || printf('%063d',0),'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=','v1','2099-01-01T00:00:00Z','u1',?)""", row)
 
     def test_owner_trust_policy_is_seeded_but_disabled(self):
