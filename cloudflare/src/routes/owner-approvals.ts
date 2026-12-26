@@ -83,7 +83,7 @@ export async function handleOwnerApprovalDecision(request: Request, env: P0Env, 
     return Response.json({ error: "invalid_signed_approval_decision" }, { status: 400 });
   }
   const row = await env.DB.prepare(
-    "SELECT id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,expires_at,signature_b64,signing_key_version,nonce,used_at,consumed_at,payload_sha256 FROM repository_signed_approvals WHERE tenant_id=? AND approval_id=? AND project_id=? LIMIT 1"
+    "SELECT id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,expires_at,signature_b64,signing_key_version,nonce,used_at,consumed_at,payload_sha256 FROM repository_signed_approvals WHERE tenant_id=? AND approval_id=? AND project_id=? LIMIT 1"
   ).bind(principal.tenant_id, approvalId, projectId).first<SignedApprovalRow>();
   if (!row) {
     await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_not_found", project_id: projectId });
