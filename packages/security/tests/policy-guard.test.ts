@@ -50,6 +50,7 @@ describe("OQ VARENTO Phase 4 policy guards", () => {
       signature: "c2lnbmVkLWFwcHJvdmFsLWRlbW8tY29udGVudC1ub3QtYS1yZWFsLXNpZw==",
       nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     };
+    await expect(assertSignedApproval(approval)).rejects.toMatchObject({ code: "approval_verifier_required" });
     await expect(assertSignedApproval(approval, async () => true)).resolves.toBeUndefined();
     await expect(assertSignedApproval(approval, async () => false)).rejects.toMatchObject({ code: "approval_signature_verification_failed" });
     await expect(assertSignedApproval({ ...approval, expiresAt: "2020-01-01T00:00:00.000Z" }, async () => true))
