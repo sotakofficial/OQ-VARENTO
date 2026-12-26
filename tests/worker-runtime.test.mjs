@@ -380,11 +380,12 @@ test('valid owner and user credentials establish separate secure sessions on bot
       const isOwnerLogin = path === '/api/auth/login';
       assert.equal(loginResult.issuer, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
       assert.equal(loginResult.audience, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
-      assert.equal(loginResult.subject, 'user-1');
+      assert.equal(loginResult.subject, isOwnerLogin ? 'owner-1' : 'user-1');
       assert.ok(typeof loginResult.accessToken === 'string' && loginResult.accessToken.split('.').length === 3);
       const claims = JSON.parse(Buffer.from(loginResult.accessToken.split('.')[1], 'base64url').toString('utf8'));
       assert.equal(claims.iss, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
       assert.equal(claims.aud, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
+      assert.equal(claims.sub, isOwnerLogin ? 'owner-1' : 'user-1');
       const cookie = response.headers.get('set-cookie') || '';
       assert.ok(cookie.startsWith(expectedCookie + '='), name + ': correct session cookie for ' + path);
       assert.match(cookie, /HttpOnly/);
