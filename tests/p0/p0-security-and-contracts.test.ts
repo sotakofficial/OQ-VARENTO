@@ -253,7 +253,12 @@ describe("P0 global kill switch", () => {
     expect(await response?.json()).toMatchObject({ active: true, dispatchBlocked: true, billingKillLock: true });
     expect(kvValue).toBe("1");
     expect(seen.some((sql) => sql.includes("UPDATE agent_jobs SET status='cancelled'") && sql.includes("status IN ('queued','scheduled','running')"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE agent_runs SET status='cancelled'"))).toBe(true);
     expect(seen.some((sql) => sql.includes("UPDATE tasks SET status='cancelled'"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE browser_tasks SET task_state='cancelled'"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE scheduled_posts SET post_state='cancelled'"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE seo_indexing_jobs SET job_state='approval_required'"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE agent_runtime_controls SET kill_switch_enabled=1") && !sql.includes("WHERE tenant_id"))).toBe(true);
     expect(seen.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
   });
 });
