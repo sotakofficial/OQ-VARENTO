@@ -1305,7 +1305,8 @@ test('project repository connection APIs are owner-only', async () => {
 test('scheduled tasks require manager preflight before employee execution when a manager is assigned', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
- assert.match(source, /manager_response_empty/);\n assert.match(source, /manager_json_fallback/);
+ assert.match(source, /manager_response_empty/);
+ assert.match(source, /تعذر تحليل تنسيق رد المدير؛ تم استخدام تفويض احتياطي محدود/);
  assert.match(source, /manager_needs_clarification/);
  assert.match(source, /manager_delegated/);
  assert.match(source, /assigned_manager_unavailable/);
