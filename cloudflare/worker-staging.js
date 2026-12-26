@@ -553,7 +553,7 @@ if(u.pathname==="/api/auth/login"&&request.method==="POST"){
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
  await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,'oqv-stage-primary',?,?,?,?)").bind(sessionId,user.id,tokenHash,expires,"oq-owner-auth","oq-owner-apps"),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
  const mobileToken=await issueMobileAccessToken(env,user.id,"oqv-stage-primary",sessionId,"owner");
- return Response.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
+ return Response.json({ok:true,...(mobileToken||{})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
 }
 if(u.pathname==="/api/auth/change-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
