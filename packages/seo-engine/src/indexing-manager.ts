@@ -31,7 +31,8 @@ export function generateSitemap(config: SiteConfig, pages: SeoPage[]): string {
 }
 export function generateRobotsTxt(config: SiteConfig, sitemapUrl = new URL("/sitemap.xml", config.origin).toString()): string {
   if (!validUrl(config.origin) || !validUrl(sitemapUrl)) throw new Error("ROBOTS_URL_INVALID");
-  return "User-agent: *\n" + (config.allowIndexing ? "Allow: /\n" : "Disallow: /\n") + "Disallow: /owner/\nDisallow: /api/\nSitemap: " + sitemapUrl + "\n";
+  if (!config.allowIndexing) return "User-agent: *\\nDisallow: /\\n";
+  return "User-agent: *\\nAllow: /\\nDisallow: /admin\\nDisallow: /owner\\nDisallow: /api/\\nDisallow: /app\\nSitemap: " + sitemapUrl + "\\n";
 }
 export function generateMetaTags(page: SeoPage, config: SiteConfig): string {
   const url = escHtml(canonical(page, config)), title = escHtml(page.title.slice(0, 70)), description = escHtml(page.description.slice(0, 300));
@@ -41,12 +42,16 @@ export function generateMetaTags(page: SeoPage, config: SiteConfig): string {
   return ["<title>" + title + "</title>", "<meta name=\"description\" content=\"" + description + "\">", "<meta name=\"robots\" content=\"" + robots + "\">", "<link rel=\"canonical\" href=\"" + url + "\">", "<meta property=\"og:type\" content=\"" + type + "\">", "<meta property=\"og:title\" content=\"" + title + "\">", "<meta property=\"og:description\" content=\"" + description + "\">", "<meta property=\"og:url\" content=\"" + url + "\">", image ? "<meta property=\"og:image\" content=\"" + escHtml(image) + "\">" : "", "<meta name=\"twitter:card\" content=\"" + (image ? "summary_large_image" : "summary") + "\">"].filter(Boolean).join("\n");
 }
 export function generateJsonLd(page: SeoPage, config: SiteConfig): string {
-  const type = page.type === "article" ? "Article" : page.type === "product" ? "Product" : page.type === "profile" ? "ProfilePage" : "WebSite";
-  const data: Record<string, unknown> = { "@context": "https://schema.org", "@type": type, name: page.title, description: page.description, url: canonical(page, config), inLanguage: page.language ?? config.defaultLanguage };
-  if (page.imageUrl && validUrl(page.imageUrl)) data.image = page.imageUrl;
-  if (page.publishedAt && !Number.isNaN(Date.parse(page.publishedAt))) data.datePublished = new Date(page.publishedAt).toISOString();
-  if (page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt))) data.dateModified = new Date(page.modifiedAt).toISOString();
-  return JSON.stringify(data);
+  const origin = new URL(config.origin).origin;
+  const pageUrl = canonical(page, config);
+  const organizationId = origin + "/#organization";
+  const softwareId = origin + "/#software";
+  const graph = [
+    { "@type": "Organization", "@id": organizationId, name: config.siteName, url: origin, logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png" },
+    { "@type": "SoftwareApplication", "@id": softwareId, name: config.siteName, applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: page.description, image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png", publisher: { "@id": organizationId }, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } },
+    { "@type": "WebPage", "@id": pageUrl + "#webpage", name: page.title, description: page.description, url: pageUrl, inLanguage: page.language ?? config.defaultLanguage, isPartOf: { "@id": origin + "/#website" }, about: { "@id": softwareId }, dateModified: page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt)) ? new Date(page.modifiedAt).toISOString() : undefined }
+  ];
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph });
 }
 export class MockSearchConsoleAdapter implements GoogleSearchConsoleAdapter {
   readonly status = "SANDBOX_MOCK" as const;
