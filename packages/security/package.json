@@ -1,0 +1,10 @@
+{
+  "name": "@oq-varento/security",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/policy-guard.ts",
+    "./policy-guard": "./src/policy-guard.ts"
+  }
+}
