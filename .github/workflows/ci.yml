@@ -26,8 +26,10 @@ jobs:
         run: npm run generate:mobile-icons
       - name: Verify PNG signatures, dimensions and real file sizes
         run: npm run verify:mobile-icons
-      - name: Run Vitest unit and performance regression suite
-        run: npm test
+      - name: Generate and verify OpenGraph PNG
+        run: npm run generate:og-image
+      - name: Run isolated P2 SEO regression suite
+        run: npx vitest run tests/seo/indexing-and-schema.test.ts
       - name: Validate isolated Docker Compose topology
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
@@ -66,14 +68,21 @@ jobs:
           python3 tests/schema_migration_0030_test.py
           python3 tests/schema_migration_0031_test.py
           python3 tests/schema_migration_0032_test.py
+          python3 tests/schema_migration_0033_test.py
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
         run: node scripts/prepare-production.mjs
       - name: Check production Worker syntax
         run: node --check cloudflare/worker-production.js
+      - name: Validate staging Wrangler configuration and asset binding
+        run: npx wrangler deploy --dry-run --config wrangler.staging.toml
+      - name: Validate production custom-domain and asset configuration
+        run: npx wrangler deploy --dry-run --config wrangler.production.toml
       - name: Run Worker runtime tests
         run: node --test tests/worker-runtime.test.mjs
+      - name: Run full Vitest unit and performance regression suite
+        run: npm test
 
 
   mobile-apps:

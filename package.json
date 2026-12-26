@@ -14,13 +14,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy:staging": "npm run check:worker && wrangler deploy --config wrangler.staging.toml",
-    "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml"
+    "deploy:staging": "npm run generate:og-image && npm run check:worker && wrangler deploy --config wrangler.staging.toml",
+    "deploy:production": "npm run generate:og-image && npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml",
+    "generate:og-image": "node scripts/generate-og-image.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4",
-    "wrangler": "^4.52.0"
+    "wrangler": "^4.52.0",
+    "@types/node": "^20.19.0"
   }
 }
