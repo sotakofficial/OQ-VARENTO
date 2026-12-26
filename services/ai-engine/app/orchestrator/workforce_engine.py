@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from enum import Enum
 from typing import Any, Awaitable, Callable, Protocol, Sequence
 
 from fastapi import FastAPI, HTTPException, Request, Depends
+from redis.asyncio import Redis
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -396,11 +398,28 @@ async def reset_kill_switch(
     return {"status": "RESET_FOR_STAGING_ONLY"}
 
 
+async def global_kill_switch_is_active() -> bool:
+    if os.environ.get("GLOBAL_KILL_SWITCH", "false").lower() == "true":
+        return True
+    redis_url = os.environ.get("REDIS_URL")
+    if not redis_url:
+        return False
+    redis = Redis.from_url(redis_url, decode_responses=True)
+    try:
+        value = await redis.get("oqv:global-kill-switch")
+        return value in {"1", "true", "LOCKED", "active"}
+    finally:
+        await redis.aclose()
+
+
 @app.post("/internal/workforce/run")
 async def run_workforce(
     payload: WorkflowRequest,
     principal: dict[str, str] = Depends(require_trusted_principal),
 ) -> dict[str, Any]:
+    if await global_kill_switch_is_active():
+        engine.activate_kill_switch()
+        raise HTTPException(status_code=423, detail="GLOBAL_KILL_SWITCH_ACTIVE")
     principal_scope = {
         "tenant_id": principal.get("tenant_id", ""),
         "project_id": principal.get("project_id", ""),
