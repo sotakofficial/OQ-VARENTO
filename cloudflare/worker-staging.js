@@ -41,8 +41,10 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  ],max_tokens:2400,temperature:0.1});
  let raw=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
  const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick))raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"");
- let report;try{report=JSON.parse(raw)}catch{report={summary:raw||"تعذر تكوين تقرير من النموذج.",findings:[],acceptance_tests:[],limitations:["رد النموذج لم يكن JSON صالحاً؛ لم يتم تنفيذ أي كتابة."]}};
- return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
+ let report;try{report=JSON.parse(raw)}catch{throw new Error("github_read_audit_invalid_ai_report")}
+ if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations))throw new Error("github_read_audit_invalid_ai_report");
+ if(tree.truncated)report.limitations.push("GitHub repository tree was truncated; the evidence set may be incomplete.");
+ return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,tree_truncated:!!tree.truncated,read_only:true,report};
 }
 
 

@@ -1736,3 +1736,20 @@ test('GitHub read-only audit uses public GET-only repository evidence without a 
   assert.equal(result.read_only,true);assert.equal(result.source_commit_sha,"a".repeat(40));assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization")));
  }finally{globalThis.fetch=originalFetch}
 });
+
+
+test('GitHub read-only audit rejects malformed AI output instead of returning a completion report', async () => {
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async(url)=>({
+  ok:true,status:200,async text(){
+   if(String(url).includes("/commits/main"))return JSON.stringify({sha:"c".repeat(40),commit:{tree:{sha:"d".repeat(40)}}});
+   if(String(url).includes("/git/trees/"))return JSON.stringify({tree:[{type:"blob",path:"cloudflare/worker-staging.js",size:20}]});
+   return "export const worker = true;";
+  }
+ });
+ const env={AI:{async run(){return {choices:[{message:{content:"not valid JSON"}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+ }finally{globalThis.fetch=originalFetch}
+});
