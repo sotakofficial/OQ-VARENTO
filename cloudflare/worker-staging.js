@@ -44,7 +44,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   }else if(path==="tests/worker-runtime.test.mjs"&&content.length>18000){
    const terms=topic==="security"?["incorrect passwords are rejected on both owner and user login APIs","session tenant isolation is enforced in source and persisted at login","user password reset rejects mismatched confirmation and invalid codes","owner login form","verify-registration"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
    const lower=content.toLowerCase(),snippets=[];
-   for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
+   for(const term of terms){const at=topic==="security"?lower.lastIndexOf(term.toLowerCase()):lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
    content=snippets.join("\n\n--- test excerpt ---\n\n")||content.slice(0,12000);
   }else if(content.length>14000)content=content.slice(0,14000);
   content=content.slice(0,72000-total);
