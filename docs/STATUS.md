@@ -496,3 +496,10 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - Staging Worker oq-varento-staging version 165 (6aacd266-d677-4ab2-b085-8dd5974592f5) was deployed at 100% traffic in deployment 001861a8-8f57-41be-8094-8ad33a675e34. Read-back confirms AI, D1, and SOURCE_COMMIT bindings for the merged commit.
 - No Production code/data changed. No provider account, OAuth, secret, billing, paid integration, R2, Stream, or publishing connection was activated.
 - The next main push smoke suite adds live checks for the 46 catalog entries, both catalog pages, and unauthenticated denial on both connection APIs.
+
+
+## 2026-12-26 — Phase 4 smoke-test correction
+
+- Main push CI run #546 (51971557676) passed code syntax and Worker runtime tests; its Staging smoke suite verified health, registration gating, and all 46 ordered catalog rows, then failed at the page check.
+- Root cause: the owner tools page is correctly protected by the existing owner-session redirect (HTTP 302). The initial smoke test incorrectly expected the private owner page's HTML without authenticating.
+- Corrected the smoke test to verify the personal page renders and the owner page redirects unauthenticated visitors (302), while both connection APIs continue to deny unauthenticated requests (401). No application code or production data changed for this correction.
