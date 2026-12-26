@@ -48,6 +48,7 @@ export function generateJsonLd(page: SeoPage, config: SiteConfig): string {
   const softwareId = origin + "/#software";
   const graph = [
     { "@type": "Organization", "@id": organizationId, name: config.siteName, url: origin, logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png" },
+    { "@type": "WebSite", "@id": origin + "/#website", name: config.siteName, url: origin, publisher: { "@id": organizationId }, inLanguage: page.language ?? config.defaultLanguage },
     { "@type": "SoftwareApplication", "@id": softwareId, name: config.siteName, applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: page.description, image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png", publisher: { "@id": organizationId } },
     { "@type": "WebPage", "@id": pageUrl + "#webpage", name: page.title, description: page.description, url: pageUrl, inLanguage: page.language ?? config.defaultLanguage, isPartOf: { "@id": origin + "/#website" }, about: { "@id": softwareId }, dateModified: page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt)) ? new Date(page.modifiedAt).toISOString() : undefined }
   ];
