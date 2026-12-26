@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Awaitable, Callable, Protocol, Sequence
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Depends
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -343,17 +343,56 @@ class KillSwitchRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=200)
 
 
+async def require_trusted_principal(request: Request) -> dict[str, str]:
+    principal = getattr(request.state, "principal", None)
+    if not isinstance(principal, dict):
+        raise HTTPException(status_code=401, detail="AUTHENTICATED_SERVER_PRINCIPAL_REQUIRED")
+    if principal.get("issuer") not in {"oq-owner-auth", "oq-personal-auth"}:
+        raise HTTPException(status_code=401, detail="UNTRUSTED_SESSION_ISSUER")
+    if not principal.get("tenant_id") or not principal.get("principal_id"):
+        raise HTTPException(status_code=401, detail="INCOMPLETE_AUTHENTICATED_PRINCIPAL")
+    return principal
+
+
 @app.post("/internal/workforce/kill-switch")
-async def enable_kill_switch(payload: KillSwitchRequest) -> dict[str, str]:
+async def enable_kill_switch(
+    payload: KillSwitchRequest,
+    principal: dict[str, str] = Depends(require_trusted_principal),
+) -> dict[str, str]:
+    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-admin" and principal.get("mfa_verified") == "true"
+    employee_allowed = principal.get("employee_code") == "EMP-023" and principal.get("capability_security_kill_switch") == "true"
+    if not (owner_mfa or employee_allowed):
+        raise HTTPException(status_code=403, detail="KILL_SWITCH_REQUIRES_OWNER_MFA_OR_AUTHORIZED_EMP023")
     engine.activate_kill_switch()
     return {"status": "LOCKED", "reason": payload.reason}
 
 
 @app.post("/internal/workforce/kill-switch/reset")
-async def reset_kill_switch() -> dict[str, str]:
-    raise HTTPException(status_code=403, detail="RESET_REQUIRES_OWNER_REAUTH_AND_SIGNED_STAGING_APPROVAL")
+async def reset_kill_switch(
+    principal: dict[str, str] = Depends(require_trusted_principal),
+) -> dict[str, str]:
+    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-admin" and principal.get("mfa_verified") == "true"
+    if not owner_mfa or principal.get("signed_staging_approval_verified") != "true":
+        raise HTTPException(status_code=403, detail="RESET_REQUIRES_OWNER_REAUTH_AND_SIGNED_STAGING_APPROVAL")
+    engine.reset_kill_switch_for_staging()
+    return {"status": "RESET_FOR_STAGING_ONLY"}
 
 
 @app.post("/internal/workforce/run")
-async def run_workforce(payload: WorkflowRequest) -> dict[str, Any]:
-    raise HTTPException(status_code=401, detail="AUTHENTICATED_SERVER_PRINCIPAL_REQUIRED")
+async def run_workforce(
+    payload: WorkflowRequest,
+    principal: dict[str, str] = Depends(require_trusted_principal),
+) -> dict[str, Any]:
+    principal_scope = {
+        "tenant_id": principal.get("tenant_id", ""),
+        "project_id": principal.get("project_id", ""),
+        "principal_id": principal.get("principal_id", ""),
+        "surface": principal.get("surface", ""),
+        "role": principal.get("role", ""),
+    }
+    try:
+        return await engine.run(payload, principal_scope)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
