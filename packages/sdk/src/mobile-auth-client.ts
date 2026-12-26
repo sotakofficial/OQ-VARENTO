@@ -86,6 +86,28 @@ export class MobileAuthClient {
     this.session = session;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
   }
+
+  async acceptLoginResponse(value: unknown): Promise<MobileSession> {
+    if (!value || typeof value !== "object") {
+      throw new MobileAuthError("LOGIN_RESPONSE_INVALID", "The authentication service did not return a session object.");
+    }
+    const response = value as Partial<MobileSession>;
+    if (typeof response.accessToken !== "string" || !response.accessToken
+        || typeof response.issuer !== "string" || typeof response.audience !== "string"
+        || typeof response.subject !== "string" || typeof response.expiresAt !== "string") {
+      throw new MobileAuthError("LOGIN_RESPONSE_INVALID", "A signed access token, issuer, audience, subject and expiry are required.");
+    }
+    const session: MobileSession = {
+      accessToken: response.accessToken,
+      issuer: response.issuer as MobileScope["issuer"],
+      audience: response.audience as MobileScope["audience"],
+      subject: response.subject,
+      expiresAt: response.expiresAt,
+      mfaVerified: false
+    };
+    await this.acceptSession(session);
+    return session;
+  }
   async clearSession(): Promise<void> { this.session = null; await this.options.storage.removeItem(this.sessionKey); }
   async request<T>(method: ApiMethod, path: string, body?: unknown): Promise<{ status: MobileFeatureStatus; data: T }> {
     try { assertApiPathForRole(this.scope.role, path); }
