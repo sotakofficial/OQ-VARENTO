@@ -1763,8 +1763,8 @@ test('read-only task classifier honors no-code-change instructions without block
 
 test('all GLM manager, employee, and chat calls disable hidden reasoning output', async () => {
  const source=await readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8");
- const calls=(source.match(/\\.AI\\.run\\("@cf\\/zai-org\\/glm-4\\.7-flash"/g)||[]).length;
- const disabled=(source.match(/chat_template_kwargs:\\{enable_thinking:false,clear_thinking:true\\}/g)||[]).length;
+ const calls=(source.match(/\.AI\.run\("@cf\/zai-org\/glm-4\.7-flash"/g)||[]).length;
+ const disabled=(source.match(/chat_template_kwargs:\{enable_thinking:false,clear_thinking:true\}/g)||[]).length;
  assert.ok(calls>=6);
  assert.equal(disabled,calls);
 });
