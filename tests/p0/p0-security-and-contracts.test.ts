@@ -83,6 +83,12 @@ describe("P0 API contracts and mobile boundary", () => {
     await expect(verifyOwnerStepUp(fakeEnv(db), principal, { type: "totp", code: "mock-2fa" }))
       .rejects.toMatchObject({ code: "totp_proof_invalid" });
   });
+
+  it("rejects incomplete WebAuthn assertions instead of treating a challenge string as 2FA", async () => {
+    const { db } = statementDb();
+    await expect(verifyOwnerStepUp(fakeEnv(db), principal, { type: "webauthn", challengeId: "demo" }))
+      .rejects.toMatchObject({ code: "webauthn_assertion_incomplete" });
+  });
 });
 
 describe("P0 billing deny-by-default", () => {
@@ -204,6 +210,14 @@ describe("P0 triple-key isolation", () => {
     const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
     expect(() => assertScopedRecord({ ...scope, value: "private" }, scope)).not.toThrow();
     expect(() => assertScopedRecord({ ...scope, project_id: "project-b" }, scope)).toThrow(IsolationViolation);
+  });
+
+  it("adds the real D1 employee/project scope to memory queries and rejects OR bypasses", () => {
+    const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
+    const guarded = scopedSql("employee_memory_events", "SELECT id,project_id,employee_agent_id FROM employee_memory_events WHERE event_type=? ORDER BY created_at DESC LIMIT 10", scope);
+    expect(guarded.sql).toContain("(event_type=?) AND (tenant_id=? AND project_id=? AND employee_agent_id=?)");
+    expect(guarded.params).toEqual(["tenant-a", "project-a", "employee-a"]);
+    expect(() => scopedSql("employee_memory_events", "SELECT * FROM employee_memory_events WHERE tenant_id=? OR 1=1", scope)).toThrow(IsolationViolation);
   });
 
   it("binds all three scope keys into allowlisted employee-memory SQL", () => {
