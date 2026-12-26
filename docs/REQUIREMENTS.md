@@ -88,3 +88,13 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 - The owner app screen must expose an install action when the browser provides `beforeinstallprompt`, and a clear browser-menu fallback when it does not.
 - Automated acceptance must cover both Staging and generated Production Worker sources: authenticated manifest success, anonymous manifest denial, app-to-manifest association, install control, service-worker registration and script response, and scope isolation.
 - Device acceptance remains required on Android Chrome: sign in, open `/owner/app`, install from the in-app prompt or browser menu, launch from the home screen, verify the owner session, and confirm logout/re-authentication still works.
+
+
+## LIVE-AI-01 — AI Live Studio (approved project scope)
+
+- Incorporate the user's AI livestream project as a first-class OQ VARENTO module, separate from Sotak.
+- Scope includes real-time creator sessions, AI presenter/co-host or digital character, live audience interaction, moderation/reporting, creator controls, and owner administration.
+- The module is **not implemented end-to-end** and must remain disabled until a genuine real-time media path passes device, reconnect, access-control, and multi-viewer acceptance.
+- Free-first is mandatory: do not enable Cloudflare Stream or any paid media/API provider without explicit approval. Document the limits of any peer-to-peer prototype; signaling alone is not media delivery.
+- Recordings/replays remain disabled until R2 or another approved storage path, retention, deletion, and access controls are operational.
+- Detailed scope and acceptance criteria: `docs/AI_LIVE_STUDIO.md`.
