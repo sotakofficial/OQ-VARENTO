@@ -4,6 +4,7 @@ import { createHash, pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
+import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
 
 const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
@@ -2084,3 +2085,23 @@ test('GitHub read-only audit rejects narrative-only output instead of treating i
 
 ;
 
+
+
+test("user workspace enhancements expose accessible command palette and safe split preview", () => {
+  assert.match(userWorkspaceEnhancementsHtml, /Ctrl\/⌘ \+ K/);
+  assert.match(userWorkspaceEnhancementsHtml, /aria-modal="true"/);
+  assert.match(userWorkspaceEnhancementsHtml, /oq-user-split-view/);
+  assert.match(userWorkspaceEnhancementsHtml, /MutationObserver/);
+  assert.match(userWorkspaceEnhancementsHtml, /هذه معاينة نصية آمنة/);
+  assert.match(userWorkspaceEnhancementsHtml, /لا يتم تحميل مواقع خارجية/);
+  assert.doesNotMatch(userWorkspaceEnhancementsHtml, /<script[^>]+src=/i);
+  assert.doesNotMatch(userWorkspaceEnhancementsHtml, /\beval\s*\(|\bnew Function\s*\(/);
+});
+
+test("Staging user workspace includes the modular enhancements without changing Production source", async () => {
+  const staging = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
+  const production = await readFile(new URL("../cloudflare/worker-production.js", import.meta.url), "utf8");
+  assert.match(staging, /userWorkspaceEnhancementsHtml/);
+  assert.match(staging, /if\(u\.pathname===\"\/app\"\)content\+=userWorkspaceEnhancementsHtml/);
+  assert.doesNotMatch(production, /userWorkspaceEnhancementsHtml/);
+});
