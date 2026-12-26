@@ -286,6 +286,8 @@ test('owner dashboard embedded JavaScript parses on both Workers after approval 
     const html = await response.text();
     assert.match(html, /طلبات الموافقة/, name + ': approval section');
     assert.match(html, /approvalDecision/, name + ': approval decision controls');
+    assert.match(html, /approvalDetails/, name + ': readable approval details');
+    assert.match(html, /githubTokenConfigured/, name + ': GitHub prerequisite preflight');
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     assert.ok(scripts.length > 0, name + ': expected inline dashboard script');
     for (const script of scripts) { try { new Function(script); } catch (error) { const at = script.indexOf('button'); assert.fail(name + ': dashboard script syntax: ' + error.message + ' :: ' + script); } }
