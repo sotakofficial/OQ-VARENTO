@@ -20,9 +20,6 @@ APPROVAL_HMAC_KEY_VERSION = "v1"
 WEBAUTHN_RP_ID = "oqvarento.eu.org"
 WEBAUTHN_ORIGIN = "https://oqvarento.eu.org"
 SOURCE_COMMIT = "a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421"
-BILLING_KILL_LOCK = "true"
-ALLOW_PAID_FALLBACK = "false"
-APPROVAL_HMAC_KEY_VERSION = "v1"
 
 [ai]
 binding = "AI"
