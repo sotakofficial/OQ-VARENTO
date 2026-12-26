@@ -1,56 +1,49 @@
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
- const api=async path=>{
-  const response=await fetch("https://api.github.com"+path,{headers:{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"OQ-VARENTO-agent-runtime"}});
-  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,200)}}
-  if(!response.ok)throw new Error("github_read_api_"+response.status+":"+String(data.message||"request_failed").slice(0,100));
-  return data;
- };
- const commit=await api("/repos/"+owner+"/"+repo+"/commits/"+encodeURIComponent(branch));
- const commitSha=String(commit.sha||"");
- if(!/^[a-f0-9]{40}$/i.test(commitSha))throw new Error("github_read_commit_sha_missing");
- const tree=await api("/repos/"+owner+"/"+repo+"/git/trees/"+String(commit.commit?.tree?.sha||"")+"?recursive=1");
- if(!Array.isArray(tree.tree))throw new Error("github_read_tree_unavailable");
+ const commitSha=String(env.SOURCE_COMMIT||"").trim().toLowerCase();
+ if(!/^[a-f0-9]{40}$/.test(commitSha))throw new Error("github_read_source_commit_not_configured");
  const spec=[String(task.title||""),String(task.description||""),String(directiveContext||"")].join("\n").toLowerCase();
  const topic=/wallet|treasury|payment|ledger|محفظة|مالية|تسوية/.test(spec)?"wallet":/trend|hashtag|ترند|وسم|انتشار|محتوى/.test(spec)?"trends":/auth|login|session|security|tenant|تسجيل الدخول|أمان|صلاحيات|عزل/.test(spec)?"security":/workspace|dashboard|مساحة المستخدم|لوحة المالك|واجهة المستخدم/.test(spec)?"workspace":"agents";
- const pathPattern={wallet:/treasury|wallet|payment|ledger|finance|migration|worker-staging|test/i,trends:/trend|hashtag|content|discovery|worker-staging|test/i,security:/auth|login|session|security|tenant|permission|migration|worker-staging|test/i,workspace:/workspace|dashboard|user|owner|worker-staging|test/i,agents:/agent|manager|task|worker-staging|migration|test/i}[topic];
- const candidates=tree.tree.filter(x=>x.type==="blob"&&Number(x.size||0)<=500000&&/\.(?:mjs|js|ts|tsx|sql|json|md|yml)$/.test(x.path||""));
- const score=path=>{let n=path==="cloudflare/worker-staging.js"?100:path==="tests/worker-runtime.test.mjs"?70:path==="README.md"?10:0;if(pathPattern.test(path))n+=35;if(/migrations\/.*\.sql$/i.test(path))n+=12;if(/\.github\/workflows\/.*\.yml$/i.test(path))n+=8;return n};
- const selected=candidates.sort((a,b)=>score(b.path)-score(a.path)||a.path.localeCompare(b.path)).slice(0,10);
- const evidence=[];let total=0;
- for(const file of selected){
+ const filesByTopic={
+  wallet:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0025_repository_write_approval_consumption.sql","README.md"],
+  trends:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","README.md"],
+  security:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0016_tenant_bound_auth_sessions.sql","migrations/0017_tenant_scoped_manager_and_ai_budget_triggers.sql"],
+  workspace:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","README.md"],
+  agents:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0020_durable_agent_runtime_control_plane.sql","migrations/0022_owner_directives_for_managers_and_agents.sql","migrations/0026_backfill_legacy_agent_jobs_and_activate_specialists.sql","migrations/0027_backfill_task_descriptions_from_manager_assignments.sql"]
+ };
+ const selected=filesByTopic[topic],evidence=[];let total=0;
+ for(const path of selected){
   if(total>=72000)break;
-  const response=await fetch("https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+encodeURIComponent(branch)+"/"+file.path,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"text/plain"}});
+  const url="https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+commitSha+"/"+path;
+  const response=await fetch(url,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"text/plain"}});
   if(!response.ok)continue;
   let content=await response.text();
-  if(file.path==="cloudflare/worker-staging.js"){
+  if(path==="cloudflare/worker-staging.js"){
    const terms=topic==="security"?["ownerSession","userSession","/api/auth","/api/user","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
    const lower=content.toLowerCase(),snippets=[];
    for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-1100),Math.min(content.length,at+2300)));}
    content=snippets.join("\n\n--- source excerpt ---\n\n")||content.slice(0,12000);
+  }else if(path==="tests/worker-runtime.test.mjs"&&content.length>18000){
+   const terms=topic==="security"?["auth","session","tenant","security"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
+   const lower=content.toLowerCase(),snippets=[];
+   for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
+   content=snippets.join("\n\n--- test excerpt ---\n\n")||content.slice(0,12000);
   }else if(content.length>14000)content=content.slice(0,14000);
   content=content.slice(0,72000-total);
-  if(content){evidence.push({path:file.path,content});total+=content.length;}
+  if(content){evidence.push({path,content});total+=content.length;}
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
  const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
-  {role:"system",content:"أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. لا تخترع أدلة أو مسارات."},
+  {role:"system",content:"أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. لا تخترع أدلة أو مسارات."},
   {role:"user",content:JSON.stringify(prompt)}
  ],max_tokens:2400,temperature:0.1});
  let raw=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
  const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick))raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"");
  let report;try{report=JSON.parse(raw)}catch{throw new Error("github_read_audit_invalid_ai_report")}
  if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations))throw new Error("github_read_audit_invalid_ai_report");
- if(tree.truncated)report.limitations.push("GitHub repository tree was truncated; the evidence set may be incomplete.");
- return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,tree_truncated:!!tree.truncated,read_only:true,report};
-}
-
-
-async function loadOwnerDirectives(env,tenant,scope){
- const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND (scope='all_staff' OR ?='all' OR scope=?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope,scope).all();
- return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
+ return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
 }
 
 export async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
