@@ -174,6 +174,50 @@ function derEcdsaToRaw(signature: Uint8Array): Uint8Array {
   return raw;
 }
 
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32Encode(bytes: Uint8Array): string {
+  let bits = 0, value = 0, output = "";
+  for (const byte of bytes) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { output += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) output += BASE32[(value << (5 - bits)) & 31];
+  return output;
+}
+async function encryptTotpSecret(secret: Uint8Array, env: P0Env): Promise<string> {
+  if (!env.TOTP_ENCRYPTION_KEY) throw new P0PolicyError("totp_encryption_unconfigured", "TOTP encryption key is not configured.", 503);
+  const keyBytes = decodeBase64Url(env.TOTP_ENCRYPTION_KEY);
+  if (keyBytes.length !== 32) throw new P0PolicyError("totp_encryption_key_invalid", "TOTP encryption key must decode to 32 bytes.", 503);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, secret));
+  return encodeBase64Url(iv) + "." + encodeBase64Url(encrypted);
+}
+export async function beginTotpEnrollment(env: P0Env, principal: AuthenticatedPrincipal): Promise<{ secret: string; otpauthUrl: string }> {
+  if (Math.floor(Date.now() / 1000) - principal.token_iat > 300) throw new P0PolicyError("owner_reauthentication_required", "Owner reauthentication within five minutes is required to enroll TOTP.", 401);
+  const secretBytes = crypto.getRandomValues(new Uint8Array(20));
+  const secret = base32Encode(secretBytes);
+  const ciphertext = await encryptTotpSecret(secretBytes, env);
+  await env.DB.prepare("INSERT INTO owner_mfa_credentials(id,tenant_id,user_id,method,credential_id,secret_ciphertext,enabled) VALUES(?,?,?,'totp','totp-primary',?,0) ON CONFLICT(tenant_id,user_id,method,credential_id) DO UPDATE SET secret_ciphertext=excluded.secret_ciphertext,enabled=0,last_totp_step=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+    .bind(crypto.randomUUID(), principal.tenant_id, principal.id, ciphertext).run();
+  const label = encodeURIComponent("OQ VARENTO:" + principal.email);
+  const issuer = encodeURIComponent("OQ VARENTO");
+  return { secret, otpauthUrl: "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + issuer + "&algorithm=SHA1&digits=6&period=30" };
+}
+export async function confirmTotpEnrollment(env: P0Env, principal: AuthenticatedPrincipal, code: string): Promise<string> {
+  const credential = await env.DB.prepare("SELECT id,secret_ciphertext FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND method='totp' AND credential_id='totp-primary' AND enabled=0 LIMIT 1")
+    .bind(principal.tenant_id, principal.id).first<{ id: string; secret_ciphertext: string }>();
+  if (!credential) throw new P0PolicyError("totp_enrollment_not_pending", "There is no pending TOTP enrollment for this owner.", 409);
+  const secret = await decryptTotpSecret(credential.secret_ciphertext, env);
+  const acceptedStep = await verifyTotp(secret, code);
+  if (acceptedStep === null) throw new P0PolicyError("totp_enrollment_code_invalid", "The supplied TOTP code is invalid.", 401);
+  const now = new Date().toISOString();
+  const result = await env.DB.prepare("UPDATE owner_mfa_credentials SET enabled=1,last_totp_step=?,updated_at=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=0")
+    .bind(acceptedStep, now, credential.id, principal.tenant_id, principal.id).run();
+  if (result.meta?.changes !== 1) throw new P0PolicyError("totp_enrollment_race", "TOTP enrollment changed concurrently; restart enrollment.", 409);
+  return persistStepUp(env, principal, "totp");
+}
+
 export async function createWebAuthnChallenge(env: P0Env, principal: AuthenticatedPrincipal): Promise<{ challengeId: string; challenge: string; expiresAt: string; rpId: string }> {
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const challenge = encodeBase64Url(raw);
