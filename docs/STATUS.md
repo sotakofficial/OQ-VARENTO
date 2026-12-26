@@ -476,3 +476,13 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - The OpenAPI document specifies versioned REST/SSE/realtime contracts; only shared TypeScript request parsers are implemented so far. The new endpoints themselves are not all live handlers.
 - No Worker code deployment occurred as part of migration 0029. Production D1 and Production Worker remain unchanged. No provider credentials, accounts, payments, paid services, R2, or Stream billing were activated.
 - Next: build the shared conversation/runtime and actual endpoint handlers on top of the accepted schema; continue to keep safe public link reader PR #128 separate until DNS-rebinding/network-egress hardening is resolved.
+
+
+## 2026-12-26 — Phase 3 user workspace shell deployed to Staging
+
+- PR #130 merged as `428c142b957bc2012f1d630c68b1d972f3b12867`. It adds the Personal Director's command palette (Ctrl/Command+K), navigation shortcuts, a safe text-only split preview, accessible state announcements, responsive layout, and a voice-orb presentation for existing browser dictation. It does not claim live voice, code execution, or a live app preview.
+- CI run #538 (`51970439330`) passed TypeScript, Vitest, migration/tenant-isolation validation, Staging/Production Worker syntax, and all Worker runtime tests. PR-only live smoke jobs were skipped.
+- Staging Worker `oq-varento-staging` version 164 (`5cccc3ad-c924-4f37-a12b-371cf6484cea`) was uploaded from the merged source and deployed at 100% traffic in deployment `3204d2e2-0a47-499a-b380-792206a6e901`. Read-back confirms the AI and Staging D1 bindings, the `SOURCE_COMMIT` pin to the merged commit, and the existing 5-minute Cron schedule.
+- The version upload and deployment changed Staging only. Production Worker and Production D1 remain unchanged. No paid services, provider credentials, billing, R2, Stream, or external publishing were activated.
+- Main push CI run #539 (`51970538134`) passed syntax/runtime tests and the existing Staging and read-only Production smoke suite before version 164 was deployed. A post-deployment smoke run is required and will be triggered by this status/config update.
+- The browser-based live URL check was unavailable through the current inspection channel; do not treat automated pre-deployment smoke as post-deployment verification.
