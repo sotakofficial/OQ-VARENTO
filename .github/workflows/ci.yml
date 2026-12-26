@@ -38,6 +38,26 @@ jobs:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
         run: docker compose -f infra/docker/docker-compose.yml build
+      - name: Start and health-check the isolated local stack
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: |
+          sh scripts/create-local-tls.sh
+          docker compose -f infra/docker/docker-compose.yml up -d --wait --wait-timeout 180
+          docker compose -f infra/docker/docker-compose.yml ps
+      - name: Collect isolated stack diagnostics
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml logs --no-color --tail=100 || true
+      - name: Stop isolated local stack
+        if: always()
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml down -v || true
       - name: Validate AI engine and tenant-scoped worker Python syntax
         run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py services/workers/worker.py
       - name: Validate additive D1 migrations and tenant isolation
