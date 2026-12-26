@@ -2050,7 +2050,7 @@ test('Staging and Production Wrangler audit source pins are full 40-character co
  const staging=await readFile(new URL("../wrangler.staging.toml",import.meta.url),"utf8");
  const production=await readFile(new URL("../wrangler.production.toml",import.meta.url),"utf8");
  const getPin=text=>text.match(/SOURCE_COMMIT\s*=\s*"([a-f0-9]{40})"/)?.[1]||null;
- assert.equal(getPin(staging),"90af121a632a1ca456bcffda4cd9345698f4e7ae");
+ assert.equal(getPin(staging),"a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421");
  assert.equal(getPin(production),"4001ba572686f703ffedf06061271610682a1d49");
 });
 

@@ -503,3 +503,10 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - Main push CI run #546 (51971557676) passed code syntax and Worker runtime tests; its Staging smoke suite verified health, registration gating, and all 46 ordered catalog rows, then failed at the page check.
 - Root cause: the owner tools page is correctly protected by the existing owner-session redirect (HTTP 302). The initial smoke test incorrectly expected the private owner page's HTML without authenticating.
 - Corrected the smoke test to verify the personal page renders and the owner page redirects unauthenticated visitors (302), while both connection APIs continue to deny unauthenticated requests (401). No application code or production data changed for this correction.
+
+
+## 2026-12-26 — Owner tool catalog navigation polish
+
+- PR #135 merged as a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421 after CI run #550 (51972157172) passed. The protected owner tools catalog is now reachable from the global owner navigation.
+- Staging Worker version 166 (ad991700-ad02-4ff3-9ba6-5bcc9d19a098) is deployed at 100% traffic in deployment 10e37758-8a71-4bf6-9444-90aec9fab576. AI, Staging D1, and SOURCE_COMMIT bindings were preserved. Production remains unchanged.
+- A follow-up main push smoke run will revalidate health, the 46 catalog entries, personal page rendering, owner-page redirect, and both connection API access boundaries.
