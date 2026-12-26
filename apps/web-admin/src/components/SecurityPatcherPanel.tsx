@@ -109,8 +109,8 @@ export default function SecurityPatcherPanel({
               <strong>{finding.name}</strong>
               <small>{finding.detail}</small>
             </span>
-            <span className={\`severity severity--\${finding.severity.toLowerCase()}\`}>{finding.severity}</span>
-            <span className={\`patch-state patch-state--\${finding.status.toLowerCase()}\`}>{statusLabels[finding.status]}</span>
+            <span className={`severity severity--${finding.severity.toLowerCase()}`}>{finding.severity}</span>
+            <span className={`patch-state patch-state--${finding.status.toLowerCase()}`}>{statusLabels[finding.status]}</span>
           </label>
         ))}
       </div>
