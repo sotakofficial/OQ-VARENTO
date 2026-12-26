@@ -1754,6 +1754,20 @@ test('GitHub read-only audit rejects malformed AI output instead of returning a 
 });
 
 
+test('GitHub read-only audit extracts one fenced JSON report despite trailing diagnostic braces', async () => {
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ let calls=0;
+ const report={summary:"The parser must preserve this closing brace } inside text",findings:[],acceptance_tests:["Verify the parsed report"],limitations:[]};
+ const env={SOURCE_COMMIT:"f".repeat(40),AI:{async run(){calls++;return {choices:[{message:{content:"Audit report:\n\`\`\`json\n"+JSON.stringify(report)+"\n\`\`\`\nDiagnostic footer {not JSON}"}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-fenced",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
+  assert.equal(calls,1);
+  assert.equal(result.report.summary,report.summary);
+ }finally{globalThis.fetch=originalFetch}
+});
+
 test('read-only task classifier honors no-code-change instructions without blocking report-only work', async () => {
  const { isReadOnlyRepositoryTask } = await import('../cloudflare/worker-staging.js');
  assert.equal(isReadOnlyRepositoryTask("مراجعة مساحة المستخدم. لا تقم بتعديل الكود أو الدمج إلى Production. قدم التقرير فقط."),true);
