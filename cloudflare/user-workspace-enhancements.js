@@ -1,6 +1,12 @@
 export const userWorkspaceEnhancementsHtml = String.raw`
 <style>
 :root{--oq-bg:#070A12;--oq-surface:#0F1422;--oq-gold:#D4AF37;--oq-blue:#38BDF8;--oq-violet:#8B7CFF;--oq-muted:#A5B1C3}
+#userChatPanel .oq-mode-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 14px 0}
+#userChatPanel .oq-mode-label{font-size:10px;color:#91a2b7;margin-inline-end:3px}
+#userChatPanel .oq-mode-choice{border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.035);color:#aebcd0;border-radius:9px;padding:7px 11px;font-size:11px;cursor:pointer}
+#userChatPanel .oq-mode-choice[aria-pressed="true"]{border-color:rgba(56,189,248,.48);background:rgba(56,189,248,.1);color:#c5edff}
+#userChatPanel .oq-mode-choice[data-mode="execute"][aria-pressed="true"]{border-color:rgba(212,175,55,.52);background:rgba(212,175,55,.1);color:#f4e3aa}
+#userChatPanel .oq-mode-hint{flex-basis:100%;font-size:10px;color:#8192a8;line-height:1.7;margin-inline-start:2px}
 #userChatPanel .oq-user-chat-head{background:linear-gradient(110deg,rgba(56,189,248,.055),rgba(139,124,255,.045),rgba(212,175,55,.04))}
 #userChatPanel .oq-user-chat-head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #userChatPanel .oq-workspace-action{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(139,124,255,.38);background:rgba(139,124,255,.09);color:#dcd7ff;border-radius:11px;padding:9px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
@@ -48,6 +54,27 @@ export const userWorkspaceEnhancementsHtml = String.raw`
  const input=root.querySelector('#userChatInput');
  const mic=root.querySelector('#userChatMic');
  if(!head||!body||!messages)return;
+ const composer=root.querySelector('#userChatForm');
+ if(composer){
+   composer.dataset.mode='conversation';
+   const modeBar=document.createElement('div');modeBar.className='oq-mode-bar';
+   const modeLabel=document.createElement('span');modeLabel.className='oq-mode-label';modeLabel.textContent='نوع الطلب';
+   const conversationMode=document.createElement('button');conversationMode.type='button';conversationMode.className='oq-mode-choice';conversationMode.dataset.mode='conversation';conversationMode.textContent='نقاش ومحادثة';conversationMode.setAttribute('aria-pressed','true');
+   const executeMode=document.createElement('button');executeMode.type='button';executeMode.className='oq-mode-choice';executeMode.dataset.mode='execute';executeMode.textContent='تنفيذ مهمة شخصية';executeMode.setAttribute('aria-pressed','false');
+   const modeHint=document.createElement('small');modeHint.className='oq-mode-hint';modeHint.textContent='وضع النقاش لا ينشئ مهامًا ولا يشغّل إجراءات.';
+   function setRequestMode(mode){
+     composer.dataset.mode=mode;
+     conversationMode.setAttribute('aria-pressed',String(mode==='conversation'));
+     executeMode.setAttribute('aria-pressed',String(mode==='execute'));
+     modeHint.textContent=mode==='conversation'
+       ?'وضع النقاش: حوار وتحليل فقط، دون إنشاء مهام أو تنفيذ إجراءات.'
+       :'وضع التنفيذ الحالي يسجل أو يحدّث مهامك الشخصية فقط؛ لا يشغّل موظفي المنصة ولا ينفّذ نشرًا أو مدفوعات أو إجراءات خارجية.';
+   }
+   conversationMode.addEventListener('click',()=>setRequestMode('conversation'));
+   executeMode.addEventListener('click',()=>setRequestMode('execute'));
+   modeBar.append(modeLabel,conversationMode,executeMode,modeHint);
+   composer.insertBefore(modeBar,composer.firstChild);
+ }
  const newChat=root.querySelector('#newUserChat');
  const tools=document.createElement('div');
  tools.className='oq-user-chat-head-tools';
