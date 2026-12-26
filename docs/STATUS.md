@@ -416,7 +416,7 @@ This section supersedes earlier Worker-version and audit-status notes above.
 
 - PR #112 merged as `a57c02c0f0513a5956573c6b304f1403341a6756`: personal assistant replies now render safe structured Markdown (paragraphs, headings, lists, quotes, inline emphasis/code, and fenced code), with per-reply copy and Arabic browser speech playback. A browser-native Arabic dictation control was added to the chat composer; only the transcript is sent to the server.
 - PR #113 merged as `2ce4aca115e5cadc4f89360ca48548cddc348993`: Owner Executive Director chat now renders the same safe rich response structures and has copy and Arabic speech playback controls. Existing owner-side browser dictation remains available.
-- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version `df6a8259-deec-4222-a96d-87ce0c855619`, deployment `f0d1ca7c-b118-4a90-83e1-04355e68a178`. Cloudflare read-back confirms Staging D1 and AI bindings, the pinned source variable, and Cron `*/5 * * * *`.
+- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version `08cb871e-da7c-4934-9a76-d87bc657ce94`, deployment `d7116306-9692-4bab-ba7d-3363ae8a0cbb`. Cloudflare read-back confirms Staging D1 and AI bindings, the pinned source variable, and Cron `*/5 * * * *`.
 - Main CI run `51884924120` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke (health/database, registration/PWA, owner route protection), and read-only Production smoke.
 - Production Worker and Production D1 were not modified. The CI Production smoke is read-only and is not a Production deployment.
 - Remaining acceptance: real authenticated user and owner browser conversation round-trips, device-level voice compatibility, and cross-account/tenant negative tests. Speech playback depends on browser Arabic voice availability; dictation depends on browser SpeechRecognition support. Neither feature provides live audio streaming, file upload, or server-side speech processing.
@@ -430,3 +430,12 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - Staging Worker `oq-varento-staging` was uploaded after the merge at 100% traffic on version `df6a8259-deec-4222-a96d-87ce0c855619`, deployment `f0d1ca7c-b118-4a90-83e1-04355e68a178`; Cron remains `*/5 * * * *`. Upload returned success and Cloudflare read-back confirms the deployment and D1/AI bindings.
 - CI run `51886494072` passed type-check, Vitest, both Worker syntax checks, all Worker runtime tests, Staging smoke, and read-only Production smoke. This run preceded the final upload; a documentation-only push is used to re-run smoke against the uploaded version.
 - Production D1 was not migrated and Production Worker was not deployed. Real authenticated browser acceptance of memory save/use/delete and export download remains outstanding. Full account deletion, live audio streaming, file/image upload, and server-side speech processing remain incomplete.
+
+
+## 2026-12-26 — Memory schema compatibility and Arabic input hardening
+
+- PR #116 merged as `a1b1d6d2a131ba0da8fd72d4e186b81066e47c4a`. Personal Director chat now remains available on older D1 schemas without the memory table; memory endpoints return an explicit `503 memory_store_unavailable` until migration 0028 is present.
+- The memory composer request limit is 4 KiB to support the full 1,000-character Arabic memory limit. The panel now clearly states that saved items may be included in AI request context when relevant.
+- PR #116 CI run `51886872382` passed type-check, Vitest, Staging/Production syntax, and Worker runtime tests.
+- Staging Worker was re-uploaded after merge: version `08cb871e-da7c-4934-9a76-d87bc657ce94`, deployment `d7116306-9692-4bab-ba7d-3363ae8a0cbb`, 100% traffic. Staging D1 remains at migration 28. No Production Worker or D1 changes.
+- A main-branch smoke run after this upload is still required; real authenticated memory save/use/delete remains pending because no test user session was provisioned.
