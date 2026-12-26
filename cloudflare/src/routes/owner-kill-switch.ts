@@ -7,7 +7,9 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     const row = await env.DB.prepare("SELECT active,reason,activated_at,updated_at FROM global_kill_state WHERE id=1").first<{
       active: number; reason: string; activated_at: string | null; updated_at: string;
     }>();
-    return Response.json({ active: Number(row?.active) === 1, reason: row?.reason || "unknown", activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
+    if (!env.GLOBAL_STATE) throw new P0PolicyError("global_kill_kv_unconfigured", "The global kill-switch KV binding is required to report authoritative state.", 503);
+    const kvActive = await env.GLOBAL_STATE.get("global_kill_switch") === "1";
+    return Response.json({ active: Number(row?.active) === 1 || kvActive, reason: row?.reason || (kvActive ? "kv_global_kill_switch" : "unknown"), activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
   }
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   await assertFreshOwnerStepUp(env, principal);
@@ -36,9 +38,10 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     return Response.json({ ok: true, active: true, reason, queues: "cancelled", dispatchBlocked: true, billingKillLock: true });
   }
   const current = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
-  if (Number(current?.active) !== 1) return Response.json({ ok: true, active: false, unchanged: true });
+  const kvActive = await env.GLOBAL_STATE.get("global_kill_switch") === "1";
+  if (Number(current?.active) !== 1 && !kvActive) return Response.json({ ok: true, active: false, unchanged: true });
   await env.DB.batch([
-    env.DB.prepare("UPDATE global_kill_state SET active=0,reason=?,released_by=?,released_at=?,updated_at=? WHERE id=1 AND active=1").bind(reason, principal.id, now, now),
+    env.DB.prepare("UPDATE global_kill_state SET active=0,reason=?,released_by=?,released_at=?,updated_at=? WHERE id=1").bind(reason, principal.id, now, now),
     env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_released','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, note: "Tenant runtime kill switches remain enabled; cancelled work is not automatically resumed." })),
   ]);
   await env.GLOBAL_STATE.delete("global_kill_switch");
