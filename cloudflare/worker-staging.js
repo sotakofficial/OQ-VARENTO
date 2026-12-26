@@ -33,7 +33,8 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
    if(path==="cloudflare/worker-staging.js"||(topic==="security"&&path==="schema/current-d1-schema.sql"))throw new Error("github_read_evidence_fetch_failed:"+path);
    continue;
   }
-  if(path==="cloudflare/worker-staging.js"&&content.length<50000)throw new Error("github_read_source_truncated");
+  if(path==="cloudflare/worker-staging.js"&&content.length<1000)throw new Error("github_read_source_truncated");
+  if(topic==="security"&&path==="cloudflare/worker-staging.js"&&(!/login_attempts/i.test(content)||!/ownerSession/i.test(content)||!/userSession/i.test(content)))throw new Error("github_read_auth_source_incomplete");
   if(topic==="security"&&path==="schema/current-d1-schema.sql"&&(!/login_attempts/i.test(content)||!/auth_sessions/i.test(content)))throw new Error("github_read_auth_schema_incomplete");
   if(path==="cloudflare/worker-staging.js"){
    const terms=topic==="security"?["ownerSession","userSession","login_attempts","/api/auth/login","/api/user/auth/login","password_reset_codes","originAllowed","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
