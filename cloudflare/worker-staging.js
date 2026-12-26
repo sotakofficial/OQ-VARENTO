@@ -901,14 +901,22 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
  const title=String(d.title||"").trim(),description=String(d.description||"").trim(),priority=Number(d.priority||3);
  if(title.length<4||title.length>160||description.length>3000||!Number.isInteger(priority)||priority<1||priority>5)return Response.json({error:"invalid_task_input"},{status:400,headers:sec});
  const txt=(title+" "+description).toLowerCase(),role=txt.includes("أمن")||txt.includes("دخول")?"security_engineering":txt.includes("ترند")?"trend_analyst":txt.includes("مال")||txt.includes("خز")||txt.includes("محفظ")?"finance_operations":txt.includes("فيديو")||txt.includes("محتوى")?"content_production":txt.includes("بحث")?"research":txt.includes("برمج")||txt.includes("موقع")||txt.includes("تطبيق")||txt.includes("موظف")?"software_engineering":"operations";
- const agent=await env.DB.prepare("SELECT id FROM agents WHERE tenant_id=? AND role=? LIMIT 1").bind(user.tenant_id,role).first();
- const id=crypto.randomUUID(),now=new Date().toISOString();
+ const projectId=String(d.project_id||"").trim();
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(projectId))return Response.json({error:"project_id_required_for_employee_scope"},{status:400,headers:sec});
+ const project=await env.DB.prepare("SELECT id FROM projects WHERE tenant_id=? AND id=? AND status='active' LIMIT 1").bind(user.tenant_id,projectId).first();
+ if(!project)return Response.json({error:"active_project_not_found"},{status:404,headers:sec});
+ const agent=await env.DB.prepare("SELECT id FROM agents WHERE tenant_id=? AND role=? AND status='active' LIMIT 1").bind(user.tenant_id,role).first();
+ if(!agent)return Response.json({error:"active_employee_for_role_not_found"},{status:409,headers:sec});
+ const manager=await env.DB.prepare("SELECT id FROM ai_managers WHERE tenant_id=? AND status='active' ORDER BY created_at ASC LIMIT 1").bind(user.tenant_id).first();
+ if(!manager)return Response.json({error:"active_project_manager_not_found"},{status:409,headers:sec});
+ const id=crypto.randomUUID(),assignmentId=crypto.randomUUID(),jobId=crypto.randomUUID(),now=new Date().toISOString();
  await env.DB.batch([
- env.DB.prepare("INSERT INTO tasks(id,tenant_id,title,description,status,priority,agent_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.tenant_id,title,description||null,"queued",priority,agent?.id||null,now,now),
- env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,JSON.stringify({assigned_agent_id:agent?.id||null,role})),
- env.DB.prepare("INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES(?,?,?,'queued',?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,id,priority,user.id,now,now)
+ env.DB.prepare("INSERT INTO tasks(id,tenant_id,project_id,title,description,status,priority,agent_id,created_at,updated_at) VALUES(?,?,?,?,?,'queued',?,?,?,?)").bind(id,user.tenant_id,projectId,title,description||null,priority,agent.id,now,now),
+ env.DB.prepare("INSERT INTO manager_assignments(id,tenant_id,manager_id,project_id,task_id,employee_agent_id,assignment_type,instructions,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'delegate',?,'queued',?,?)").bind(assignmentId,user.tenant_id,manager.id,projectId,id,agent.id,description||title,now,now),
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,JSON.stringify({assigned_agent_id:agent.id,project_id:projectId,manager_id:manager.id,role})),
+ env.DB.prepare("INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES(?,?,?,'queued',?,?,?,?)").bind(jobId,user.tenant_id,id,priority,user.id,now,now)
  ]);
- return Response.json({ok:true,task:{id,title,status:"queued",priority,agent_id:agent?.id||null,assigned_role:role}},{status:201,headers:sec})
+ return Response.json({ok:true,task:{id,title,status:"queued",priority,project_id:projectId,agent_id:agent.id,assigned_role:role,manager_id:manager.id}},{status:201,headers:sec})
  }
 if(u.pathname==="/api/owner/tasks"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,title,status,priority,created_at,updated_at FROM tasks WHERE tenant_id=? ORDER BY priority DESC,created_at DESC").bind(user.tenant_id).all();return Response.json({tasks:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/approvals"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status,requested_by,decided_by,decision_note,created_at,decided_at,consumed_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(user.tenant_id).all();return Response.json({approvals:q.results||[]},{headers:sec})}
