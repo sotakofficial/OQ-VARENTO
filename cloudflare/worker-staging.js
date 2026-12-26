@@ -357,6 +357,7 @@ async function runScheduledJobs(env,tenant){
     env.DB.prepare("UPDATE agent_runs SET status='failed',error_code=?,finished_at=? WHERE id=?").bind(err,end,runId),
     env.DB.prepare("UPDATE tasks SET status=?,updated_at=? WHERE id=? AND tenant_id=?").bind(retry?"queued":"failed",end,c.task_id,tenant),
     env.DB.prepare("UPDATE agent_jobs SET status=?,worker_id=NULL,lease_expires_at=NULL,next_attempt_at=?,last_error_code=?,updated_at=? WHERE id=? AND status='running'").bind(retry?"queued":"failed",retry?new Date(Date.now()+60000).toISOString():null,err,end,c.job_id),
+    env.DB.prepare("UPDATE manager_assignments SET status=?,updated_at=? WHERE task_id=? AND tenant_id=? AND status='running'").bind(retry?"queued":"failed",end,c.task_id,tenant),
     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'attempt_failed',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({error_code:err,retry}))
    ]);
    if(!retry)break;
