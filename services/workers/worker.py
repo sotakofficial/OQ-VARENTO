@@ -2,7 +2,8 @@ from __future__ import annotations
 import asyncio, ipaddress, json, os, re, socket, subprocess, sys, uuid
 from pathlib import Path
 from urllib.parse import urlparse
-import httpx
+import aiohttp
+from aiohttp.abc import AbstractResolver
 from redis.asyncio import Redis
 
 REDIS_URL=os.environ["REDIS_URL"]
@@ -20,15 +21,24 @@ def require_scope(job):
 
 def safe_media_path(value):
     path=(MEDIA_ROOT/value).resolve()
-    if MEDIA_ROOT not in path.parents or path==MEDIA_ROOT: raise ValueError("MEDIA_PATH_OUTSIDE_TENANT_ROOT")
+    if MEDIA_ROOT not in path.parents or path==MEDIA_ROOT:
+        raise ValueError("MEDIA_PATH_OUTSIDE_TENANT_ROOT")
     return path
 
 def public_addresses(host):
     try: rows=socket.getaddrinfo(host,None,type=socket.SOCK_STREAM)
     except socket.gaierror as exc: raise ValueError("CHANNEL_DNS_LOOKUP_FAILED") from exc
     addresses={ipaddress.ip_address(row[4][0]) for row in rows}
-    if not addresses or any(not ip.is_global for ip in addresses): raise ValueError("SSRF_PRIVATE_OR_NON_PUBLIC_DESTINATION")
+    if not addresses or any(not ip.is_global for ip in addresses):
+        raise ValueError("SSRF_PRIVATE_OR_NON_PUBLIC_DESTINATION")
     return sorted(str(ip) for ip in addresses)
+
+class PinnedResolver(AbstractResolver):
+    def __init__(self,host,addresses): self.host=host; self.addresses=addresses
+    async def resolve(self,host,port=0,family=socket.AF_INET):
+        if host.lower()!=self.host: raise OSError("UNEXPECTED_DNS_HOST")
+        return [{"hostname":host,"host":address,"port":port,"family":socket.AF_INET6 if ":" in address else socket.AF_INET,"proto":0,"flags":0} for address in self.addresses]
+    async def close(self): return None
 
 async def audit_channel(job):
     url=str(job.get("url","")); parsed=urlparse(url)
@@ -37,12 +47,22 @@ async def audit_channel(job):
     host=parsed.hostname.lower()
     if ALLOWED_HOSTS and host not in ALLOWED_HOSTS: raise ValueError("CHANNEL_HOST_NOT_ALLOWLISTED")
     addresses=public_addresses(host)
-    async with httpx.AsyncClient(timeout=8,follow_redirects=False,verify=True,trust_env=False) as client:
-        response=await client.get(url,headers={"User-Agent":"OQ-VARENTO-ChannelAudit/1.0"})
-    if 300<=response.status_code<400: raise ValueError("CHANNEL_REDIRECT_REQUIRES_REVALIDATION")
-    match=re.search(r"<title[^>]*>(.*?)</title",response.text[:500000],re.I|re.S)
+    resolver=PinnedResolver(host,addresses)
+    connector=aiohttp.TCPConnector(resolver=resolver,ssl=True,limit=4)
+    timeout=aiohttp.ClientTimeout(total=8,connect=3,sock_read=4)
+    async with aiohttp.ClientSession(connector=connector,timeout=timeout,trust_env=False) as client:
+        async with client.get(url,headers={"User-Agent":"OQ-VARENTO-ChannelAudit/1.0"},allow_redirects=False) as response:
+            if 300<=response.status<400: raise ValueError("CHANNEL_REDIRECT_REQUIRES_REVALIDATION")
+            chunks=[]; total=0
+            async for chunk in response.content.iter_chunked(16384):
+                total+=len(chunk)
+                if total>524288: break
+                chunks.append(chunk)
+            body=b"".join(chunks).decode("utf-8","replace")
+            status=response.status
+    match=re.search(r"<title[^>]*>(.*?)</title",body,re.I|re.S)
     title=re.sub(r"\s+"," ",match.group(1)).strip()[:240] if match else ""
-    return {"state":"BETA_STAGING","http_status":response.status_code,"title":title,"host":host,"resolved_public_addresses":addresses,"bytes_read":len(response.content)}
+    return {"state":"BETA_STAGING","http_status":status,"title":title,"host":host,"resolved_public_addresses":addresses,"bytes_read":total}
 
 def transcode_video(job):
     source=safe_media_path(str(job.get("source_path","")))
@@ -57,12 +77,22 @@ def transcode_video(job):
     return {"state":"BETA_STAGING","output_path":str(output.relative_to(MEDIA_ROOT)),"bytes":output.stat().st_size}
 
 async def run():
-    if BILLING_KILL_LOCK is not True or ALLOW_PAID_FALLBACK is not False: raise RuntimeError("BILLING_POLICY_CONFIGURATION_INVALID")
-    redis=Redis.from_url(REDIS_URL,decode_responses=True); await redis.ping()
+    if BILLING_KILL_LOCK is not True or ALLOW_PAID_FALLBACK is not False:
+        raise RuntimeError("BILLING_POLICY_CONFIGURATION_INVALID")
+    redis=Redis.from_url(REDIS_URL,decode_responses=True)
+    await redis.ping()
     while True:
-        if GLOBAL_KILL_SWITCH: await asyncio.sleep(2); continue
+        kill_value=await redis.get("oqv:global-kill-switch")
+        if GLOBAL_KILL_SWITCH or kill_value in ("1","true","LOCKED","active"):
+            await asyncio.sleep(2)
+            continue
         item=await redis.brpop(["oqv:jobs:video","oqv:jobs:channel-audit"],timeout=5)
         if not item: continue
+        kill_value=await redis.get("oqv:global-kill-switch")
+        if GLOBAL_KILL_SWITCH or kill_value in ("1","true","LOCKED","active"):
+            await redis.lpush(item[0],item[1])
+            await asyncio.sleep(1)
+            continue
         queue,payload=item; job={}
         try:
             job=json.loads(payload); tenant,project,employee=require_scope(job)
@@ -73,7 +103,9 @@ async def run():
             await redis.hset("oqv:job-results:"+str(job.get("job_id","unknown")),mapping={"status":"failed","error":str(exc)[:600]})
 
 async def main():
-    redis=Redis.from_url(REDIS_URL,decode_responses=True); await redis.ping(); await redis.aclose()
+    redis=Redis.from_url(REDIS_URL,decode_responses=True)
+    await redis.ping()
+    await redis.aclose()
     if "--healthcheck" not in sys.argv: await run()
 
 if __name__=="__main__": asyncio.run(main())
