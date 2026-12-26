@@ -71,7 +71,7 @@ export function assertApiPathForRole(role: "user" | "owner", path: string): void
     if (isOwnerApiPath(path)) throw new TypeError("User applications cannot call owner API routes.");
     const knownUserPath = path === USER_API.conversations
       || path === USER_API.channelAudit
-      || /^\\/api\\/v1\\/user\\/conversations\\/[A-Za-z0-9_-]{1,128}\\/messages$/.test(path);
+      || /^\/api\/v1\/user\/conversations\/[A-Za-z0-9_-]{1,128}\/messages$/.test(path);
     if (!knownUserPath) throw new TypeError("User applications may call only the declared user API contract.");
     return;
   }
