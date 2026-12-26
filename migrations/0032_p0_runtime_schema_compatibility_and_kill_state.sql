@@ -27,6 +27,33 @@ CREATE TABLE IF NOT EXISTS global_kill_state (
 );
 INSERT OR IGNORE INTO global_kill_state(id,active,reason) VALUES(1,0,'not_activated');
 
+
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_insert
+BEFORE INSERT ON repository_signed_approvals
+WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 OR length(NEW.commit_sha)<>40
+  OR NEW.commit_sha GLOB '*[^0-9a-fA-F]*'
+BEGIN
+  SELECT RAISE(ABORT,'signed_approval_nonce_and_full_commit_required');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_immutable
+BEFORE UPDATE OF nonce ON repository_signed_approvals
+WHEN OLD.used_at IS NOT NULL OR OLD.consumed_at IS NOT NULL
+  OR NEW.nonce IS NULL OR length(NEW.nonce)<32
+BEGIN
+  SELECT RAISE(ABORT,'signed_approval_nonce_immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+BEFORE UPDATE ON audit_logs
+BEGIN
+  SELECT RAISE(ABORT,'audit_logs_are_append_only');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+BEFORE DELETE ON audit_logs
+BEGIN
+  SELECT RAISE(ABORT,'audit_logs_are_append_only');
+END;
+
 -- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
 -- as Worker secrets. Preserve existing algorithms and append HS256 for staged rollout.
 UPDATE auth_trust_policies
