@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "OQ VARENTO Owner",
+    "slug": "oq-varento-owner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "oqvarento-owner",
+    "newArchEnabled": true,
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sotakofficial.oqvarento.owner",
+      "buildNumber": "1",
+      "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": false
+      }
+    },
+    "android": {
+      "package": "com.sotakofficial.oqvarento.owner",
+      "versionCode": 1,
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "pan",
+      "adaptiveIcon": {
+        "backgroundColor": "#070A12"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "name": "OQ VARENTO Owner",
+      "shortName": "OQ Owner",
+      "themeColor": "#070A12",
+      "backgroundColor": "#070A12"
+    },
+    "extra": {
+      "eas": { "projectId": "00000000-0000-4000-8000-000000000023" },
+      "brand": { "background": "#070A12", "accent": "#D4AF37" },
+      "auth": { "issuer": "oq-owner-auth", "audience": "oq-owner-apps", "storageNamespace": "oq:owner:" },
+      "billing": { "killLock": true, "paidFallbackAllowed": false }
+    }
+  }
+}
