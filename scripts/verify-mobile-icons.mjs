@@ -23,7 +23,7 @@ for(const [path,width,height] of assets){
   const expected=bytes.readUInt32BE(offset+8+length),actual=crc32(bytes.subarray(offset+4,offset+8+length));
   if(expected!==actual)throw new Error("PNG CRC mismatch: "+path);
   const typeName=type.toString("ascii");
-  if(typeName==="IHDR"){bitDepth=bytes[offset+8];colorType=bytes[offset+9];}
+  if(typeName==="IHDR"){bitDepth=bytes[offset+16];colorType=bytes[offset+17];}
   if(typeName==="IDAT"&&length>0){hasIdat=true;idat.push(bytes.subarray(offset+8,offset+8+length));}
   if(type.toString("ascii")==="IEND"){hasIend=true;break;}
   offset=end;
