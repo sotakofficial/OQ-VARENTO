@@ -173,9 +173,15 @@ export class TripleMemoryGuard {
           sensitivity: request.sensitivity
         });
       } else {
+        const namespaceKey = namespaceFor(request.scope);
+        const memoryId = crypto.randomUUID();
+        const expiresAt = request.ttlSeconds ? new Date(Date.now() + request.ttlSeconds * 1000).toISOString() : null;
         await this.d1.prepare(
-          "INSERT INTO employee_memory_events (id, tenant_id, project_id, employee_agent_id, memory_key, memory_value, source, sensitivity, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
-        ).bind(crypto.randomUUID(), request.scope.tenantId, request.scope.projectId, request.scope.employeeId, request.key, request.value, request.source, request.sensitivity).run();
+          "INSERT INTO employee_memories (id, tenant_id, employee_agent_id, memory_tier, namespace_key, content_text, source_type, sensitivity, consent_state, expires_at) VALUES (?, ?, ?, 'episodic', ?, ?, ?, ?, 'approved', ?)"
+        ).bind(memoryId, request.scope.tenantId, request.scope.employeeId, namespaceKey, request.value, request.source, request.sensitivity === "sensitive" ? "restricted" : "internal", expiresAt).run();
+        await this.d1.prepare(
+          "INSERT INTO employee_memory_events (id, tenant_id, employee_agent_id, memory_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'created', ?)"
+        ).bind(crypto.randomUUID(), request.scope.tenantId, request.scope.employeeId, memoryId, JSON.stringify({ project_namespace: namespaceKey, memory_key_hash: keyHash, source: request.source })).run();
       }
       await this.audit.append({ id: crypto.randomUUID(), tenantId: request.scope.tenantId, projectId: request.scope.projectId, employeeId: request.scope.employeeId, action: "WRITE", layer: request.layer, keyHash, createdAt: new Date().toISOString() });
     } catch (error) {
@@ -194,8 +200,8 @@ export class TripleMemoryGuard {
       result = await this.vectors.query(namespaceFor(scope), key, 10);
     } else {
       const rows = await this.d1.prepare(
-        "SELECT id, memory_key, memory_value, source, sensitivity, created_at FROM employee_memory_events WHERE tenant_id = ? AND project_id = ? AND employee_agent_id = ? AND memory_key = ? ORDER BY created_at DESC LIMIT 100"
-      ).bind(scope.tenantId, scope.projectId, scope.employeeId, key).all();
+        "SELECT id, namespace_key, content_text, source_type, sensitivity, consent_state, created_at, updated_at FROM employee_memories WHERE tenant_id = ? AND employee_agent_id = ? AND memory_tier = 'episodic' AND namespace_key = ? AND content_text LIKE ? ORDER BY created_at DESC LIMIT 100"
+      ).bind(scope.tenantId, scope.employeeId, namespaceFor(scope), "%" + key + "%").all();
       result = rows.results;
     }
     await this.audit.append({ id: crypto.randomUUID(), tenantId: scope.tenantId, projectId: scope.projectId, employeeId: scope.employeeId, action: "READ", layer, keyHash, createdAt: new Date().toISOString() });
@@ -210,8 +216,8 @@ export class TripleMemoryGuard {
     for (const key of keys) shortTerm[key.slice(prefix.length)] = await this.redis.get(key);
     const semantic = await this.vectors.list(namespaceFor(scope));
     const episodic = await this.d1.prepare(
-      "SELECT id, memory_key, memory_value, source, sensitivity, created_at FROM employee_memory_events WHERE tenant_id = ? AND project_id = ? AND employee_agent_id = ? ORDER BY created_at"
-    ).bind(scope.tenantId, scope.projectId, scope.employeeId).all();
+      "SELECT id, namespace_key, content_text, source_type, sensitivity, consent_state, expires_at, created_at, updated_at FROM employee_memories WHERE tenant_id = ? AND employee_agent_id = ? AND memory_tier = 'episodic' AND namespace_key = ? ORDER BY created_at"
+    ).bind(scope.tenantId, scope.employeeId, namespaceFor(scope)).all();
     await this.audit.append({ id: crypto.randomUUID(), tenantId: scope.tenantId, projectId: scope.projectId, employeeId: scope.employeeId, action: "EXPORT", layer: "EPISODIC", keyHash: await sha256("export"), createdAt: new Date().toISOString() });
     return { SHORT_TERM: shortTerm, SEMANTIC: semantic, EPISODIC: episodic.results };
   }
@@ -231,12 +237,18 @@ export class TripleMemoryGuard {
       }
     } else if (key) {
       await this.d1.prepare(
-        "DELETE FROM employee_memory_events WHERE tenant_id = ? AND project_id = ? AND employee_agent_id = ? AND memory_key = ?"
-      ).bind(scope.tenantId, scope.projectId, scope.employeeId, key).run();
+        "DELETE FROM employee_memories WHERE tenant_id = ? AND employee_agent_id = ? AND memory_tier = 'episodic' AND namespace_key = ? AND content_text LIKE ?"
+      ).bind(scope.tenantId, scope.employeeId, namespaceFor(scope), "%" + key + "%").run();
+      await this.d1.prepare(
+        "INSERT INTO employee_memory_events (id, tenant_id, employee_agent_id, event_type, metadata_json) VALUES (?, ?, ?, 'deleted', ?)"
+      ).bind(crypto.randomUUID(), scope.tenantId, scope.employeeId, JSON.stringify({ project_namespace: namespaceFor(scope), memory_key_hash: keyHash })).run();
     } else {
       await this.d1.prepare(
-        "DELETE FROM employee_memory_events WHERE tenant_id = ? AND project_id = ? AND employee_agent_id = ?"
-      ).bind(scope.tenantId, scope.projectId, scope.employeeId).run();
+        "DELETE FROM employee_memories WHERE tenant_id = ? AND employee_agent_id = ? AND memory_tier = 'episodic' AND namespace_key = ?"
+      ).bind(scope.tenantId, scope.employeeId, namespaceFor(scope)).run();
+      await this.d1.prepare(
+        "INSERT INTO employee_memory_events (id, tenant_id, employee_agent_id, event_type, metadata_json) VALUES (?, ?, ?, 'deleted', ?)"
+      ).bind(crypto.randomUUID(), scope.tenantId, scope.employeeId, JSON.stringify({ project_namespace: namespaceFor(scope), all: true })).run();
     }
     await this.audit.append({ id: crypto.randomUUID(), tenantId: scope.tenantId, projectId: scope.projectId, employeeId: scope.employeeId, action: "DELETE", layer, keyHash, createdAt: new Date().toISOString() });
   }
