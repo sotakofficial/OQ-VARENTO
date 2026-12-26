@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from enum import Enum
 from typing import Any, Awaitable, Callable, Protocol, Sequence
 
 from fastapi import FastAPI, HTTPException, Request, Depends
+from redis.asyncio import Redis
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -362,8 +364,11 @@ async def require_trusted_principal(request: Request) -> dict[str, str]:
     principal = getattr(request.state, "principal", None)
     if not isinstance(principal, dict):
         raise HTTPException(status_code=401, detail="AUTHENTICATED_SERVER_PRINCIPAL_REQUIRED")
-    if principal.get("issuer") not in {"oq-owner-auth", "oq-personal-auth"}:
-        raise HTTPException(status_code=401, detail="UNTRUSTED_SESSION_ISSUER")
+    issuer = principal.get("issuer")
+    audience = principal.get("audience")
+    expected_audience = "oq-owner-apps" if issuer == "oq-owner-auth" else "oq-user-apps"
+    if issuer not in {"oq-owner-auth", "oq-user-auth"} or audience != expected_audience:
+        raise HTTPException(status_code=401, detail="UNTRUSTED_SESSION_ISSUER_AUDIENCE")
     if not principal.get("tenant_id") or not principal.get("principal_id"):
         raise HTTPException(status_code=401, detail="INCOMPLETE_AUTHENTICATED_PRINCIPAL")
     return principal
@@ -374,7 +379,7 @@ async def enable_kill_switch(
     payload: KillSwitchRequest,
     principal: dict[str, str] = Depends(require_trusted_principal),
 ) -> dict[str, str]:
-    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-admin" and principal.get("mfa_verified") == "true"
+    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-apps" and principal.get("mfa_verified") == "true"
     employee_allowed = principal.get("employee_code") == "EMP-023" and principal.get("capability_security_kill_switch") == "true"
     if not (owner_mfa or employee_allowed):
         raise HTTPException(status_code=403, detail="KILL_SWITCH_REQUIRES_OWNER_MFA_OR_AUTHORIZED_EMP023")
@@ -393,11 +398,28 @@ async def reset_kill_switch(
     return {"status": "RESET_FOR_STAGING_ONLY"}
 
 
+async def global_kill_switch_is_active() -> bool:
+    if os.environ.get("GLOBAL_KILL_SWITCH", "false").lower() == "true":
+        return True
+    redis_url = os.environ.get("REDIS_URL")
+    if not redis_url:
+        return False
+    redis = Redis.from_url(redis_url, decode_responses=True)
+    try:
+        value = await redis.get("oqv:global-kill-switch")
+        return value in {"1", "true", "LOCKED", "active"}
+    finally:
+        await redis.aclose()
+
+
 @app.post("/internal/workforce/run")
 async def run_workforce(
     payload: WorkflowRequest,
     principal: dict[str, str] = Depends(require_trusted_principal),
 ) -> dict[str, Any]:
+    if await global_kill_switch_is_active():
+        engine.activate_kill_switch()
+        raise HTTPException(status_code=423, detail="GLOBAL_KILL_SWITCH_ACTIVE")
     principal_scope = {
         "tenant_id": principal.get("tenant_id", ""),
         "project_id": principal.get("project_id", ""),
@@ -411,3 +433,8 @@ async def run_workforce(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/health/ready")
+async def health_ready() -> dict[str, object]:
+    return {"ok": True, "service": "oq-varento-ai-engine", "feature_state": "SANDBOX_MOCK", "billing_kill_lock": True, "paid_fallback": False}
