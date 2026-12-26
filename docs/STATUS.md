@@ -439,3 +439,28 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - PR #116 CI run `51886872382` passed type-check, Vitest, Staging/Production syntax, and Worker runtime tests.
 - Staging Worker was re-uploaded after merge: version `08cb871e-da7c-4934-9a76-d87bc657ce94`, deployment `d7116306-9692-4bab-ba7d-3363ae8a0cbb`, 100% traffic. Staging D1 remains at migration 28. No Production Worker or D1 changes.
 - A main-branch smoke run after this upload is still required; real authenticated memory save/use/delete remains pending because no test user session was provisioned.
+
+
+## 2026-12-26 — Owner mobile PWA, AI Live Studio scope, and Staging release
+
+- PR #117 merged as `0f3e25b646bb04a22c96715856b52ca28de93fae`. The owner control panel now has its own authenticated PWA manifest with stable app ID `/owner/app`, scope `/owner/`, Arabic RTL metadata, standalone display, and a visible install action on the actual owner home screen. The button uses the browser's deferred install prompt when available and explains the Android Chrome menu fallback otherwise.
+- Automated runtime acceptance covers both Staging and generated Production Worker source: owner manifest authentication, anonymous manifest denial, owner page manifest association, visible install control, fallback guidance, service-worker registration, and service-worker lifecycle response. PR CI passed all 134 Worker runtime tests plus type-check, Vitest, and both Worker syntax checks.
+- PR #119 merged as `2f9138d91f97f7b58d5a7ca73f944fb62efd7d62`. Added `docs/AI_LIVE_STUDIO.md` and requirement LIVE-AI-01 to incorporate the user's separate AI livestream project into OQ VARENTO. It is approved scope, not an implemented feature. It remains disabled until a genuinely real-time, free media path passes security and device tests; no paid Stream input was created.
+- PR #121 merged as `30bc07775688d9c00327ec2c17780559c5cdba5e`. Staging source provenance now points to the merged owner-PWA code commit `0f3e25b646bb04a22c96715856b52ca28de93fae`; Production's pin remains unchanged. The source-pin regression test now checks the two environments independently.
+- Staging Worker `oq-varento-staging` was uploaded after PR #117 at 100% traffic: version `96d75c5e-1d59-440c-a767-bc57ca646ebb`, deployment `345e74c8-8f17-4c19-858a-be37f2c6b0d6`. Cloudflare read-back confirms the AI and Staging D1 bindings, `SOURCE_COMMIT` pin, and Cron `*/5 * * * *`.
+- Staging observability is now enabled with 10% log/trace sampling, invocation logs persisted, and query strings redacted. Production settings were not changed.
+- Main CI run `51945939768` passed TypeScript, Vitest, Staging/Production syntax, Worker runtime tests, Staging health/database/PWA/owner-protection smoke, and read-only Production smoke. This run occurred after the Staging upload.
+- Read-only Staging D1 inspection confirms schema version 28, one user with one owner membership, 9 active agents and 2 planned agents. Tasks: 4 done, 3 blocked, 1 failed. Agent jobs: 7 succeeded, 1 failed. Two repository-write approvals remain pending.
+- The blocked tasks are: Sandbox live validation required; owner dashboard and employee engine awaiting owner approval; the login security audit failed after repeated invalid structured AI reports. These must be resolved with real validation and approval, not by manually changing task status.
+- Verified infrastructure blockers: Staging Worker has no secrets configured (including no `GITHUB_TOKEN`); R2 is not enabled in the account (Cloudflare returns the explicit enable-R2 requirement); Cloudflare Stream is not enabled and no live inputs exist. No paid media provider or billing was activated.
+- **Owner phone installation:** use the Staging owner login, then open `/owner/app` and choose “تثبيت تطبيق لوحة المالك”; the Android fallback is Chrome menu → Install app / Add to Home screen. The PWA is network-only for private owner data. Physical Android installation and authenticated device acceptance are still pending.
+- **Production:** no Production Worker deployment, Production D1 migration, paid service activation, or Production data mutation was performed.
+
+### Remaining implementation gates
+
+1. Provision the required GitHub credential securely (or a GitHub App) before enabling automated repository writes/private repository access; keep the existing approval gate.
+2. Enable R2 only after confirming the account's free-tier eligibility and storage needs; otherwise use an explicitly approved free storage alternative.
+3. Implement and test real image/file/audio input. The current Personal Director text chat and browser speech controls do not constitute server-side speech, file upload, or image understanding.
+4. Complete the AI Live Studio transport decision under the free-only constraint; signaling alone is not media delivery and no multi-viewer live broadcast has passed.
+5. Finish the owner dashboard/employee-engine approval-bound work, Sandbox live validation, and a successful security audit with source-backed findings.
+6. Complete real authenticated Android and desktop browser acceptance before calling the owner PWA or whole product production-ready.
