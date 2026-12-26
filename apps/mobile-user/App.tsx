@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager } from "react-native";
 import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
 import { PushNotificationService } from "../../packages/sdk/src/push-notifications";
 
+I18nManager.allowRTL(true);
+I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
@@ -28,6 +30,7 @@ export default function App() {
     } catch { setConversation((items) => [...items, "تعذر إنشاء جلسة المحاكاة."]); }
   }
   async function addDemoNotification() {
+    await push.sendUserTask({ role: "user", token: "sandbox-user-device", provider: "EXPO" }, { title: "مهمة شخصية جديدة", body: "راجع مهامك داخل التطبيق", taskId: "TASK-DEMO" });
     setNotifications((items) => ["إشعار مهمة شخصية جديد — SANDBOX_MOCK", ...items]);
   }
   const tabs: { id: Tab; label: string }[] = [{ id: "assistant", label: "المدير" }, { id: "tasks", label: "المهام" }, { id: "channels", label: "القنوات" }, { id: "notifications", label: "الإشعارات" }];
