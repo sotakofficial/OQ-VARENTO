@@ -12,7 +12,7 @@ export class IsolationViolation extends Error {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-const MEMORY_TABLES = new Set(["employee_memory_events"]);
+const MEMORY_TABLES = new Set(["employee_memories", "employee_memory_events"]);
 const EMPLOYEE_TABLES = new Set(["agents", "manager_assignments", "agent_runs", "agent_jobs", "agent_job_events"]);
 const PROJECT_TABLES = new Set(["projects", "project_workspaces", "project_environments", "project_repository_connections"]);
 
@@ -27,7 +27,7 @@ export function assertTripleScope(scope: IsolationScope): IsolationScope {
 
 export function assertScopedRecord<T extends Record<string, unknown>>(record: T, scope: IsolationScope): T {
   assertTripleScope(scope);
-  if (record.tenant_id !== scope.tenant_id || record.project_id !== scope.project_id || record.employee_id !== scope.employee_id) {
+  if (record.tenant_id !== scope.tenant_id || record.project_id !== scope.project_id || (record.employee_agent_id ?? record.employee_id) !== scope.employee_id) {
     throw new IsolationViolation("cross_scope_record_rejected", "Record tenant, project and employee keys must all match the authenticated scope.");
   }
   return record;
@@ -39,7 +39,7 @@ export function assertScopedRecords<T extends Record<string, unknown>>(records: 
 }
 
 function scopePredicate(table: string): string {
-  if (table === "employee_memory_events") return "tenant_id=? AND project_id=? AND employee_agent_id=?";
+  if (table === "employee_memories" || table === "employee_memory_events") return "tenant_id=? AND project_id=? AND employee_agent_id=?";
   if (table === "manager_assignments") return "tenant_id=? AND project_id=? AND employee_agent_id=? AND status!='cancelled'";
   if (table === "agents") {
     return "agents.tenant_id=? AND agents.id=? AND EXISTS (SELECT 1 FROM manager_assignments scope_ma WHERE scope_ma.tenant_id=agents.tenant_id AND scope_ma.project_id=? AND scope_ma.employee_agent_id=agents.id AND scope_ma.status!='cancelled')";
@@ -63,7 +63,7 @@ function scopePredicate(table: string): string {
 }
 
 function scopeParameters(table: string, scope: IsolationScope): readonly string[] {
-  if (table === "employee_memory_events" || table === "manager_assignments") return [scope.tenant_id, scope.project_id, scope.employee_id];
+  if (table === "employee_memories" || table === "employee_memory_events" || table === "manager_assignments") return [scope.tenant_id, scope.project_id, scope.employee_id];
   if (table === "agents" || table === "agent_runs") return [scope.tenant_id, scope.employee_id, scope.project_id];
   if (table === "projects" || PROJECT_TABLES.has(table)) return [scope.tenant_id, scope.project_id, scope.employee_id];
   if (table === "agent_jobs" || table === "agent_job_events") return [scope.tenant_id, scope.project_id, scope.employee_id];
@@ -103,7 +103,7 @@ function assertReturnedScope(table: string, record: Record<string, unknown>, sco
   if (record.tenant_id !== undefined && record.tenant_id !== scope.tenant_id) {
     throw new IsolationViolation("cross_tenant_result_rejected", "D1 returned a record outside the authenticated tenant.");
   }
-  if (table === "employee_memory_events" || table === "manager_assignments") {
+  if (table === "employee_memories" || table === "employee_memory_events" || table === "manager_assignments") {
     if (record.project_id !== scope.project_id || record.employee_agent_id !== scope.employee_id) {
       throw new IsolationViolation("cross_employee_project_result_rejected", "D1 returned a memory or assignment outside the authenticated project/employee scope.");
     }
