@@ -12,6 +12,22 @@ WHERE nonce IS NULL OR length(nonce) < 32;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_repository_signed_approvals_nonce
   ON repository_signed_approvals(tenant_id, nonce);
 
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_insert
+BEFORE INSERT ON repository_signed_approvals
+WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 OR length(NEW.commit_sha)<>40
+  OR NEW.commit_sha GLOB '*[^0-9a-fA-F]*'
+BEGIN
+  SELECT RAISE(ABORT,'signed_approval_nonce_and_full_commit_required');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_immutable
+BEFORE UPDATE OF nonce ON repository_signed_approvals
+WHEN OLD.used_at IS NOT NULL OR OLD.consumed_at IS NOT NULL
+  OR NEW.nonce IS NULL OR length(NEW.nonce)<32
+BEGIN
+  SELECT RAISE(ABORT,'signed_approval_nonce_immutable');
+END;
+
 CREATE TABLE IF NOT EXISTS owner_mfa_credentials (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -85,6 +101,17 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_timeline
   ON audit_logs(tenant_id,created_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update
+BEFORE UPDATE ON audit_logs
+BEGIN
+  SELECT RAISE(ABORT,'audit_logs_are_append_only');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete
+BEFORE DELETE ON audit_logs
+BEGIN
+  SELECT RAISE(ABORT,'audit_logs_are_append_only');
+END;
 
 INSERT INTO schema_migrations(version,name)
 SELECT 31,'p0_server_auth_mfa_global_kill_and_signed_approval_replay'
