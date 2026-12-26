@@ -15,6 +15,7 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MEMORY_TABLES = new Set(["employee_memories", "employee_memory_events"]);
 const EMPLOYEE_TABLES = new Set(["agents", "manager_assignments", "tasks", "agent_runs", "agent_jobs", "agent_job_events"]);
 const PROJECT_TABLES = new Set(["projects", "project_workspaces", "project_environments", "project_repository_connections"]);
+const ALLOWED_TRIPLE_KEY_TABLES = new Set([...MEMORY_TABLES, ...EMPLOYEE_TABLES, ...PROJECT_TABLES]);
 
 export function assertTripleScope(scope: IsolationScope): IsolationScope {
   for (const [key, value] of Object.entries(scope)) {
@@ -73,7 +74,7 @@ function scopeParameters(table: string, scope: IsolationScope): readonly string[
 
 export function scopedSql(table: string, sql: string, scope: IsolationScope): { sql: string; params: readonly string[] } {
   assertTripleScope(scope);
-  if (!MEMORY_TABLES.has(table) && !EMPLOYEE_TABLES.has(table) && !PROJECT_TABLES.has(table)) {
+  if (!ALLOWED_TRIPLE_KEY_TABLES.has(table)) {
     throw new IsolationViolation("scope_table_not_allowlisted", "The requested table is not an approved memory, employee or project table.");
   }
   const normalized = sql.trim();
