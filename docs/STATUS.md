@@ -403,7 +403,7 @@ This section supersedes earlier Worker-version and audit-status notes above.
 
 - **Repository main:** a219607bb16beb0cd95532d9d492da9d1886c1b2 (PRs #101–#105 merged).
 - **Staging Worker:** oq-varento-staging version **153**, deployed at 100% traffic. Current code includes hidden-reasoning disabled on all six GLM call sites (personal chat, owner chat, manager/employee planning, and audit); final-content-only extraction; structured JSON audit reports with schema validation, exact allowed evidence paths, and verbatim evidence excerpts; mandatory live-validation propagation; and GitHub Contents API fallback with required Worker/auth-schema evidence.
-- **Staging source pin:** c311eca17f58ba76347de6071bfe858548f9889c (full 40-character commit SHA). D1 and AI bindings are present; scheduled runner remains */5 * * * *.
+- **Staging source pin:** e5809808a76f446b1968d225c3e304325a2a6651 (full 40-character commit SHA). D1 and AI bindings are present; scheduled runner remains */5 * * * *.
 - **Validation:** PR #105 CI passed TypeScript, Vitest, Worker syntax, and Worker runtime tests. Main CI run #440 passed its Staging and Production smoke jobs. The Staging smoke began at 01:35:27Z, six seconds before version 153 was uploaded; therefore a post-v153 smoke run is still required and will be triggered by the next documentation commit.
 - **Production:** no Worker deployment, D1 migration, or production data mutation was performed. Production smoke checks were read-only.
 - **Audit data hygiene:** earlier invalid audit outputs were invalidated and replaced with sanitized error records. A D1 read-back found zero reasoning or reasoning_content keys across the 38 current agent_runs records.
