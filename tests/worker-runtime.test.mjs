@@ -56,7 +56,8 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
       const statement = {
         bind(...values) { params = values; call.params = params; return statement; },
         async first() {
-          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, auth_session_id: 'session-owner-1', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM owner_step_up_sessions')) return { verified_until: '2099-01-01T00:00:00.000Z' };
           if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
           if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
