@@ -523,6 +523,10 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
   assert.match(html, /oq-chat/);
   assert.match(html, /api\/owner\/summary/);
   assert.match(html, /api\/owner\/assistant/);
+  assert.match(html, /newOwnerConversation/);
+  assert.match(html, /يفكر الآن/);
+  assert.match(html, /رسالتك ما زالت محفوظة/);
+  assert.match(html, /e\.key==='Enter'&&!e\.shiftKey/);
 });
 
 test('production source includes the owner app route and integrated assistant', async () => {
