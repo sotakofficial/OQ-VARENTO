@@ -46,7 +46,7 @@ describe("OQ VARENTO Phase 4 policy guards", () => {
       repoUrl: "https://github.com/sotakofficial/OQ-VARENTO",
       branch: "feat/phase-4-owner-admin-security-console",
       commitSha: "0123456789abcdef0123456789abcdef01234567",
-      expiresAt: "2099-01-01T00:00:00.000Z",
+      expiresAt: "2026-12-26T12:00:00.000Z",
       signature: "c2lnbmVkLWFwcHJvdmFsLWRlbW8tY29udGVudC1ub3QtYS1yZWFsLXNpZw==",
       nowMs: Date.parse("2026-12-26T00:00:00.000Z"),
     };
