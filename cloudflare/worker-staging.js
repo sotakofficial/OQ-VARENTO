@@ -1,5 +1,6 @@
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
+import { isGlobalKillSwitchActive } from "./src/middleware/policy-and-auth.ts";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
