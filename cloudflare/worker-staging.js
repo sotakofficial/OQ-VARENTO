@@ -36,7 +36,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
  const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. اكتب تقريراً عربياً واضحاً بصيغة Markdown بالعناوين: الملخص التنفيذي، النتائج، الأدلة من الملفات، التوصيات، اختبارات القبول المطلوبة، والقيود. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. اذكر مسارات الملفات عند الاستشهاد، وافصل بين ما يثبته المصدر وما يحتاج اختباراً حياً. لا تخترع أدلة أو مسارات، ولا تتجاوز 6 نتائج.";
- const responseText=value=>{const content=value?.choices?.[0]?.message?.content??value?.response??value;return typeof content==="string"?content:JSON.stringify(content??"")};
+ const responseText=value=>{const content=value?.choices?.[0]?.message?.content;if(typeof content==="string")return content;if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:typeof part?.text==="string"?part.text:"").filter(Boolean).join("\n");if(content&&typeof content==="object"&&typeof content.text==="string")return content.text;if(typeof value?.response==="string")return value.response;if(typeof value==="string")return value;return ""};
  const parseJsonObject=value=>{
   let candidate=String(value||"").trim();
   const tick=String.fromCharCode(96);
@@ -45,7 +45,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   if(first<0||last<first)return null;
   try{return JSON.parse(candidate.slice(first,last+1))}catch{return null}
  };
- const raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:2600,temperature:0.1})).trim();
+ const raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:2600,temperature:0.1,chat_template_kwargs:{enable_thinking:false,clear_thinking:true}})).trim();
  let report=parseJsonObject(raw);
  if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations)){
   if(raw.length<180)throw new Error("github_read_audit_report_too_short");
