@@ -589,6 +589,11 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     assert.match(html, /installOwner/, name + ': install control');
     assert.match(html, /تثبيت تطبيق لوحة المالك/, name + ': visible install label');
     assert.match(html, /إضافة إلى الشاشة الرئيسية/, name + ': Android browser-menu fallback');
+    assert.ok(html.includes("manifestResponse=await fetch('/owner-app.webmanifest'"), name + ': install manifest diagnostic');
+    assert.ok(html.includes('navigator.serviceWorker.ready'), name + ': service worker readiness diagnostic');
+    assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
+    assert.match(html, /توقف تشغيل الصوت قبل اكتمال الرد/, name + ': speech interruption feedback');
+    assert.ok(html.includes('queue.push('), name + ': full reply speech chunking');
     assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
     assert.match(html, /navigator\.serviceWorker\.register/, name + ': service worker registration');
 
