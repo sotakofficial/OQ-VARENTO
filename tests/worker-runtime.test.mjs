@@ -561,7 +561,7 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
   for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
     const manifestResponse = await worker.fetch(ownerRequest('/owner-app.webmanifest', 'GET', undefined, cookie), mockOwnerEnv(), {});
     assert.equal(manifestResponse.status, 200, name + ': owner manifest');
-    assert.match(manifestResponse.headers.get('content-type') || '', /application\\/manifest\\+json/, name + ': manifest content type');
+    assert.match(manifestResponse.headers.get('content-type') || '', /application\/manifest\+json/, name + ': manifest content type');
     const manifest = await manifestResponse.json();
     assert.equal(manifest.id, '/owner/app', name + ': stable app id');
     assert.equal(manifest.start_url, '/owner/app', name + ': owner launch route');
@@ -574,9 +574,9 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     const appResponse = await worker.fetch(ownerRequest('/owner/app', 'GET', undefined, cookie), mockOwnerEnv(), {});
     assert.equal(appResponse.status, 200, name + ': owner app');
     const html = await appResponse.text();
-    assert.match(html, /href="\\/owner-app\\.webmanifest"/, name + ': owner-specific manifest link');
+    assert.match(html, /href="\/owner-app\.webmanifest"/, name + ': owner-specific manifest link');
     assert.match(html, /installOwner/, name + ': install control');
-    assert.match(html, /navigator\\.serviceWorker\\.register/, name + ': service worker registration');
+    assert.match(html, /navigator\.serviceWorker\.register/, name + ': service worker registration');
 
     const serviceWorker = await worker.fetch(new Request('https://example.test/owner/sw.js'), mockOwnerEnv(), {});
     assert.equal(serviceWorker.status, 200, name + ': owner service worker');
