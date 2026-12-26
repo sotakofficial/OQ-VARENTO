@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "OQ VARENTO — Owner Control",
   description: "Secure owner executive control panel",
-  manifest: "/manifest.json",
+  manifest: "/owner/manifest.json",
   applicationName: "OQ VARENTO Owner",
 };
 
