@@ -168,7 +168,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       env.DB.prepare("SELECT active,reason,updated_at FROM global_kill_state WHERE id=1").first<{ active: number; reason: string; updated_at: string }>(),
     ]);
     let billing: { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean } | null = null;
-    try { billing = billingPolicy?.value_json ? JSON.parse(billingPolicy.value_json) as typeof billing : null; } catch { billing = null; }
+    try { billing = billingPolicy?.value_json ? JSON.parse(billingPolicy.value_json) as { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean } : null; } catch { billing = null; }
     const findings = [
       { code: "AGENT_JOB_TENANT_SCOPE", severity: Number(jobScope?.count || 0) ? "critical" : "pass", count: Number(jobScope?.count || 0) },
       { code: "MANAGER_PROJECT_TENANT_SCOPE", severity: Number(assignmentScope?.count || 0) ? "critical" : "pass", count: Number(assignmentScope?.count || 0) },
