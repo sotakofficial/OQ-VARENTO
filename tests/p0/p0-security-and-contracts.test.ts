@@ -98,6 +98,37 @@ describe("P0 billing deny-by-default", () => {
 });
 
 describe("P0 signed repository approvals", () => {
+  it("accepts a correctly signed, unexpired, project-bound one-time approval and audits the decision", async () => {
+    const secret = "s".repeat(48);
+    const row = baseSignedRow({ employee_agent_id: "employee-a" });
+    const payload = JSON.stringify({
+      project_id: "project-a",
+      repo_url: "https://github.com/sotakofficial/OQ-VARENTO",
+      branch: "feat/p0",
+      commit_sha: "a".repeat(40),
+      expires_at: row.expires_at,
+      nonce: row.nonce,
+    });
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload)));
+    row.payload_sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signed = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+    row.signature_b64 = btoa(String.fromCharCode(...signed));
+    const { db, seen } = statementDb((sql) => {
+      if (sql.includes("owner_step_up_sessions")) return { verified_until: future };
+      if (sql.includes("repository_signed_approvals")) return row;
+      if (sql.includes("JOIN manager_assignments")) return { project_id: "project-a", employee_id: "employee-a" };
+      return null;
+    });
+    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: secret, APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, consumed: true, execution: "not_dispatched" });
+    expect(seen.some((sql) => sql.includes("SET used_at=?,consumed_at=?"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
+  });
+
   it("rejects an invalid HMAC signature", async () => {
     const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
       : sql.includes("repository_signed_approvals") ? baseSignedRow() : null);
