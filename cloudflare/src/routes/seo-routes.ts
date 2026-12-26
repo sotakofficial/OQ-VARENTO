@@ -128,7 +128,7 @@ export async function handlePublishedPageRoute(request: Request, env: SeoEnviron
     const title = typeof row.title === "string" && row.title.trim() ? row.title.trim().slice(0, 70) : "OQ VARENTO";
     const description = typeof row.description === "string" && row.description.trim() ? row.description.trim().slice(0, 300) : "صفحة عامة منشورة من OQ VARENTO.";
     const shell = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1>' + escapeHtml(title) + '</h1><p>' + escapeHtml(description) + '</p></main></body></html>';
-    const html = applyPublicSeoHtml(shell, { path, title, description, modifiedAt: row.modified_at ?? undefined }, true);
+    const html = applyPublicSeoHtml(shell, { path, title, description, ...(row.modified_at ? { modifiedAt: row.modified_at } : {}) }, true);
     return new Response(html, {
       status: 200,
       headers: {
