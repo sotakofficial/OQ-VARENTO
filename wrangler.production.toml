@@ -1,7 +1,8 @@
 name = "oq-varento-core"
 main = "cloudflare/worker-production.js"
 compatibility_date = "2026-12-24"
-workers_dev = true
+workers_dev = false
+routes = [{ pattern = "oqvarento.eu.org", custom_domain = true }]
 usage_model = "standard"
 
 [[d1_databases]]
@@ -26,3 +27,8 @@ binding = "AI"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
