@@ -118,7 +118,7 @@ export async function enforceCentralPolicy(env: P0Env, pathname: string): Promis
   if (paidOperation) {
     throw new P0PolicyError("billing_kill_lock_active", "Checkout, paid-provider activation and paid fallback are disabled throughout P0.", 423);
   }
-  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\/run/i.test(pathname)) {
+  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agents?\/(?:run|dispatch)|tasks?\/(?:run|dispatch)/i.test(pathname)) {
     throw new P0PolicyError("global_kill_switch_active", "Tool calls and router dispatch are stopped by the global kill switch.", 423);
   }
 }
