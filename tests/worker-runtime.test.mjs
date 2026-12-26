@@ -232,7 +232,7 @@ function mockUserMemoryEnv({ role = 'member', memories = [{ id: 'memory-1', memo
       async all(){if(sql.includes('FROM user_personal_memories'))return{results:memories};return{results:[]}},
       async run(){return{meta:{changes:1}}}
     };return statement},
-    async batch(statements){return statements.map(()=>({meta:{changes:1}))}
+    async batch(statements){return statements.map(()=>({meta:{changes:1}}))}
   };
   return{DB,calls};
 }
