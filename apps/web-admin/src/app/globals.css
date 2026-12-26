@@ -83,6 +83,10 @@ h3 { font-size:17px; margin:0; }
 .task-dispatch small,.muted { color:var(--muted); font-size:10px; }
 .task-dispatch select,.audit-toolbar input { width:100%; margin-top:10px; padding:10px; color:var(--text); background:#080E19; border:1px solid #2B3A51; border-radius:9px; font-size:12px; }
 .dispatch-row { gap:7px; flex-wrap:wrap; margin-top:10px; }
+.dispatch-log { display:grid; gap:8px; margin-top:10px; }
+.dispatch-entry { border:1px solid rgba(120,140,170,.15); background:#0A111E; border-radius:9px; padding:9px; }
+.dispatch-entry p { margin:0; color:#D2D9E5; font-size:11px; }
+.dispatch-entry small { color:var(--gold); font:9px system-ui,sans-serif; display:block; margin-top:7px; direction:ltr; text-align:right; }
 .dispatch-row span { color:#C6D0DF; background:#1A2537; padding:6px 8px; border-radius:7px; font:10px Inter,sans-serif; direction:ltr; }
 .employee-list { max-height:610px; overflow:auto; }
 .employee-row { display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid rgba(120,140,170,.11); }
