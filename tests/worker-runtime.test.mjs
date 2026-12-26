@@ -557,6 +557,37 @@ test('Arabic login page exposes a working password recovery form and both user r
 });
 
 
+test('owner control panel exposes a separately scoped installable PWA on both Workers', async () => {
+  for (const [name, worker, cookie] of [['staging', stagingWorker, '__Host-oqv_stage_session'], ['production', productionWorker, '__Host-oqv_prod_session']]) {
+    const manifestResponse = await worker.fetch(ownerRequest('/owner-app.webmanifest', 'GET', undefined, cookie), mockOwnerEnv(), {});
+    assert.equal(manifestResponse.status, 200, name + ': owner manifest');
+    assert.match(manifestResponse.headers.get('content-type') || '', /application\\/manifest\\+json/, name + ': manifest content type');
+    const manifest = await manifestResponse.json();
+    assert.equal(manifest.id, '/owner/app', name + ': stable app id');
+    assert.equal(manifest.start_url, '/owner/app', name + ': owner launch route');
+    assert.equal(manifest.scope, '/owner/', name + ': isolated owner scope');
+    assert.equal(manifest.display, 'standalone', name + ': standalone display');
+    assert.equal(manifest.lang, 'ar', name + ': Arabic language');
+    assert.equal(manifest.dir, 'rtl', name + ': RTL direction');
+    assert.ok(manifest.icons.some(icon => icon.src === '/icon.svg' && icon.purpose.includes('maskable')), name + ': install icon');
+
+    const appResponse = await worker.fetch(ownerRequest('/owner/app', 'GET', undefined, cookie), mockOwnerEnv(), {});
+    assert.equal(appResponse.status, 200, name + ': owner app');
+    const html = await appResponse.text();
+    assert.match(html, /href="\\/owner-app\\.webmanifest"/, name + ': owner-specific manifest link');
+    assert.match(html, /installOwner/, name + ': install control');
+    assert.match(html, /navigator\\.serviceWorker\\.register/, name + ': service worker registration');
+
+    const serviceWorker = await worker.fetch(new Request('https://example.test/owner/sw.js'), mockOwnerEnv(), {});
+    assert.equal(serviceWorker.status, 200, name + ': owner service worker');
+    assert.match(serviceWorker.headers.get('content-type') || '', /javascript/, name + ': service worker content type');
+    assert.match(await serviceWorker.text(), /skipWaiting/, name + ': service worker lifecycle');
+  }
+
+  const anonymousManifest = await stagingWorker.fetch(new Request('https://example.test/owner-app.webmanifest'), mockOwnerEnv(), {});
+  assert.equal(anonymousManifest.status, 404, 'owner manifest must not disclose owner app metadata to anonymous requests');
+});
+
 test('owner app route serves the integrated owner dashboard and AI chat shell', async () => {
   const response = await stagingWorker.fetch(ownerRequest('/owner/app'), mockOwnerEnv(), {});
   assert.equal(response.status, 200);
