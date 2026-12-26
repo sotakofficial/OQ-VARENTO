@@ -1733,6 +1733,6 @@ test('GitHub read-only audit uses public GET-only repository evidence without a 
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
   const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-1",title:"مراجعة محرك الموظفين",description:"مراجعة بنية المحرك"},{name:"مهندس البرمجيات",role:"software_engineering"},"");
-  assert.equal(result.read_only,true);assert.equal(result.source_commit_sha,"a".repeat(40));assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization"));
+  assert.equal(result.read_only,true);assert.equal(result.source_commit_sha,"a".repeat(40));assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization")));
  }finally{globalThis.fetch=originalFetch}
 });
