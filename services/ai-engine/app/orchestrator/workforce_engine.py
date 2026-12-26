@@ -362,8 +362,11 @@ async def require_trusted_principal(request: Request) -> dict[str, str]:
     principal = getattr(request.state, "principal", None)
     if not isinstance(principal, dict):
         raise HTTPException(status_code=401, detail="AUTHENTICATED_SERVER_PRINCIPAL_REQUIRED")
-    if principal.get("issuer") not in {"oq-owner-auth", "oq-personal-auth"}:
-        raise HTTPException(status_code=401, detail="UNTRUSTED_SESSION_ISSUER")
+    issuer = principal.get("issuer")
+    audience = principal.get("audience")
+    expected_audience = "oq-owner-apps" if issuer == "oq-owner-auth" else "oq-user-apps"
+    if issuer not in {"oq-owner-auth", "oq-user-auth"} or audience != expected_audience:
+        raise HTTPException(status_code=401, detail="UNTRUSTED_SESSION_ISSUER_AUDIENCE")
     if not principal.get("tenant_id") or not principal.get("principal_id"):
         raise HTTPException(status_code=401, detail="INCOMPLETE_AUTHENTICATED_PRINCIPAL")
     return principal
@@ -374,7 +377,7 @@ async def enable_kill_switch(
     payload: KillSwitchRequest,
     principal: dict[str, str] = Depends(require_trusted_principal),
 ) -> dict[str, str]:
-    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-admin" and principal.get("mfa_verified") == "true"
+    owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-apps" and principal.get("mfa_verified") == "true"
     employee_allowed = principal.get("employee_code") == "EMP-023" and principal.get("capability_security_kill_switch") == "true"
     if not (owner_mfa or employee_allowed):
         raise HTTPException(status_code=403, detail="KILL_SWITCH_REQUIRES_OWNER_MFA_OR_AUTHORIZED_EMP023")
@@ -411,3 +414,8 @@ async def run_workforce(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/health/ready")
+async def health_ready() -> dict[str, object]:
+    return {"ok": True, "service": "oq-varento-ai-engine", "feature_state": "SANDBOX_MOCK", "billing_kill_lock": True, "paid_fallback": False}
