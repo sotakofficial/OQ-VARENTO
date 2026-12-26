@@ -94,10 +94,21 @@ export default function OwnerAdminPage() {
   const [killSwitchMessage, setKillSwitchMessage] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [selectedTask, setSelectedTask] = useState("راجع ثغرات الأمان في المشروع وجهّز خطة رقع على Staging فقط.");
+  const [dispatchLog, setDispatchLog] = useState<Array<{ time: string; task: string; assignees: string[]; state: string }>>([]);
   const [auditFilter, setAuditFilter] = useState("");
 
   const activeCount = useMemo(() => employees.filter((item) => item.status === "ACTIVE").length, [employees]);
   const filteredAudit = audit.filter((item) => [item.id, item.actor, item.action, item.result].join(" ").toLowerCase().includes(auditFilter.toLowerCase()));
+
+  function previewDispatch() {
+    const assignees = selectedTask.includes("ثغرات")
+      ? ["EMP-014", "EMP-023-SEC-PATCHER", "EMP-013"]
+      : selectedTask.includes("اختبارات")
+        ? ["EMP-004", "EMP-013", "EMP-005"]
+        : ["EMP-021", "EMP-022", "EMP-005"];
+    setDispatchLog((current) => [{ time: new Date().toISOString(), task: selectedTask, assignees, state: "SANDBOX_MOCK · OWNER APPROVAL REQUIRED" }, ...current]);
+    appendAudit("OWNER EXECUTIVE DIRECTOR (PREVIEW)", "Proposed employee task distribution", assignees.join(", "));
+  }
 
   function appendAudit(actor: string, action: string, result: string) {
     setAudit((current) => [{
@@ -275,8 +286,16 @@ export default function OwnerAdminPage() {
               <option>راجع اختبارات القبول وتعارضات المعمارية.</option>
               <option>حلل مخاطر الاعتمادية وخطة التراجع.</option>
             </select>
-            <div className="dispatch-row"><span>EMP-014 · Security Operations</span><span>EMP-023 · Security Patcher</span><span>EMP-013 · QA</span></div>
-            <p className="muted">{selectedTask}</p>
+            <button className="button button--quiet" type="button" onClick={previewDispatch}>محاكاة توزيع المهمة على الموظفين</button>
+            <div className="dispatch-log">
+              {dispatchLog.length === 0 ? <p className="muted">لا توجد عمليات توزيع مسجلة في هذه الجلسة.</p> : dispatchLog.map((entry, index) => (
+                <div className="dispatch-entry" key={index}>
+                  <p>{entry.task}</p>
+                  <div className="dispatch-row">{entry.assignees.map((id) => <span key={id}>{id}</span>)}</div>
+                  <small>{new Date(entry.time).toLocaleTimeString("ar-EG")} · {entry.state}</small>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
