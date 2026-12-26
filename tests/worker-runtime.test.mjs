@@ -1311,6 +1311,7 @@ test('scheduled tasks require manager preflight before employee execution when a
  assert.match(source, /manager_delegated/);
  assert.match(source, /assigned_manager_unavailable/);
  assert.match(source, /UPDATE manager_assignments SET status='running',instructions/);
+ assert.match(source, /UPDATE manager_assignments SET status=\?,updated_at=\? WHERE task_id=\? AND tenant_id=\? AND status='running'/);
 });
 
 test('manual owner task execution reuses the manager-first scheduled pipeline', async () => {
