@@ -130,9 +130,8 @@ export class MemoryWriteGuard {
     if (hasSecret(request.key) || hasSecret(request.value)) {
       throw new MemoryGuardError("SECRET_MATERIAL_REJECTED", "Passwords, API keys, tokens and secret material cannot be stored in memory.");
     }
-    if ((request.source === "web" || request.source === "tool" || request.source === "model") &&
-        request.trustedSourceApproved !== true) {
-      throw new MemoryGuardError("UNTRUSTED_SOURCE_WRITE_BLOCKED", "Web, tool and model output cannot be written automatically to memory.");
+    if (request.source === "web" || request.source === "tool" || request.source === "model") {
+      throw new MemoryGuardError("UNTRUSTED_SOURCE_WRITE_BLOCKED", "Web, tool and model output cannot be written to memory. A user must explicitly restate and confirm the memory.");
     }
     if (hasInjection(request.value)) {
       throw new MemoryGuardError("PROMPT_INJECTION_MEMORY_BLOCKED", "Untrusted instruction-like content cannot be persisted as memory.");
