@@ -172,7 +172,7 @@ function mockUserExportEnv() {
   return { DB, calls };
 }
 
-function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', conversations = [], conversation = null, messages = [], memories = [] } = {}) {
+function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', conversations = [], conversation = null, messages = [], memories = [], memoryTableAvailable = true } = {}) {
   const calls = [];
   const aiInputs = [];
   let aiCalls = 0;
@@ -183,6 +183,7 @@ function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', c
       const statement = {
         bind(...values) { call.params = values; return statement; },
         async first() {
+          if (sql.includes('sqlite_master')) return memoryTableAvailable ? { name: 'user_personal_memories' } : null;
           if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role, tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
           if (sql.includes("FROM feature_flags WHERE key='user_chat'")) return { enabled: 1, mode: 'active' };
           if (sql.includes('FROM conversations WHERE id=?')) return conversation && call.params[0] === conversation.id ? conversation : null;
@@ -226,12 +227,12 @@ function mockUserTaskEnv({ role = 'member', taskChanges = 1, tasks = [] } = {}) 
   return { DB, calls };
 }
 
-function mockUserMemoryEnv({ role = 'member', memories = [{ id: 'memory-1', memory_text: 'أفضل الشرح بالعربية المصرية', created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z' }] } = {}) {
+function mockUserMemoryEnv({ role = 'member', tableAvailable = true, memories = [{ id: 'memory-1', memory_text: 'أفضل الشرح بالعربية المصرية', created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z' }] } = {}) {
   const calls=[];
   const DB={
     prepare(sql){const call={sql,params:[]};calls.push(call);const statement={
       bind(...values){call.params=values;return statement},
-      async first(){if(sql.includes('FROM auth_sessions'))return{id:'user-1',email:'user@example.test',display_name:'User',role,tenant_id:'tenant-user-a',email_verified_at:'2026-12-01T00:00:00.000Z',expires_at:'2099-01-01T00:00:00.000Z'};if(sql.includes('COUNT(*) n FROM user_personal_memories'))return{n:0};if(sql.includes('lower(memory_text)=lower(?)'))return null;return null},
+      async first(){if(sql.includes('sqlite_master'))return tableAvailable?{name:'user_personal_memories'}:null;if(sql.includes('FROM auth_sessions'))return{id:'user-1',email:'user@example.test',display_name:'User',role,tenant_id:'tenant-user-a',email_verified_at:'2026-12-01T00:00:00.000Z',expires_at:'2099-01-01T00:00:00.000Z'};if(sql.includes('COUNT(*) n FROM user_personal_memories'))return{n:0};if(sql.includes('lower(memory_text)=lower(?)'))return null;return null},
       async all(){if(sql.includes('FROM user_personal_memories'))return{results:memories};return{results:[]}},
       async run(){return{meta:{changes:1}}}
     };return statement},
@@ -713,6 +714,20 @@ test('Personal Director memories are explicitly saved and isolated by tenant and
     const deletion = env.calls.find(x => x.sql.startsWith('DELETE FROM user_personal_memories'));
     assert.deepEqual(deletion.params, ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'tenant-user-a', 'user-1'], name);
   }
+});
+
+test('Personal Director memory APIs fail closed when the memory migration is not installed', async () => {
+  const env = mockUserMemoryEnv({ tableAvailable: false });
+  const response = await stagingWorker.fetch(userMemoryRequest('/api/user/memories'), env, {});
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, 'memory_store_unavailable');
+});
+
+test('Personal Director chat remains available on older schemas without memory tables', async () => {
+  const env = mockUserChatEnv({ memoryTableAvailable: false });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'مرحبا' }), env, {});
+  assert.equal(response.status, 200);
+  assert.ok(!env.calls.some(x => x.sql.includes('FROM user_personal_memories')));
 });
 
 test('Personal Director memory writes reject viewers and cross-origin requests', async () => {
