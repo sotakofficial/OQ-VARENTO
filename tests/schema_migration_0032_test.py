@@ -100,7 +100,7 @@ class Migration0032Tests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "manager_assignment_scope_mismatch"):
             self.db.execute("INSERT INTO manager_assignments(id,tenant_id,project_id,employee_agent_id,status) VALUES('assignment-cross','tenant-a','project-b','employee-a','queued')")
 
-    def test_memory_and_assignment_writes_require_the_same_tenant_project_employee(self):
+    def test_employee_memory_records_require_the_same_tenant_project_employee(self):
         self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-ok','tenant-a','project-a','employee-a')")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_record_triple_scope_mismatch"):
             self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-cross','tenant-a','project-a','employee-b')")
