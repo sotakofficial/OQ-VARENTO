@@ -61,19 +61,19 @@ class Migration0031Tests(unittest.TestCase):
         rows = self.db.execute("SELECT tenant_id,issuer,audience,allowed_algorithms_json,enabled FROM auth_trust_policies WHERE session_surface='owner' ORDER BY tenant_id").fetchall()
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0][1:4], ("oq-owner-auth","oq-owner-apps",'["HS256"]'))
-        self.assertEqual(rows[0][4], 0)
+        self.assertEqual(rows[0][4], 1)
 
     def test_mfa_credentials_are_disabled_until_confirmed(self):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM owner_mfa_credentials WHERE enabled=1").fetchone()[0], 0)
-        self.assertIn("last_totp_step", {row[1] for row in self.db.execute("PRAGMA table_info(owner_mfa_credentials)")})
+        self.assertIn("last_used_counter", {row[1] for row in self.db.execute("PRAGMA table_info(owner_mfa_credentials)")})
 
     def test_global_kill_state_defaults_inactive_and_audit_is_durable(self):
         self.assertEqual(self.db.execute("SELECT active FROM global_kill_state WHERE id=1").fetchone()[0], 0)
-        self.db.execute("INSERT INTO audit_logs(id,tenant_id,event_type,resource_type,details_json) VALUES('log1','t1','test','system','{}')")
+        self.db.execute("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,details_json) VALUES('log1','t1','u1','test','system','{}')")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_logs WHERE tenant_id='t1'").fetchone()[0], 1)
 
     def test_audit_logs_are_append_only(self):
-        self.db.execute("INSERT INTO audit_logs(id,tenant_id,event_type,resource_type,details_json) VALUES('log2','t1','test','system','{}')")
+        self.db.execute("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,details_json) VALUES('log2','t1','u1','test','system','{}')")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
             self.db.execute("UPDATE audit_logs SET details_json='{}' WHERE id='log2'")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
