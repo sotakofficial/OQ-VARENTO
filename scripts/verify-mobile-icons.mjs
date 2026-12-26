@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 const assets = [
   ["apps/mobile-user/assets/icon.png",1024,1024],
+  ["apps/mobile-user/assets/icon-192.png",192,192],
   ["apps/mobile-user/assets/adaptive-icon.png",1024,1024],
   ["apps/mobile-user/assets/splash.png",512,512],
   ["apps/mobile-admin/assets/icon.png",1024,1024],
+  ["apps/mobile-admin/assets/icon-192.png",192,192],
   ["apps/mobile-admin/assets/adaptive-icon.png",1024,1024],
   ["apps/mobile-admin/assets/splash.png",512,512]
 ];

@@ -23,7 +23,7 @@
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#070A12" }
     },
-    "web": { "bundler": "metro", "name": "OQ VARENTO", "shortName": "OQ VARENTO", "themeColor": "#070A12", "backgroundColor": "#070A12" },
+    "web": { "bundler": "metro", "favicon": "./assets/icon-192.png", "name": "OQ VARENTO", "shortName": "OQ VARENTO", "themeColor": "#070A12", "backgroundColor": "#070A12" },
     "extra": {
       "brand": { "background": "#070A12", "accent": "#D4AF37" },
       "auth": { "issuer": "oq-user-auth", "audience": "oq-user-apps", "storageNamespace": "oq:user:" },
