@@ -83,4 +83,4 @@ Production and staging are separate databases. Never copy credentials, sessions,
 - The exact 46 provider catalog entries are seeded in the requested order, all as `unverified`, pricing `unknown`, and globally disabled. No provider is connected or represented as free.
 - Secret values are never stored in D1; only opaque secret-manager references are modeled.
 - The migration has automated SQLite execution and cross-tenant negative tests in `tests/schema_migration_0029_test.py`; TypeScript API request parsers have Vitest coverage.
-- **Not yet applied to Staging or Production.** Apply to Staging only after the Phase 2 PR CI passes and a migration review confirms compatibility with the live schema. Production remains unchanged.
+- **Applied to Staging D1 on 2026-12-26 after CI passed.** Read-back confirms schema version 29, 91 tables, 104 triggers, and 46 ordered unverified catalog rows. Production remains unchanged.
