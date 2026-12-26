@@ -31,8 +31,8 @@ jobs:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
         run: docker compose -f infra/docker/docker-compose.yml config --quiet
-      - name: Validate Phase 5 workforce engine Python syntax
-        run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py
+      - name: Validate AI engine and tenant-scoped worker Python syntax
+        run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py services/workers/worker.py
       - name: Validate additive D1 migrations and tenant isolation
         run: |
           python3 tests/schema_migration_0029_test.py
