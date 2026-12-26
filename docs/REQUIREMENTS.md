@@ -78,3 +78,13 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 
 
 - **Memory schema compatibility:** PR #116 ensures chat remains functional before migration 0028 is installed, while memory CRUD reports a clear unavailable state instead of failing the chat. The 1,000-character UI limit is backed by a 4 KiB request-body limit.
+
+
+## OWNER-PWA-01 — Installable owner control-panel application
+
+- The owner control panel is a separate installable PWA from the end-user application.
+- Its authenticated manifest must use the stable app ID and launch route `/owner/app`, with scope `/owner/`, Arabic RTL metadata, standalone display, and the project square icon.
+- The owner app must register its service worker only for the `/owner/` scope. Owner pages and authenticated API responses must remain network-only; do not cache private owner data for offline use.
+- The owner app screen must expose an install action when the browser provides `beforeinstallprompt`, and a clear browser-menu fallback when it does not.
+- Automated acceptance must cover both Staging and generated Production Worker sources: authenticated manifest success, anonymous manifest denial, app-to-manifest association, install control, service-worker registration and script response, and scope isolation.
+- Device acceptance remains required on Android Chrome: sign in, open `/owner/app`, install from the in-app prompt or browser menu, launch from the home screen, verify the owner session, and confirm logout/re-authentication still works.
