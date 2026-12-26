@@ -103,8 +103,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
   if (url.pathname === "/api/v1/owner/auth/mfa/totp/enroll") {
     if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
     const enrollment = await beginTotpEnrollment(env, principal);
-    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_started','mfa_credential','totp-primary',?,?)")
-      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ method: "totp", status: "pending" })).run();
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_started','mfa_credential','totp-primary',?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), method: "totp", status: "pending" })).run();
     return safeJson(enrollment, 201);
   }
   if (url.pathname === "/api/v1/owner/auth/mfa/totp/confirm") {
@@ -112,8 +112,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     let body: { code?: unknown };
     try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
     const stepUpVerifiedUntil = await confirmTotpEnrollment(env, principal, String(body.code || ""));
-    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_confirmed','mfa_credential','totp-primary',?,?)")
-      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ method: "totp", verified_until: stepUpVerifiedUntil })).run();
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_confirmed','mfa_credential','totp-primary',?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), method: "totp", verified_until: stepUpVerifiedUntil })).run();
     return safeJson({ ok: true, stepUpVerifiedUntil });
   }
   if (url.pathname === "/api/v1/owner/auth/step-up/challenge") {
@@ -126,8 +126,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     let proof: Record<string, unknown>;
     try { proof = await request.json() as Record<string, unknown>; } catch { return safeJson({ error: "invalid_json" }, 400); }
     const stepUpVerifiedUntil = await verifyOwnerStepUp(env, principal, proof);
-    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_step_up_verified','auth_session',?,?,?)")
-      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, principal.auth_session_id, request.headers.get("CF-Ray"), JSON.stringify({ method: proof.type, verified_until: stepUpVerifiedUntil })).run();
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_step_up_verified','auth_session',?,?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, principal.auth_session_id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), method: proof.type, verified_until: stepUpVerifiedUntil })).run();
     return safeJson({ ok: true, stepUpVerifiedUntil });
   }
   if (url.pathname === "/api/v1/owner/policies/billing-lock") {
@@ -145,8 +145,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       .bind(JSON.stringify(policy), new Date().toISOString()).run();
     await env.DB.prepare("UPDATE agent_runtime_controls SET billing_kill_lock_enabled=1,billing_lock_reason='owner_enforced_p0',updated_by=?,updated_at=?")
       .bind(principal.id, new Date().toISOString()).run();
-    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'billing_kill_lock_enforced','policy','billing',?,?)")
-      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify(policy)).run();
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'billing_kill_lock_enforced','policy','billing',?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), ...policy })).run();
     return safeJson({ ok: true, billingKillLock: true, allowPaidFallback: false });
   }
   if (url.pathname === "/api/v1/owner/security/scan") {
@@ -168,8 +168,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       { code: "BILLING_KILL_LOCK", severity: "pass", billingKillLock: true, allowPaidFallback: false },
     ];
     if (request.method === "POST") {
-      await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_security_scan_completed','security_scan','p0',?,?)")
-        .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ findings })).run();
+      await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_security_scan_completed','security_scan','p0',?)")
+        .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), findings })).run();
     }
     return safeJson({ generatedAt: new Date().toISOString(), status: findings.some((item) => item.severity === "critical") ? "findings_require_action" : "completed", findings });
   }
