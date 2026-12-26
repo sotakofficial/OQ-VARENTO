@@ -211,7 +211,6 @@ export async function confirmTotpEnrollment(env: P0Env, principal: Authenticated
   const secret = await decryptTotpSecret(credential.totp_secret_ciphertext, env);
   const acceptedStep = await verifyTotp(secret, code);
   if (acceptedStep === null) throw new P0PolicyError("totp_enrollment_code_invalid", "The supplied TOTP code is invalid.", 401);
-  const now = new Date().toISOString();
   const result = await env.DB.prepare("UPDATE owner_mfa_credentials SET enabled=1,last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=0")
     .bind(acceptedStep, credential.id, principal.tenant_id, principal.id).run();
   if (result.meta?.changes !== 1) throw new P0PolicyError("totp_enrollment_race", "TOTP enrollment changed concurrently; restart enrollment.", 409);
@@ -297,8 +296,9 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   const consumed = await env.DB.prepare("UPDATE owner_step_up_challenges SET consumed_at=? WHERE id=? AND tenant_id=? AND user_id=? AND consumed_at IS NULL AND expires_at>?")
     .bind(now, challengeId, principal.tenant_id, principal.id, now).run();
   if (consumed.meta?.changes !== 1) throw new P0PolicyError("webauthn_challenge_replayed", "WebAuthn challenge was already consumed.", 409);
-  await env.DB.prepare("UPDATE owner_mfa_credentials SET sign_count=?,updated_at=? WHERE id=? AND tenant_id=? AND user_id=?")
-    .bind(signCount, now, credential.id, principal.tenant_id, principal.id).run();
+  const counterUpdate = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND (last_used_counter IS NULL OR last_used_counter<?)")
+    .bind(signCount, credential.id, principal.tenant_id, principal.id, signCount).run();
+  if (counterUpdate.meta?.changes !== 1) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter was concurrently consumed.", 409);
   return persistStepUp(env, principal, "webauthn");
 }
 
