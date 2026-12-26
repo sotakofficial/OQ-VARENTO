@@ -77,26 +77,25 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
   if (!(await crypto.subtle.verify("HMAC", key, signature, signed))) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
 
   const session = await env.DB.prepare(
-    "SELECT u.id,u.email,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id AND m.tenant_id=s.tenant_id WHERE s.id=? AND s.user_id=? AND s.tenant_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'"
-  ).bind(claims.sid, claims.sub, claims.tenant_id, new Date().toISOString()).first<{
-    id: string; email: string; role: string; tenant_id: string; auth_session_id: string; expires_at: string;
+    "SELECT u.id,u.email,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at,s.issuer,s.audience FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id AND m.tenant_id=s.tenant_id WHERE s.id=? AND s.user_id=? AND s.tenant_id=? AND s.issuer=? AND s.audience=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'"
+  ).bind(claims.sid, claims.sub, claims.tenant_id, issuer, audience, new Date().toISOString()).first<{
+    id: string; email: string; role: string; tenant_id: string; auth_session_id: string; expires_at: string; issuer: string; audience: string;
   }>();
   if (!session) throw new P0PolicyError("session_not_active", "The backing D1 session is missing, expired, revoked or outside this tenant.", 401);
   if (surface === "owner" && session.role !== "owner") throw new P0PolicyError("owner_role_required", "An owner membership is required.", 403);
   if (surface === "user" && !["owner", "admin", "member", "viewer"].includes(session.role)) throw new P0PolicyError("user_role_required", "A valid user membership is required.", 403);
 
-  if (surface === "owner") {
-    const policy = await env.DB.prepare(
-      "SELECT issuer,audience,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds,enabled FROM auth_trust_policies WHERE tenant_id=? AND session_surface='owner' LIMIT 1"
-    ).bind(session.tenant_id).first<{ issuer: string; audience: string; allowed_algorithms_json: string; max_token_age_seconds: number; clock_skew_seconds: number; enabled: number }>();
-    let algorithms: string[] = [];
-    try { algorithms = JSON.parse(policy?.allowed_algorithms_json || "[]") as string[]; } catch { algorithms = []; }
-    if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience || !algorithms.includes("HS256")) {
-      throw new P0PolicyError("owner_auth_trust_policy_disabled", "Owner authentication is blocked until an enabled D1 auth_trust_policies record explicitly trusts this issuer, audience and algorithm.", 403);
-    }
-    if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
-      throw new P0PolicyError("owner_token_too_old", "Owner JWT exceeds the configured D1 trust-policy token age.", 401);
-    }
+  const trustSurface = surface === "owner" ? "owner" : "personal";
+  const policy = await env.DB.prepare(
+    "SELECT issuer,audience,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds,enabled FROM auth_trust_policies WHERE tenant_id=? AND session_surface=? LIMIT 1"
+  ).bind(session.tenant_id, trustSurface).first<{ issuer: string; audience: string; allowed_algorithms_json: string; max_token_age_seconds: number; clock_skew_seconds: number; enabled: number }>();
+  let algorithms: string[] = [];
+  try { algorithms = JSON.parse(policy?.allowed_algorithms_json || "[]") as string[]; } catch { algorithms = []; }
+  if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience || !algorithms.includes("HS256")) {
+    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and verified algorithm.", 403);
+  }
+  if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
+    throw new P0PolicyError("jwt_too_old_for_trust_policy", "JWT exceeds the D1 trust-policy token age.", 401);
   }
   return { id: session.id, tenant_id: session.tenant_id, role: session.role, email: session.email, issuer, audience, auth_session_id: session.auth_session_id, token_iat: claims.iat! };
 }
@@ -126,9 +125,10 @@ export async function isGlobalKillSwitchActive(env: P0Env): Promise<boolean> {
 }
 
 export async function assertFreshOwnerStepUp(env: P0Env, principal: AuthenticatedPrincipal): Promise<void> {
+  const tokenHash = Array.from(await sha256(enc.encode(principal.auth_session_id))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const row = await env.DB.prepare(
-    "SELECT verified_until FROM owner_step_up_sessions WHERE tenant_id=? AND user_id=? AND auth_session_id=? AND verified_until>?"
-  ).bind(principal.tenant_id, principal.id, principal.auth_session_id, new Date().toISOString()).first<{ verified_until: string }>();
+    "SELECT expires_at FROM owner_step_up_sessions WHERE tenant_id=? AND user_id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?"
+  ).bind(principal.tenant_id, principal.id, tokenHash, new Date().toISOString()).first<{ expires_at: string }>();
   if (!row) throw new P0PolicyError("step_up_required", "A fresh server-verified owner TOTP or WebAuthn assertion is required.", 403);
 }
 
@@ -198,22 +198,22 @@ export async function beginTotpEnrollment(env: P0Env, principal: AuthenticatedPr
   const secretBytes = crypto.getRandomValues(new Uint8Array(20));
   const secret = base32Encode(secretBytes);
   const ciphertext = await encryptTotpSecret(secretBytes, env);
-  await env.DB.prepare("INSERT INTO owner_mfa_credentials(id,tenant_id,user_id,method,credential_id,secret_ciphertext,enabled) VALUES(?,?,?,'totp','totp-primary',?,0) ON CONFLICT(tenant_id,user_id,method,credential_id) DO UPDATE SET secret_ciphertext=excluded.secret_ciphertext,enabled=0,last_totp_step=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+  await env.DB.prepare("INSERT INTO owner_mfa_credentials(id,tenant_id,user_id,credential_type,credential_id,totp_secret_ciphertext,enabled) VALUES(?,?,?,'totp','totp-primary',?,0) ON CONFLICT(tenant_id,user_id,credential_type,credential_id) DO UPDATE SET totp_secret_ciphertext=excluded.totp_secret_ciphertext,enabled=0,last_used_counter=NULL")
     .bind(crypto.randomUUID(), principal.tenant_id, principal.id, ciphertext).run();
   const label = encodeURIComponent("OQ VARENTO:" + principal.email);
   const issuer = encodeURIComponent("OQ VARENTO");
   return { secret, otpauthUrl: "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + issuer + "&algorithm=SHA1&digits=6&period=30" };
 }
 export async function confirmTotpEnrollment(env: P0Env, principal: AuthenticatedPrincipal, code: string): Promise<string> {
-  const credential = await env.DB.prepare("SELECT id,secret_ciphertext FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND method='totp' AND credential_id='totp-primary' AND enabled=0 LIMIT 1")
-    .bind(principal.tenant_id, principal.id).first<{ id: string; secret_ciphertext: string }>();
+  const credential = await env.DB.prepare("SELECT id,totp_secret_ciphertext FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND credential_id='totp-primary' AND enabled=0 LIMIT 1")
+    .bind(principal.tenant_id, principal.id).first<{ id: string; totp_secret_ciphertext: string }>();
   if (!credential) throw new P0PolicyError("totp_enrollment_not_pending", "There is no pending TOTP enrollment for this owner.", 409);
-  const secret = await decryptTotpSecret(credential.secret_ciphertext, env);
+  const secret = await decryptTotpSecret(credential.totp_secret_ciphertext, env);
   const acceptedStep = await verifyTotp(secret, code);
   if (acceptedStep === null) throw new P0PolicyError("totp_enrollment_code_invalid", "The supplied TOTP code is invalid.", 401);
   const now = new Date().toISOString();
-  const result = await env.DB.prepare("UPDATE owner_mfa_credentials SET enabled=1,last_totp_step=?,updated_at=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=0")
-    .bind(acceptedStep, now, credential.id, principal.tenant_id, principal.id).run();
+  const result = await env.DB.prepare("UPDATE owner_mfa_credentials SET enabled=1,last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=0")
+    .bind(acceptedStep, credential.id, principal.tenant_id, principal.id).run();
   if (result.meta?.changes !== 1) throw new P0PolicyError("totp_enrollment_race", "TOTP enrollment changed concurrently; restart enrollment.", 409);
   return persistStepUp(env, principal, "totp");
 }
@@ -236,17 +236,17 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   if (method === "totp") {
     const code = String(proof.code || "");
     if (!/^\d{6,8}$/.test(code)) throw new P0PolicyError("totp_proof_invalid", "A numeric RFC 6238 TOTP code is required.", 401);
-    const credential = await env.DB.prepare("SELECT id,secret_ciphertext,last_totp_step FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND method='totp' AND enabled=1 LIMIT 1")
-      .bind(principal.tenant_id, principal.id).first<{ id: string; secret_ciphertext: string; last_totp_step: number | null }>();
+    const credential = await env.DB.prepare("SELECT id,totp_secret_ciphertext,last_used_counter FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND enabled=1 LIMIT 1")
+      .bind(principal.tenant_id, principal.id).first<{ id: string; totp_secret_ciphertext: string; last_used_counter: number | null }>();
     if (!credential) throw new P0PolicyError("totp_not_enrolled", "No active owner TOTP credential is enrolled.", 403);
     const secret = await decryptTotpSecret(credential.secret_ciphertext, env);
     const acceptedStep = await verifyTotp(secret, code);
-    if (acceptedStep === null || (credential.last_totp_step !== null && acceptedStep <= Number(credential.last_totp_step))) {
+    if (acceptedStep === null || (credential.last_used_counter !== null && acceptedStep <= Number(credential.last_used_counter))) {
       throw new P0PolicyError("totp_invalid_or_replayed", "TOTP is invalid, expired or has already been used.", 401);
     }
     const now = new Date().toISOString();
-    const update = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_totp_step=?,updated_at=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=1 AND (last_totp_step IS NULL OR last_totp_step<?)")
-      .bind(acceptedStep, now, credential.id, principal.tenant_id, principal.id, acceptedStep).run();
+    const update = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=1 AND (last_used_counter IS NULL OR last_used_counter<?)")
+      .bind(acceptedStep, credential.id, principal.tenant_id, principal.id, acceptedStep).run();
     if (update.meta?.changes !== 1) throw new P0PolicyError("totp_replay_rejected", "TOTP was concurrently used or replayed.", 409);
     return persistStepUp(env, principal, "totp");
   }
@@ -269,8 +269,8 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   const rawChallenge = decodeBase64Url(clientData.challenge);
   const challengeHash = Array.from(await sha256(rawChallenge)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
   if (challengeHash !== challengeRow.challenge_hash) throw new P0PolicyError("webauthn_challenge_mismatch", "WebAuthn challenge does not match the issued server challenge.", 401);
-  const credential = await env.DB.prepare("SELECT id,public_key_spki_b64,algorithm,sign_count FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND method='webauthn' AND credential_id=? AND enabled=1 LIMIT 1")
-    .bind(principal.tenant_id, principal.id, credentialId).first<{ id: string; public_key_spki_b64: string; algorithm: string; sign_count: number }>();
+  const credential = await env.DB.prepare("SELECT id,public_key_jwk,credential_id FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='webauthn' AND credential_id=? AND enabled=1 LIMIT 1")
+    .bind(principal.tenant_id, principal.id, credentialId).first<{ id: string; public_key_jwk: string; credential_id: string }>();
   if (!credential) throw new P0PolicyError("webauthn_credential_unknown", "WebAuthn credential is not enrolled for this owner.", 401);
   const authenticatorData = decodeBase64Url(authDataText);
   if (authenticatorData.length < 37) throw new P0PolicyError("webauthn_authenticator_data_invalid", "WebAuthn authenticator data is too short.", 401);
@@ -279,13 +279,17 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   const flags = authenticatorData[32]!;
   if ((flags & 0x01) === 0 || (flags & 0x04) === 0) throw new P0PolicyError("webauthn_user_presence_or_verification_required", "WebAuthn requires both user presence and user verification.", 401);
   const signCount = new DataView(authenticatorData.buffer, authenticatorData.byteOffset, authenticatorData.byteLength).getUint32(33, false);
-  if (Number(credential.sign_count) > 0 && signCount <= Number(credential.sign_count)) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter did not advance.", 401);
+  const storedCredential = await env.DB.prepare("SELECT last_used_counter FROM owner_mfa_credentials WHERE id=? AND tenant_id=? AND user_id=?").bind(credential.id, principal.tenant_id, principal.id).first<{ last_used_counter: number | null }>();
+  if (Number(storedCredential?.last_used_counter || 0) > 0 && signCount <= Number(storedCredential?.last_used_counter || 0)) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter did not advance.", 401);
   const clientHash = await sha256(enc.encode(clientDataText));
   const signedData = new Uint8Array(authenticatorData.length + clientHash.length);
   signedData.set(authenticatorData); signedData.set(clientHash, authenticatorData.length);
-  const publicKey = await crypto.subtle.importKey("spki", decodeBase64Url(credential.public_key_spki_b64), credential.algorithm === "ES256" ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  let jwk: JsonWebKey;
+  try { jwk = JSON.parse(credential.public_key_jwk) as JsonWebKey; } catch { throw new P0PolicyError("webauthn_public_key_invalid", "Stored WebAuthn public key is not valid JWK.", 503); }
+  const algorithm = jwk.kty === "RSA" ? "RS256" : "ES256";
+  const publicKey = await crypto.subtle.importKey("jwk", jwk, algorithm === "ES256" ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
   const signature = decodeBase64Url(signatureText);
-  const valid = credential.algorithm === "ES256"
+  const valid = algorithm === "ES256"
     ? await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, derEcdsaToRaw(signature), signedData)
     : await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signedData);
   if (!valid) throw new P0PolicyError("webauthn_signature_invalid", "WebAuthn assertion signature verification failed.", 401);
@@ -300,8 +304,9 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
 
 async function persistStepUp(env: P0Env, principal: AuthenticatedPrincipal, method: "totp" | "webauthn"): Promise<string> {
   const verifiedUntil = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const tokenHash = Array.from(await sha256(enc.encode(principal.auth_session_id))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
   await env.DB.prepare(
-    "INSERT INTO owner_step_up_sessions(id,tenant_id,user_id,auth_session_id,method,verified_until) VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,auth_session_id) DO UPDATE SET method=excluded.method,verified_until=excluded.verified_until,created_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
-  ).bind(crypto.randomUUID(), principal.tenant_id, principal.id, principal.auth_session_id, method, verifiedUntil).run();
+    "INSERT INTO owner_step_up_sessions(id,tenant_id,user_id,token_hash,expires_at,revoked_at,created_at) VALUES(?,?,?,?,?,NULL,?) ON CONFLICT(tenant_id,user_id,token_hash) DO UPDATE SET expires_at=excluded.expires_at,revoked_at=NULL,created_at=excluded.created_at"
+  ).bind(crypto.randomUUID(), principal.tenant_id, principal.id, tokenHash, verifiedUntil, new Date().toISOString()).run();
   return verifiedUntil;
 }
