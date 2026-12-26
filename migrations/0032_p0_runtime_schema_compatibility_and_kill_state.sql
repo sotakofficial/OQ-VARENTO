@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS global_kill_state (
 INSERT OR IGNORE INTO global_kill_state(id,active,reason) VALUES(1,0,'not_activated');
 
 
+UPDATE repository_signed_approvals
+SET nonce=lower(hex(randomblob(24)))
+WHERE nonce IS NULL OR length(nonce)<32;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_repository_signed_approvals_nonce
+  ON repository_signed_approvals(tenant_id,nonce)
+  WHERE nonce IS NOT NULL AND length(nonce)>=32;
+
 CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_insert
 BEFORE INSERT ON repository_signed_approvals
 WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 OR length(NEW.commit_sha)<>40
