@@ -111,7 +111,7 @@ export async function enforceCentralPolicy(env: P0Env, pathname: string): Promis
   const paidOperation = /checkout|payment-intent|subscribe|subscription\/activate|provider\/(?:enable|activate)|fallback|billing\/upgrade/i.test(pathname);
   if (paidOperation && (billingLocked || !paidFallback)) throw new P0PolicyError("billing_kill_lock_active", "Checkout, paid-provider activation and paid fallback are denied by the central billing policy.", 423);
   if (paidFallback && billingLocked) throw new P0PolicyError("paid_fallback_forbidden", "Paid fallback cannot be enabled while Billing Kill-Lock is active.", 423);
-  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\/run/i.test(pathname)) {
+  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agents?\\/(?:run|dispatch)|tasks?\\/run/i.test(pathname)) {
     throw new P0PolicyError("global_kill_switch_active", "Tool calls and router dispatch are stopped by the global kill switch.", 423);
   }
 }
