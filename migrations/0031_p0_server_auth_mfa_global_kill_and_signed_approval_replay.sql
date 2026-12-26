@@ -3,6 +3,7 @@
 
 ALTER TABLE repository_signed_approvals ADD COLUMN nonce TEXT;
 ALTER TABLE repository_signed_approvals ADD COLUMN used_at TEXT;
+ALTER TABLE repository_signed_approvals ADD COLUMN repo_url TEXT;
 
 UPDATE repository_signed_approvals
 SET nonce = lower(hex(randomblob(24)))
@@ -15,23 +16,23 @@ CREATE TABLE IF NOT EXISTS owner_mfa_credentials (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  method TEXT NOT NULL CHECK(method IN ('totp','webauthn')),
-  credential_id TEXT NOT NULL,
-  secret_ciphertext TEXT,
-  public_key_spki_b64 TEXT,
-  algorithm TEXT CHECK(algorithm IS NULL OR algorithm IN ('ES256','RS256')),
-  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(sign_count >= 0),
-  last_totp_step INTEGER,
+  credential_type TEXT NOT NULL CHECK(credential_type IN ('totp','webauthn')),
+  credential_id TEXT,
+  totp_secret_ciphertext TEXT,
+  public_key_jwk TEXT,
   enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  UNIQUE(tenant_id,user_id,method,credential_id),
-  CHECK((method='totp' AND secret_ciphertext IS NOT NULL AND public_key_spki_b64 IS NULL)
-     OR (method='webauthn' AND public_key_spki_b64 IS NOT NULL AND secret_ciphertext IS NULL))
+  last_used_counter INTEGER,
+  UNIQUE(tenant_id,user_id,credential_type,credential_id),
+  CHECK((credential_type='totp' AND totp_secret_ciphertext IS NOT NULL AND public_key_jwk IS NULL)
+     OR (credential_type='webauthn' AND public_key_jwk IS NOT NULL AND totp_secret_ciphertext IS NULL))
 );
 
 INSERT OR IGNORE INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'owner-trust-' || id,id,'owner','oq-owner-auth','oq-owner-apps','["HS256"]',0 FROM tenants;
+SELECT 'owner-trust-' || id,id,'owner','oq-owner-auth','oq-owner-apps','["HS256"]',1 FROM tenants;
+
+INSERT OR IGNORE INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+SELECT 'personal-trust-' || id,id,'personal','oq-user-auth','oq-user-apps','["HS256"]',1 FROM tenants;
 
 CREATE INDEX IF NOT EXISTS idx_owner_mfa_credentials_active
   ON owner_mfa_credentials(tenant_id,user_id,method,enabled);
@@ -53,11 +54,11 @@ CREATE TABLE IF NOT EXISTS owner_step_up_sessions (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  auth_session_id TEXT NOT NULL REFERENCES auth_sessions(id) ON DELETE CASCADE,
-  method TEXT NOT NULL CHECK(method IN ('totp','webauthn')),
-  verified_until TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  UNIQUE(tenant_id,auth_session_id)
+  UNIQUE(tenant_id,user_id,token_hash)
 );
 
 CREATE TABLE IF NOT EXISTS global_kill_state (
@@ -75,11 +76,10 @@ INSERT OR IGNORE INTO global_kill_state(id,active,reason) VALUES(1,0,'not_activa
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   event_type TEXT NOT NULL,
   resource_type TEXT NOT NULL,
   resource_id TEXT,
-  request_id TEXT,
   details_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(details_json)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
