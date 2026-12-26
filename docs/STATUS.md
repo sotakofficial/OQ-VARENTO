@@ -510,3 +510,12 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - PR #135 merged as a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421 after CI run #550 (51972157172) passed. The protected owner tools catalog is now reachable from the global owner navigation.
 - Staging Worker version 166 (ad991700-ad02-4ff3-9ba6-5bcc9d19a098) is deployed at 100% traffic in deployment 10e37758-8a71-4bf6-9444-90aec9fab576. AI, Staging D1, and SOURCE_COMMIT bindings were preserved. Production remains unchanged.
 - A follow-up main push smoke run will revalidate health, the 46 catalog entries, personal page rendering, owner-page redirect, and both connection API access boundaries.
+
+
+## 2026-12-26 — Phase 5 security and financial controls schema
+
+- PR #138 opened as a draft on branch feat/phase-5-security-financial-approval-controls.
+- CI run #51989053886 passed TypeScript, Vitest, migration 0029 and migration 0030 SQLite tests, Staging/Production Worker syntax checks, production preparation, and Worker runtime tests. Staging/Production smoke jobs were skipped because this was a pull-request run.
+- D1 Staging database oq-varento-staging accepted migration 0030 after the CI pass. Read-back confirms schema version 30, billing kill-lock enabled for every existing tenant, EMP-023 security role seeded, and trust-policy/signed-approval tables plus key triggers/index present.
+- Production D1 and Worker were not changed. Billing remains locked; no provider credentials, payment provider, or paid service was enabled.
+- Important: this is the schema/security-contract slice. Runtime JWT issuer/audience validation, billing unlock/lock route handlers, HMAC signing and one-time approval consumption, and the WebSocket ticket transport still require their own implementation and Staging E2E acceptance before these controls are considered fully enforced.
