@@ -372,8 +372,8 @@ async def reset_kill_switch(
     principal: dict[str, str] = Depends(require_trusted_principal),
 ) -> dict[str, str]:
     owner_mfa = principal.get("issuer") == "oq-owner-auth" and principal.get("audience") == "oq-owner-admin" and principal.get("mfa_verified") == "true"
-    if not owner_mfa or principal.get("signed_staging_approval_verified") != "true":
-        raise HTTPException(status_code=403, detail="RESET_REQUIRES_OWNER_REAUTH_AND_SIGNED_STAGING_APPROVAL")
+    if not owner_mfa or principal.get("signed_staging_approval_verified") != "true" or principal.get("environment") != "staging":
+        raise HTTPException(status_code=403, detail="RESET_REQUIRES_OWNER_REAUTH_AND_SIGNED_STAGING_APPROVAL_IN_STAGING")
     engine.reset_kill_switch_for_staging()
     return {"status": "RESET_FOR_STAGING_ONLY"}
 
