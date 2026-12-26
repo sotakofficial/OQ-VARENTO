@@ -31,8 +31,8 @@ export function generateSitemap(config: SiteConfig, pages: SeoPage[]): string {
 }
 export function generateRobotsTxt(config: SiteConfig, sitemapUrl = new URL("/sitemap.xml", config.origin).toString()): string {
   if (!validUrl(config.origin) || !validUrl(sitemapUrl)) throw new Error("ROBOTS_URL_INVALID");
-  if (!config.allowIndexing) return "User-agent: *\\nDisallow: /\\n";
-  return "User-agent: *\\nAllow: /\\nDisallow: /admin\\nDisallow: /owner\\nDisallow: /api/\\nDisallow: /app\\nSitemap: " + sitemapUrl + "\\n";
+  if (!config.allowIndexing) return "User-agent: *\nDisallow: /\n";
+  return "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: " + sitemapUrl + "\n";
 }
 export function generateMetaTags(page: SeoPage, config: SiteConfig): string {
   const url = escHtml(canonical(page, config)), title = escHtml(page.title.slice(0, 70)), description = escHtml(page.description.slice(0, 300));
