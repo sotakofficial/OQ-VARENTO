@@ -1,5 +1,5 @@
 import { dispatchP0ApiRequest } from "./src/routes/p0-router.ts";
-import { isGlobalKillSwitchActive } from "./src/middleware/policy-and-auth.ts";
+import { enforceCentralPolicy, isGlobalKillSwitchActive, P0PolicyError } from "./src/middleware/policy-and-auth.ts";
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
@@ -445,6 +445,9 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
+if(u.pathname.startsWith("/api/")){
+ try{await enforceCentralPolicy(env,u.pathname)}catch(policyError){if(policyError instanceof P0PolicyError)return Response.json({error:policyError.code,message:policyError.message},{status:policyError.status,headers:sec});return Response.json({error:"central_policy_unavailable"},{status:503,headers:sec})}
+}
 const p0Response=await dispatchP0ApiRequest(request,env);
 if(p0Response)return p0Response;
 if(/^\/api\/(?:owner|user)\/(?:.*(?:run|execute|dispatch|tool|assistant)|agents\/run)/i.test(u.pathname)&&request.method!=="GET"&&await isGlobalKillSwitchActive(env))return Response.json({error:"global_kill_switch_active",message:"New tool calls and router dispatch are blocked."},{status:423,headers:sec});
