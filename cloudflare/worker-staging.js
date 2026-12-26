@@ -1,3 +1,5 @@
+import { dispatchP0ApiRequest } from "./src/routes/p0-router.ts";
+import { isGlobalKillSwitchActive } from "./src/middleware/policy-and-auth.ts";
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
@@ -269,6 +271,9 @@ export function isReadOnlyRepositoryTask(taskSpec){
 }
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
+ let globalKill;
+ try{globalKill=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first()}catch{return {skipped:true,reason:"global_kill_state_unavailable_fail_closed"}}
+ if(Number(globalKill?.active)===1)return {skipped:true,reason:"global_kill_switch_active"};
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
  if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
@@ -283,7 +288,7 @@ async function runScheduledJobs(env,tenant){
   const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id,t.project_id,ma.manager_id,ma.employee_agent_id,ma.instructions manager_instructions,m.display_name manager_name,m.role_title manager_role FROM agent_jobs j JOIN tasks t ON t.id=j.task_id LEFT JOIN manager_assignments ma ON ma.task_id=t.id AND ma.tenant_id=t.tenant_id AND ma.status IN ('queued','blocked') LEFT JOIN ai_managers m ON m.id=ma.manager_id AND m.tenant_id=ma.tenant_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
   if(!c)break;
   const lease=new Date(Date.now()+5*60*1000).toISOString();
-  const claim=await env.DB.prepare("UPDATE agent_jobs SET status='running',worker_id=?,lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','scheduled') AND (SELECT COUNT(*) FROM agent_jobs WHERE tenant_id=? AND status='running')<(SELECT max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?) AND (SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?)=0").bind(workerId,lease,now,c.job_id,tenant,tenant,tenant,tenant).run();
+  const claim=await env.DB.prepare("UPDATE agent_jobs SET status='running',worker_id=?,lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','scheduled') AND (SELECT COUNT(*) FROM agent_jobs WHERE tenant_id=? AND status='running')<(SELECT max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?) AND (SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?)=0 AND (SELECT active FROM global_kill_state WHERE id=1)=0").bind(workerId,lease,now,c.job_id,tenant,tenant,tenant,tenant).run();
   if(!claim.meta||claim.meta.changes!==1)break;
   const taskClaim=await env.DB.prepare("UPDATE tasks SET status='running',updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','pending')").bind(now,c.task_id,tenant).run();
   if(!taskClaim.meta||taskClaim.meta.changes!==1){
@@ -440,6 +445,9 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
+const p0Response=await dispatchP0ApiRequest(request,env);
+if(p0Response)return p0Response;
+if(/^\/api\/(?:owner|user)\/(?:.*(?:run|execute|dispatch|tool|assistant)|agents\/run)/i.test(u.pathname)&&request.method!=="GET"&&await isGlobalKillSwitchActive(env))return Response.json({error:"global_kill_switch_active",message:"New tool calls and router dispatch are blocked."},{status:423,headers:sec});
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
 if(u.pathname==="/sitemap.xml"){const xml=isPublicIndexHost?"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://oqvarento.eu.org/</loc></url><url><loc>https://oqvarento.eu.org/plans</loc></url></urlset>":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>";return new Response(xml,{headers:{...sec,"content-type":"application/xml; charset=utf-8"}});}
 
