@@ -230,6 +230,14 @@ WHEN (SELECT tenant_id FROM agent_jobs WHERE id=NEW.job_id) IS NOT NEW.tenant_id
   )
 BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 
+INSERT INTO system_settings(key,value_json,updated_at)
+VALUES(
+  'billing_policy',
+  '{"mode":"free-only","paid_services_allowed":false,"automatic_upgrades_allowed":false,"locked_by":"p0-migration-0032"}',
+  strftime('%Y-%m-%dT%H:%M:%fZ','now')
+)
+ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at;
+
 -- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
 -- as Worker secrets. Preserve existing algorithms and append HS256 for staged rollout.
 UPDATE auth_trust_policies
