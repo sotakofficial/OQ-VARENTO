@@ -43,6 +43,13 @@ WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 OR length(NEW.commit_sha)<>40
 BEGIN
   SELECT RAISE(ABORT,'signed_approval_nonce_and_full_commit_required');
 END;
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_immutable_binding
+BEFORE UPDATE OF project_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,expires_at,signature_b64,payload_sha256,signing_key_version,nonce
+ON repository_signed_approvals
+WHEN OLD.used_at IS NOT NULL OR OLD.consumed_at IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT,'signed_approval_binding_immutable_after_consumption');
+END;
 CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_immutable
 BEFORE UPDATE OF nonce ON repository_signed_approvals
 WHEN OLD.used_at IS NOT NULL OR OLD.consumed_at IS NOT NULL
