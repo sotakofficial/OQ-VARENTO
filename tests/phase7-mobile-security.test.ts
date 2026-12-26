@@ -21,9 +21,8 @@ describe("Phase 7 mobile authentication isolation", () => {
     await owner.establishSandboxSession("owner-a");
     await owner.request("GET", "/api/v1/owner/approvals");
     await expect(owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
-    await owner.verifyStepUp("mock-2fa");
-    const result = await owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" });
-    expect(result.status).toBe("SANDBOX_MOCK");
+    await expect(owner.verifyStepUp({ type: "totp", code: "mock-2fa" })).rejects.toMatchObject({ code: "LIVE_STEP_UP_REQUIRED" });
+    await expect(owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
     now += 6 * 60 * 1000;
     await expect(owner.request("POST", "/api/v1/owner/kill-switch", { active: true })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
   });
