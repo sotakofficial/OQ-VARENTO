@@ -26,6 +26,8 @@ jobs:
         run: npm run generate:mobile-icons
       - name: Verify PNG signatures, dimensions and real file sizes
         run: npm run verify:mobile-icons
+      - name: Generate and verify OpenGraph PNG
+        run: npm run generate:og-image
       - name: Run Vitest unit and performance regression suite
         run: npm test
       - name: Validate isolated Docker Compose topology
