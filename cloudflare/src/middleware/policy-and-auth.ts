@@ -9,6 +9,7 @@ export interface P0Env {
   WEBAUTHN_RP_ID?: string;
   WEBAUTHN_ORIGIN?: string;
   APPROVAL_HMAC_SECRET?: string;
+  APPROVAL_HMAC_KEY_VERSION?: string;
 }
 export interface AuthenticatedPrincipal {
   id: string;
