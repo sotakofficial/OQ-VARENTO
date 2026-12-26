@@ -45,6 +45,20 @@ npx wrangler secret put APPROVAL_HMAC_SECRET --config wrangler.production.toml
 
 The approval-signing service must use the same environment-specific `APPROVAL_HMAC_SECRET` and key version. Never reuse the staging HMAC key in production.
 
+## Signed approval canonical payload
+
+The signer and Worker must use the same compact UTF-8 JSON serialization, with these fields in this exact order and no additional fields:
+
+```json
+{"project_id":"...","repo_url":"https://github.com/owner/repository","branch":"...","commit_sha":"<40 hexadecimal characters>","expires_at":"<exact ISO timestamp stored in D1>"}
+```
+
+- `signature_b64` is the standard Base64 encoding of the 32-byte HMAC-SHA256 signature over those exact UTF-8 bytes.
+- `payload_sha256` is the lowercase hexadecimal SHA-256 digest of the same bytes.
+- `nonce` is a separate one-use replay token stored in D1 and compared with the decision request; `used_at` and `consumed_at` are atomically set on consumption.
+- Do not normalize the repository URL, branch, commit SHA, or expiry timestamp after signing.
+
+
 ## Rotation constraints
 
 - Rotating either JWT secret invalidates access tokens signed by the previous key; users must authenticate again.
