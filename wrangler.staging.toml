@@ -10,7 +10,7 @@ database_name = "oq-varento-staging"
 database_id = "18e957dd-af51-4500-a2e0-e7c6571abc7b"
 
 [vars]
-SOURCE_COMMIT = "b6e62c9488c08fd5964cfe634cd8953abc400456"
+SOURCE_COMMIT = "6663af5e32456db8d3b065fe42d62294afe7cd6"
 
 [ai]
 binding = "AI"
