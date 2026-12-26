@@ -281,6 +281,9 @@ describe("P0 triple-key isolation", () => {
     expect(guarded.sql).toContain("(event_type=?) AND (tenant_id=? AND project_id=? AND employee_agent_id=?)");
     expect(guarded.params).toEqual(["tenant-a", "project-a", "employee-a"]);
     expect(() => scopedSql("employee_memory_events", "SELECT * FROM employee_memory_events WHERE tenant_id=? OR 1=1", scope)).toThrow(IsolationViolation);
+    const guardedMemory = scopedSql("employee_memories", "SELECT id,project_id,employee_agent_id FROM employee_memories WHERE id=?", scope);
+    expect(guardedMemory.sql).toContain("(id=?) AND (tenant_id=? AND project_id=? AND employee_agent_id=?)");
+    expect(guardedMemory.params).toEqual(["tenant-a", "project-a", "employee-a"]);
   });
 
   it("binds all three scope keys into allowlisted employee-memory SQL", () => {
