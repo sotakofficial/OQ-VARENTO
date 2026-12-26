@@ -67,8 +67,16 @@ export function assertApiPathForRole(role: "user" | "owner", path: string): void
   if (!path.startsWith("/api/v1/") || path.includes("..") || path.includes("\\") || path.includes("?") || path.includes("#")) {
     throw new TypeError("Only safe versioned API paths are accepted.");
   }
-  if (role === "user" && isOwnerApiPath(path)) throw new TypeError("User applications cannot call owner API routes.");
-  if (role === "owner" && !isOwnerApiPath(path)) throw new TypeError("Owner applications are restricted to owner API routes.");
+  if (role === "user") {
+    if (isOwnerApiPath(path)) throw new TypeError("User applications cannot call owner API routes.");
+    const knownUserPath = path === USER_API.conversations
+      || path === USER_API.channelAudit
+      || /^\\/api\\/v1\\/user\\/conversations\\/[A-Za-z0-9_-]{1,128}\\/messages$/.test(path);
+    if (!knownUserPath) throw new TypeError("User applications may call only the declared user API contract.");
+    return;
+  }
+  const knownOwnerPath = Object.values(OWNER_API).some((value) => value === path);
+  if (!knownOwnerPath) throw new TypeError("Owner applications may call only the declared owner API contract.");
 }
 
 export function isStepUpProtectedOwnerRoute(method: ApiMethod, path: string): boolean {
