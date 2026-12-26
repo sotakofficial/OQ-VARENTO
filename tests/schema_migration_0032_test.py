@@ -61,6 +61,7 @@ class Migration0032Tests(unittest.TestCase):
             VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256"]',1);
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
             VALUES('trust-user','tenant-a','personal','oq-user-auth','oq-user-apps','["EdDSA","RS256"]',1);
+          INSERT INTO system_settings(key,value_json) VALUES('billing_policy','{"mode":"paid","paid_services_allowed":true,"automatic_upgrades_allowed":true}');
         """)
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
 
