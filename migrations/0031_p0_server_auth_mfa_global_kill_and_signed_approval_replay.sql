@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS owner_mfa_credentials (
 );
 
 INSERT OR IGNORE INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'owner-trust-' || id,id,'owner','oq-owner-auth','oq-owner-apps','[\"HS256\"]',0 FROM tenants;
+SELECT 'owner-trust-' || id,id,'owner','oq-owner-auth','oq-owner-apps','["HS256"]',0 FROM tenants;
 
 CREATE INDEX IF NOT EXISTS idx_owner_mfa_credentials_active
   ON owner_mfa_credentials(tenant_id,user_id,method,enabled);
