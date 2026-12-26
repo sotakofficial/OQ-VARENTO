@@ -82,7 +82,9 @@ export class MobileAuthClient {
   }
   async acceptSession(session: MobileSession): Promise<void> {
     this.assertSessionScope(session);
-    if (Date.parse(session.expiresAt) <= this.now()) throw new MobileAuthError("SESSION_EXPIRED", "The supplied session has expired.");
+    const expiresAt = Date.parse(session.expiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= this.now()) throw new MobileAuthError("SESSION_EXPIRED", "The supplied session expiry is invalid or has expired.");
+    if (!session.accessToken || !session.subject) throw new MobileAuthError("SESSION_INVALID", "A signed access token and subject are required.");
     this.session = session;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
   }
