@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  basePath: "/owner",
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
