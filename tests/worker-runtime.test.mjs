@@ -2114,5 +2114,5 @@ test("personal director separates conversation from explicitly selected task exe
   assert.match(staging, /if\(mode==="conversation"\)action\.type="none"/);
   assert.match(staging, /mode:form/);
   assert.match(staging, /conversation/);
-  assert.match(staging, /mode==="execute"\?/);
+  assert.match(staging, /mode!==\\"conversation\\"&&mode!==\\"execute\\"/);
 });
