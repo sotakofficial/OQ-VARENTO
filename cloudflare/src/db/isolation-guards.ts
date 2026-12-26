@@ -78,14 +78,14 @@ export function scopedSql(table: string, sql: string, scope: IsolationScope): { 
   const normalized = sql.trim();
   const target = new RegExp("\\b(?:FROM|UPDATE)\\s+" + table + "\\b", "i");
   const alias = new RegExp("\\b(?:FROM|UPDATE)\\s+" + table + "\\s+(?!WHERE\\b|ORDER\\b|GROUP\\b|LIMIT\\b|RETURNING\\b|SET\\b)[A-Za-z_]", "i");
-  if (!/^(SELECT|UPDATE)\\b/i.test(normalized) || !target.test(normalized) || alias.test(normalized)
-      || /;|--|\\/\\*|\\b(?:JOIN|UNION|INTERSECT|EXCEPT|OR|WITH)\\b/i.test(normalized)) {
+  if (!/^(SELECT|UPDATE)\b/i.test(normalized) || !target.test(normalized) || alias.test(normalized)
+      || /;|--|\/\*|\b(?:JOIN|UNION|INTERSECT|EXCEPT|OR|WITH)\b/i.test(normalized)) {
     throw new IsolationViolation("scope_sql_not_restricted", "Scoped SQL must be one SELECT or UPDATE of the named table without aliases, joins, unions, OR predicates or comments.");
   }
-  const suffixAt = normalized.search(/\\b(ORDER\\s+BY|GROUP\\s+BY|LIMIT|RETURNING)\\b/i);
+  const suffixAt = normalized.search(/\b(ORDER\s+BY|GROUP\s+BY|LIMIT|RETURNING)\b/i);
   const core = suffixAt < 0 ? normalized : normalized.slice(0, suffixAt).trimEnd();
   const suffix = suffixAt < 0 ? "" : " " + normalized.slice(suffixAt).trimStart();
-  const whereMatch = /\\bWHERE\\b/i.exec(core);
+  const whereMatch = /\bWHERE\b/i.exec(core);
   const predicate = scopePredicate(table);
   let scoped: string;
   if (whereMatch && whereMatch.index !== undefined) {
