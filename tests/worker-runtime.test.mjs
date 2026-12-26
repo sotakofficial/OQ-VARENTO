@@ -366,15 +366,25 @@ test('valid owner and user credentials establish separate secure sessions on bot
       ['/api/auth/login', ownerCookie],
       ['/api/user/auth/login', '__Host-oqv_user_session'],
     ]) {
+      const env = mockAuthEnv();
+      env.OWNER_JWT_HS256_SECRET = 'owner-test-signing-secret-'.repeat(2);
+      env.USER_JWT_HS256_SECRET = 'user-test-signing-secret-'.repeat(2);
       const response = await worker.fetch(new Request('https://example.test' + path, {
         method: 'POST',
         headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
-      }), mockAuthEnv(), {});
+      }), env, {});
       assert.equal(response.status, 200, name + ': ' + path);
       const loginResult = await response.json();
       assert.equal(loginResult.ok, true);
-      if (loginResult.mobileAuth) assert.equal(loginResult.mobileAuth, 'server_jwt_signing_secret_unconfigured');
+      const isOwnerLogin = path === '/api/auth/login';
+      assert.equal(loginResult.issuer, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
+      assert.equal(loginResult.audience, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
+      assert.equal(loginResult.subject, 'user-1');
+      assert.ok(typeof loginResult.accessToken === 'string' && loginResult.accessToken.split('.').length === 3);
+      const claims = JSON.parse(Buffer.from(loginResult.accessToken.split('.')[1], 'base64url').toString('utf8'));
+      assert.equal(claims.iss, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
+      assert.equal(claims.aud, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
       const cookie = response.headers.get('set-cookie') || '';
       assert.ok(cookie.startsWith(expectedCookie + '='), name + ': correct session cookie for ' + path);
       assert.match(cookie, /HttpOnly/);
