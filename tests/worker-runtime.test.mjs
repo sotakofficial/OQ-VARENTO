@@ -1676,8 +1676,8 @@ test('scheduled dispatcher repairs legacy queued tasks missing durable jobs and 
 test('manager preflight inspects existing project evidence before asking the owner to clarify', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
- assert.match(source, /افحص المستودع وملفات المصدر والاختبارات وقاعدة البيانات والسجلات المتاحة باعتبارها مصدر الحقيقة/);
- assert.match(source, /لا تطلب من المالك إعادة وصف نظام أو واجهة موجودة يمكن فحصها/);
+ assert.match(source, /اجعل القرار الافتراضي delegate ما دام هناك موظف مناسب وخطوة آمنة داخل Staging/);
+ assert.match(source, /لا تطلب من المالك إعادة وصف نظام أو واجهة موجودة يمكن للموظف فحصها/);
  assert.match(source, /استخدم clarify فقط إذا كان هناك قرار جوهري لا يمكن استنتاجه/);
  assert.match(source, /بوابة موافقة المالك المنفصلة لكل كتابة خارجية/);
  assert.match(source, /لا تسمح مطلقًا بالنشر إلى Production/);
