@@ -1745,3 +1745,11 @@ test('GitHub read-only audit rejects malformed AI output instead of returning a 
   await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
  }finally{globalThis.fetch=originalFetch}
 });
+
+
+test('read-only task classifier honors no-code-change instructions without blocking report-only work', async () => {
+ const { isReadOnlyRepositoryTask } = await import('../cloudflare/worker-staging.js');
+ assert.equal(isReadOnlyRepositoryTask("مراجعة مساحة المستخدم. لا تقم بتعديل الكود أو الدمج إلى Production. قدم التقرير فقط."),true);
+ assert.equal(isReadOnlyRepositoryTask("مراجعة دفتر المحفظة التجريبي دون أي حركة مالية حقيقية."),true);
+ assert.equal(isReadOnlyRepositoryTask("مراجعة لوحة المالك. قم بتنفيذ التعديلات اللازمة أو إضافة الميزات داخل Staging فقط."),false);
+});
