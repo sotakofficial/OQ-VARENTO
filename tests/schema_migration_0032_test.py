@@ -29,7 +29,7 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE repository_signed_approvals(
             id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, approval_id TEXT NOT NULL,
             project_id TEXT NOT NULL, employee_agent_id TEXT NOT NULL,
-            repository_owner TEXT NOT NULL, repository_name TEXT NOT NULL,
+            repository_owner TEXT NOT NULL, repository_name TEXT NOT NULL, repo_url TEXT,
             branch_name TEXT NOT NULL, commit_sha TEXT NOT NULL,
             payload_sha256 TEXT NOT NULL, signature_b64 TEXT NOT NULL,
             signing_key_version TEXT NOT NULL, expires_at TEXT NOT NULL,
@@ -118,6 +118,15 @@ class Migration0032Tests(unittest.TestCase):
     def test_project_resources_cannot_cross_tenant_project_bindings(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "project_workspace_scope_mismatch"):
             self.db.execute("INSERT INTO project_workspaces(id,tenant_id,project_id) VALUES('workspace-cross','tenant-a','project-b')")
+
+    def test_consumed_signed_approval_payload_cannot_be_mutated(self):
+        self.db.execute("""INSERT INTO repository_signed_approvals
+          (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce)
+          VALUES ('sig-used','tenant-a','approval-used','project-a','employee-a','owner','repo','https://github.com/owner/repo','main',?, ?, ?, 'v1','2099-01-01T00:00:00Z',?)""",
+          ("a" * 40, "b" * 64, "A" * 44, "n" * 32))
+        self.db.execute("UPDATE repository_signed_approvals SET used_at='2026-12-26T00:00:00Z',consumed_at='2026-12-26T00:00:00Z' WHERE id='sig-used'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_binding_immutable_after_consumption"):
+            self.db.execute("UPDATE repository_signed_approvals SET commit_sha=? WHERE id='sig-used'", ("c" * 40,))
 
 
 if __name__ == "__main__":
