@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OWNER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
 import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
-import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
+import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, verifyTotp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
 import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
 import { handleOwnerKillSwitch } from "../../cloudflare/src/routes/owner-kill-switch";
 import { assertProjectEmployeeMembership, assertScopedRecord, assertTripleScope, scopedSql, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
@@ -71,6 +71,11 @@ describe("P0 API contracts and mobile boundary", () => {
     }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
     expect(response?.status).toBe(401);
     expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
+  });
+
+  it("matches the RFC 6238 SHA-1 eight-digit test vector", async () => {
+    const secret = new TextEncoder().encode("12345678901234567890");
+    await expect(verifyTotp(secret, "94287082", 59_000)).resolves.toBe(1);
   });
 
   it("rejects mock or non-numeric TOTP text rather than granting local step-up", async () => {
