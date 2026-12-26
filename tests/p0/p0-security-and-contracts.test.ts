@@ -5,7 +5,7 @@ import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
 import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
 import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
 import { handleOwnerKillSwitch } from "../../cloudflare/src/routes/owner-kill-switch";
-import { assertScopedRecord, assertTripleScope, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
+import { assertProjectEmployeeMembership, assertScopedRecord, assertTripleScope, scopedSql, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
 
 const future = new Date(Date.now() + 300_000).toISOString();
 const principal: AuthenticatedPrincipal = {
@@ -168,5 +168,24 @@ describe("P0 triple-key isolation", () => {
     const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
     expect(() => assertScopedRecord({ ...scope, value: "private" }, scope)).not.toThrow();
     expect(() => assertScopedRecord({ ...scope, project_id: "project-b" }, scope)).toThrow(IsolationViolation);
+  });
+
+  it("binds all three scope keys into allowlisted employee-memory SQL", () => {
+    const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
+    const query = scopedSql("employee_memories", "SELECT id,tenant_id,project_id,employee_id FROM employee_memories WHERE id=?", scope);
+    expect(query.sql).toContain("tenant_id=? AND project_id=? AND employee_id=?");
+    expect(query.params).toEqual(["tenant-a", "project-a", "employee-a"]);
+  });
+
+  it("requires a real tenant/project/employee assignment before project-scoped employee work", async () => {
+    const { db } = statementDb((sql) => sql.includes("JOIN manager_assignments")
+      ? { project_id: "project-a", employee_id: "employee-a" } : null);
+    await expect(assertProjectEmployeeMembership(db as never, {
+      tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a",
+    })).resolves.toBeUndefined();
+    const { db: deniedDb } = statementDb(() => null);
+    await expect(assertProjectEmployeeMembership(deniedDb as never, {
+      tenant_id: "tenant-a", project_id: "project-b", employee_id: "employee-a",
+    })).rejects.toMatchObject({ code: "project_employee_membership_denied" });
   });
 });
