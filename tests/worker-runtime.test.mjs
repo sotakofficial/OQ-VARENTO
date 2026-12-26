@@ -746,6 +746,16 @@ test('viewer-only membership cannot create or send user chat messages', async ()
   assert.ok(!env.calls.some(x => x.sql.startsWith('INSERT INTO conversations')));
 });
 
+test('Personal Director uses only memories explicitly saved by the signed-in user', async () => {
+  const env = mockUserChatEnv({ memories: [{ memory_text: 'يفضل المستخدم الردود المختصرة بالعربية المصرية' }] });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'ساعدني في تنظيم يومي' }), env, {});
+  assert.equal(response.status, 200);
+  const prompt = env.aiInputs[0].messages;
+  assert.ok(prompt.some(item => String(item.content || '').includes('يفضل المستخدم الردود المختصرة بالعربية المصرية')));
+  const memoryQuery = env.calls.find(x => x.sql.includes('FROM user_personal_memories'));
+  assert.deepEqual(memoryQuery.params, ['tenant-user-a', 'user-1']);
+});
+
 test('user chat rejects unauthenticated, cross-origin, and foreign conversation requests', async () => {
   const unauth = await stagingWorker.fetch(new Request('https://example.test/api/user/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) }), mockEnv(), {});
   assert.equal(unauth.status, 401);
