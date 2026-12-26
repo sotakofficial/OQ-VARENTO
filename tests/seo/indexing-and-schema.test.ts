@@ -36,6 +36,13 @@ describe("OQ VARENTO indexing policy", () => {
     expect(policy.robotsHeader).toContain("noindex");
   });
 
+  it("rejects Host header spoofing even when the request URL uses the approved domain", () => {
+    const request = new Request("https://oqvarento.eu.org/robots.txt", { headers: { host: "attacker.example" } });
+    const policy = resolveIndexingPolicy(request);
+    expect(policy.hostMatchesRequest).toBe(false);
+    expect(policy.allowIndexing).toBe(false);
+  });
+
   it("keeps private routes disallowed on the approved public domain", async () => {
     const robots = await handleSeoRoute(new Request("https://oqvarento.eu.org/robots.txt"), fakeEnv);
     const body = await robots?.text() ?? "";
