@@ -9,7 +9,16 @@ binding = "DB"
 database_name = "oq-varento-staging"
 database_id = "18e957dd-af51-4500-a2e0-e7c6571abc7b"
 
+[[kv_namespaces]]
+binding = "GLOBAL_STATE"
+id = "17d967e01f224eb78af381d504e30360"
+
 [vars]
+BILLING_KILL_LOCK = "true"
+ALLOW_PAID_FALLBACK = "false"
+APPROVAL_HMAC_KEY_VERSION = "v1"
+WEBAUTHN_RP_ID = "oqvarento.eu.org"
+WEBAUTHN_ORIGIN = "https://oqvarento.eu.org"
 SOURCE_COMMIT = "a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421"
 
 [ai]

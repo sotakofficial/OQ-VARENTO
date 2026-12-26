@@ -1,5 +1,13 @@
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
+async function globalKillSwitchActive(env){
+ try{
+  if(!env.GLOBAL_STATE)return true;
+  const row=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first();
+  if(Number(row?.active)===1)return true;
+  return await env.GLOBAL_STATE.get("global_kill_switch")==="1";
+ }catch{return true}
+}
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
@@ -269,6 +277,7 @@ export function isReadOnlyRepositoryTask(taskSpec){
 }
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
+ if(await globalKillSwitchActive(env))return {skipped:true,reason:"global_kill_switch_active_or_state_unavailable"};
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
  if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
@@ -280,10 +289,10 @@ async function runScheduledJobs(env,tenant){
  await env.DB.prepare("UPDATE tasks SET status=CASE WHEN EXISTS(SELECT 1 FROM agent_jobs j WHERE j.tenant_id=tasks.tenant_id AND j.task_id=tasks.id AND j.status='failed') THEN 'failed' ELSE 'queued' END,updated_at=? WHERE tenant_id=? AND status='running' AND id IN (SELECT task_id FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','failed') AND last_error_code='lease_expired')").bind(now,tenant,tenant).run();
  let processed=0;
  for(let n=0;n<Number(controls.max_parallel_agents||1);n++){
-  const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id,t.project_id,ma.manager_id,ma.employee_agent_id,ma.instructions manager_instructions,m.display_name manager_name,m.role_title manager_role FROM agent_jobs j JOIN tasks t ON t.id=j.task_id LEFT JOIN manager_assignments ma ON ma.task_id=t.id AND ma.tenant_id=t.tenant_id AND ma.status IN ('queued','blocked') LEFT JOIN ai_managers m ON m.id=ma.manager_id AND m.tenant_id=ma.tenant_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
+  const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id,t.project_id,ma.manager_id,ma.employee_agent_id,ma.instructions manager_instructions,m.display_name manager_name,m.role_title manager_role FROM agent_jobs j JOIN tasks t ON t.id=j.task_id LEFT JOIN manager_assignments ma ON ma.task_id=t.id AND ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id AND ma.status IN ('queued','blocked') LEFT JOIN ai_managers m ON m.id=ma.manager_id AND m.tenant_id=ma.tenant_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) AND (t.project_id IS NULL OR EXISTS(SELECT 1 FROM projects p WHERE p.id=t.project_id AND p.tenant_id=t.tenant_id)) AND (t.agent_id IS NULL OR EXISTS(SELECT 1 FROM agents a WHERE a.id=t.agent_id AND a.tenant_id=t.tenant_id)) AND (t.agent_id IS NULL OR t.project_id IS NULL OR EXISTS(SELECT 1 FROM manager_assignments assigned WHERE assigned.tenant_id=t.tenant_id AND assigned.project_id=t.project_id AND assigned.employee_agent_id=t.agent_id AND assigned.status!='cancelled')) AND NOT EXISTS(SELECT 1 FROM manager_assignments bad WHERE bad.tenant_id=t.tenant_id AND bad.task_id=t.id AND bad.status IN ('queued','blocked') AND (bad.project_id<>COALESCE(t.project_id,'') OR (bad.employee_agent_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM agents ea WHERE ea.id=bad.employee_agent_id AND ea.tenant_id=t.tenant_id)) OR (t.agent_id IS NOT NULL AND bad.employee_agent_id IS NOT NULL AND bad.employee_agent_id<>t.agent_id))) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
   if(!c)break;
   const lease=new Date(Date.now()+5*60*1000).toISOString();
-  const claim=await env.DB.prepare("UPDATE agent_jobs SET status='running',worker_id=?,lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','scheduled') AND (SELECT COUNT(*) FROM agent_jobs WHERE tenant_id=? AND status='running')<(SELECT max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?) AND (SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?)=0").bind(workerId,lease,now,c.job_id,tenant,tenant,tenant,tenant).run();
+  const claim=await env.DB.prepare("UPDATE agent_jobs SET status='running',worker_id=?,lease_expires_at=?,attempt_count=attempt_count+1,updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','scheduled') AND (SELECT COUNT(*) FROM agent_jobs WHERE tenant_id=? AND status='running')<(SELECT max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?) AND (SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?)=0 AND (SELECT active FROM global_kill_state WHERE id=1)=0").bind(workerId,lease,now,c.job_id,tenant,tenant,tenant,tenant).run();
   if(!claim.meta||claim.meta.changes!==1)break;
   const taskClaim=await env.DB.prepare("UPDATE tasks SET status='running',updated_at=? WHERE id=? AND tenant_id=? AND status IN ('queued','pending')").bind(now,c.task_id,tenant).run();
   if(!taskClaim.meta||taskClaim.meta.changes!==1){
@@ -440,6 +449,17 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
+if(/checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|paid|purchase/i.test(u.pathname)){
+ return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
+}
+if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
+ const p0Response=await dispatchP0ApiRequest(request,env);
+ if(p0Response)return p0Response;
+}
+if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|dispatch|router|execute|run|agents?\/(?:run|dispatch)|tasks?\/(?:run|dispatch)|assistant\/(?:tools|dispatch|execute)|github\/(?:write|commit|push|merge)|project-repositories\/(?:write|sync))(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await globalKillSwitchActive(env)){
+ return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
+}
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
 if(u.pathname==="/sitemap.xml"){const xml=isPublicIndexHost?"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://oqvarento.eu.org/</loc></url><url><loc>https://oqvarento.eu.org/plans</loc></url></urlset>":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>";return new Response(xml,{headers:{...sec,"content-type":"application/xml; charset=utf-8"}});}
 
@@ -454,7 +474,17 @@ const cookieToken=()=>{const c=request.headers.get("Cookie")||"";const m=c.match
 const sessionCookie=t=>cookieName+"="+t+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800";
 const clearCookie=()=>cookieName+"=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
 const originAllowed=()=>request.headers.get("Origin")===u.origin;
-const ownerSession=async()=>{const token=cookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND s.tenant_id=m.tenant_id AND m.role='owner'").bind(h,new Date().toISOString()).first()};
+const issueMobileAccessToken=async(env,userId,tenantId,sessionId,surface)=>{
+ const issuer=surface==="owner"?"oq-owner-auth":"oq-user-auth",audience=surface==="owner"?"oq-owner-apps":"oq-user-apps";
+ const secret=surface==="owner"?env.OWNER_JWT_HS256_SECRET:env.USER_JWT_HS256_SECRET;
+ if(typeof secret!=="string"||secret.length<32)return null;
+ const encode=value=>{const bytes=new TextEncoder().encode(typeof value==="string"?value:JSON.stringify(value));let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_")};
+ const now=Math.floor(Date.now()/1000),header=encode({alg:"HS256",typ:"JWT"}),payload=encode({iss:issuer,aud:audience,sub:userId,tenant_id:tenantId,sid:sessionId,iat:now,exp:now+900});
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(header+"."+payload)));
+ return {accessToken:header+"."+payload+"."+encode(signature),issuer,audience,subject:userId,expiresAt:new Date((now+900)*1000).toISOString()};
+};
+const ownerSession=async()=>{const token=cookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND s.tenant_id=m.tenant_id AND m.role='owner'").bind(h,new Date().toISOString()).first()};
 const userCookieName="__Host-oqv_user_session";const userCookieToken=()=>{const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\\s*)"+userCookieName+"=([a-f0-9]{64})(?:;|$)"));return m?m[1]:null};const userSessionCookie=t=>userCookieName+"="+t+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800";const clearUserCookie=()=>userCookieName+"=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";const userSession=async()=>{const token=userCookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND u.email_verified_at IS NOT NULL AND s.tenant_id=m.tenant_id AND m.role IN ('owner','admin','member','viewer') ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'member' THEN 2 ELSE 3 END LIMIT 1").bind(h,new Date().toISOString()).first()};
 
 const toolCatalogRoutes=async()=>{
@@ -520,9 +550,10 @@ if(u.pathname==="/api/auth/login"&&request.method==="POST"){
  const ok=!!(user&&user.password_hash&&await verifyPassword(password,user.password_hash));
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
- const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,'oqv-stage-primary',?,?)").bind(crypto.randomUUID(),user.id,tokenHash,expires),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
- return Response.json({ok:true},{headers:{...sec,"set-cookie":sessionCookie(token)}});
+ const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
+ await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,'oqv-stage-primary',?,?,?,?)").bind(sessionId,user.id,tokenHash,expires,"oq-owner-auth","oq-owner-apps"),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
+ const mobileToken=await issueMobileAccessToken(env,user.id,"oqv-stage-primary",sessionId,"owner");
+ return Response.json({ok:true,...(mobileToken||{})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
 }
 if(u.pathname==="/api/auth/change-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
@@ -624,10 +655,11 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  const ok=!!(user&&user.password_hash&&await verifyPassword(password,user.password_hash));
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
- const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),user.id,user.tenant_id,tokenHash,expires).run();
+ const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
+ await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,?,?,?,?,?)").bind(sessionId,user.id,user.tenant_id,tokenHash,expires,"oq-user-auth","oq-user-apps").run();
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
- return Response.json({ok:true},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
+ const mobileToken=await issueMobileAccessToken(env,user.id,user.tenant_id,sessionId,"user");
+ return Response.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }
 if(u.pathname==="/api/user/auth/forgot-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
@@ -682,17 +714,17 @@ if(u.pathname==="/api/user/data-export"&&request.method==="GET"){
  const [profile,memberships,conversations,messages,tableRows]=await Promise.all([
   env.DB.prepare("SELECT id,email,display_name,created_at,email_verified_at FROM users WHERE id=? AND status='active'").bind(user.id).first(),
   env.DB.prepare("SELECT tenant_id,role,created_at FROM tenant_memberships WHERE user_id=? ORDER BY created_at ASC").bind(user.id).all(),
-  env.DB.prepare("SELECT id,tenant_id,title,status,created_at,updated_at FROM conversations WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all(),
-  env.DB.prepare("SELECT id,conversation_id,role,content_text,modality,created_at FROM conversation_messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id=?) ORDER BY created_at ASC,rowid ASC LIMIT 10000").bind(user.id).all(),
+  env.DB.prepare("SELECT id,tenant_id,title,status,created_at,updated_at FROM conversations WHERE tenant_id=? AND user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.tenant_id,user.id).all(),
+  env.DB.prepare("SELECT id,conversation_id,role,content_text,modality,created_at FROM conversation_messages WHERE conversation_id IN (SELECT id FROM conversations WHERE tenant_id=? AND user_id=?) ORDER BY created_at ASC,rowid ASC LIMIT 10000").bind(user.tenant_id,user.id).all(),
   env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('user_personal_tasks','user_personal_task_events','user_personal_memories','user_personal_memory_events')").all()
  ]);
  if(!profile)return Response.json({error:"user_not_found"},{status:404,headers:sec});
  const available=new Set((tableRows.results||[]).map(x=>x.name));
  const [personalTasks,personalTaskEvents,personalMemories,personalMemoryEvents]=await Promise.all([
-  available.has("user_personal_tasks")?env.DB.prepare("SELECT id,tenant_id,conversation_id,title,description,status,priority,due_at,created_at,updated_at FROM user_personal_tasks WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all():Promise.resolve({results:[]}),
-  available.has("user_personal_task_events")?env.DB.prepare("SELECT id,tenant_id,task_id,event_type,payload_json,created_at FROM user_personal_task_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all():Promise.resolve({results:[]}),
-  available.has("user_personal_memories")?env.DB.prepare("SELECT id,tenant_id,memory_text,created_at,updated_at FROM user_personal_memories WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all():Promise.resolve({results:[]}),
-  available.has("user_personal_memory_events")?env.DB.prepare("SELECT id,tenant_id,memory_id,event_type,payload_json,created_at FROM user_personal_memory_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all():Promise.resolve({results:[]})
+  available.has("user_personal_tasks")?env.DB.prepare("SELECT id,tenant_id,conversation_id,title,description,status,priority,due_at,created_at,updated_at FROM user_personal_tasks WHERE tenant_id=? AND user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.tenant_id,user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_task_events")?env.DB.prepare("SELECT id,tenant_id,task_id,event_type,payload_json,created_at FROM user_personal_task_events WHERE tenant_id=? AND user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.tenant_id,user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_memories")?env.DB.prepare("SELECT id,tenant_id,memory_text,created_at,updated_at FROM user_personal_memories WHERE tenant_id=? AND user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.tenant_id,user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_memory_events")?env.DB.prepare("SELECT id,tenant_id,memory_id,event_type,payload_json,created_at FROM user_personal_memory_events WHERE tenant_id=? AND user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.tenant_id,user.id).all():Promise.resolve({results:[]})
  ]);
  const data={exported_at:new Date().toISOString(),format_version:2,account:{id:profile.id,email:profile.email,display_name:profile.display_name,created_at:profile.created_at,email_verified_at:profile.email_verified_at},memberships:memberships.results||[],conversations:conversations.results||[],messages:messages.results||[],personal_tasks:personalTasks.results||[],personal_task_events:personalTaskEvents.results||[],personal_memories:personalMemories.results||[],personal_memory_events:personalMemoryEvents.results||[],limits:{conversations_truncated:(conversations.results||[]).length>=1000,messages_truncated:(messages.results||[]).length>=10000,personal_tasks_truncated:(personalTasks.results||[]).length>=1000,personal_memories_truncated:(personalMemories.results||[]).length>=1000},excluded:["password hashes","authentication sessions","verification tokens","provider secrets"]};
  return new Response(JSON.stringify(data,null,2),{status:200,headers:{...sec,"content-type":"application/json; charset=utf-8","content-disposition":'attachment; filename="oq-varento-data-export.json"',"cache-control":"no-store"}});
@@ -857,6 +889,9 @@ if(u.pathname==="/api/owner/runtime-controls"&&request.method==="GET"){const use
 if(u.pathname==="/api/owner/runtime-controls"&&request.method==="POST"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});let d;try{d=await readBody(4096)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}const kill=d.kill_switch_enabled,max=Number(d.max_parallel_agents),budget=Number(d.daily_cost_limit_minor||0),currency=String(d.daily_cost_currency||"USD");if(typeof kill!=="boolean"||!Number.isInteger(max)||max<1||max>20||!Number.isSafeInteger(budget)||budget<0||budget>100000000000||!["USD","EGP"].includes(currency)||d.require_approval_for_external_actions===false)return Response.json({error:"invalid_runtime_controls",approval_policy_is_immutable:true},{status:400,headers:sec});const now=new Date().toISOString();try{await env.DB.batch([env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,max_parallel_agents=?,daily_cost_limit_minor=?,daily_cost_currency=?,require_approval_for_external_actions=1,updated_by=?,updated_at=? WHERE tenant_id=?").bind(kill?1:0,max,budget,currency,user.id,now,user.tenant_id),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_runtime_controls_updated','agent_runtime_controls',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,user.tenant_id,JSON.stringify({kill_switch_enabled:kill,max_parallel_agents:max,daily_cost_limit_minor:budget,daily_cost_currency:currency,require_approval_for_external_actions:true,updated_at:now}))])}catch(e){return Response.json({error:"runtime_controls_update_failed",detail:String(e?.message||"unknown").slice(0,100)},{status:409,headers:sec})}return Response.json({ok:true,controls:{kill_switch_enabled:kill?1:0,max_parallel_agents:max,daily_cost_limit_minor:budget,daily_cost_currency:currency,require_approval_for_external_actions:1,updated_at:now},note:"The emergency stop and maximum parallel job count are enforced by the scheduled queue. The monetary budget is stored but is not enforced until provider cost metering is implemented."},{headers:sec})}
 if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
+ let globalKill;
+ try{globalKill=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first()}catch{return Response.json({error:"global_kill_state_unavailable_fail_closed"},{status:423,headers:sec})}
+ if(Number(globalKill?.active)===1)return Response.json({error:"global_kill_switch_active"},{status:423,headers:sec});
  const runtimeControl=await env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(user.tenant_id).first();
  if(!runtimeControl||Number(runtimeControl.kill_switch_enabled)!==0)return Response.json({error:"agent_emergency_stop_enabled",message:"تم إيقاف تشغيل المهام الجديدة بواسطة مفتاح الإيقاف الطارئ."},{status:423,headers:sec});
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
@@ -873,24 +908,35 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
  const title=String(d.title||"").trim(),description=String(d.description||"").trim(),priority=Number(d.priority||3);
  if(title.length<4||title.length>160||description.length>3000||!Number.isInteger(priority)||priority<1||priority>5)return Response.json({error:"invalid_task_input"},{status:400,headers:sec});
  const txt=(title+" "+description).toLowerCase(),role=txt.includes("أمن")||txt.includes("دخول")?"security_engineering":txt.includes("ترند")?"trend_analyst":txt.includes("مال")||txt.includes("خز")||txt.includes("محفظ")?"finance_operations":txt.includes("فيديو")||txt.includes("محتوى")?"content_production":txt.includes("بحث")?"research":txt.includes("برمج")||txt.includes("موقع")||txt.includes("تطبيق")||txt.includes("موظف")?"software_engineering":"operations";
- const agent=await env.DB.prepare("SELECT id FROM agents WHERE tenant_id=? AND role=? LIMIT 1").bind(user.tenant_id,role).first();
- const id=crypto.randomUUID(),now=new Date().toISOString();
+ const projectId=String(d.project_id||"").trim();
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(projectId))return Response.json({error:"project_id_required_for_employee_scope"},{status:400,headers:sec});
+ const project=await env.DB.prepare("SELECT id FROM projects WHERE tenant_id=? AND id=? AND status='active' LIMIT 1").bind(user.tenant_id,projectId).first();
+ if(!project)return Response.json({error:"active_project_not_found"},{status:404,headers:sec});
+ const agent=await env.DB.prepare("SELECT id FROM agents WHERE tenant_id=? AND role=? AND status='active' LIMIT 1").bind(user.tenant_id,role).first();
+ if(!agent)return Response.json({error:"active_employee_for_role_not_found"},{status:409,headers:sec});
+ const manager=await env.DB.prepare("SELECT m.id FROM ai_managers m JOIN manager_project_access access ON access.manager_id=m.id AND access.tenant_id=m.tenant_id WHERE m.tenant_id=? AND m.status='active' AND access.project_id=? AND access.revoked_at IS NULL AND access.access_level IN ('work','manage') ORDER BY m.created_at ASC LIMIT 1").bind(user.tenant_id,projectId).first();
+ if(!manager)return Response.json({error:"active_project_manager_not_found"},{status:409,headers:sec});
+ const id=crypto.randomUUID(),assignmentId=crypto.randomUUID(),jobId=crypto.randomUUID(),now=new Date().toISOString();
  await env.DB.batch([
- env.DB.prepare("INSERT INTO tasks(id,tenant_id,title,description,status,priority,agent_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,user.tenant_id,title,description||null,"queued",priority,agent?.id||null,now,now),
- env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,JSON.stringify({assigned_agent_id:agent?.id||null,role})),
- env.DB.prepare("INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES(?,?,?,'queued',?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,id,priority,user.id,now,now)
+ env.DB.prepare("INSERT INTO tasks(id,tenant_id,project_id,title,description,status,priority,agent_id,created_at,updated_at) VALUES(?,?,?,?,?,'queued',?,?,?,?)").bind(id,user.tenant_id,projectId,title,description||null,priority,agent.id,now,now),
+ env.DB.prepare("INSERT INTO manager_assignments(id,tenant_id,manager_id,project_id,task_id,employee_agent_id,assignment_type,instructions,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'delegate',?,'queued',?,?)").bind(assignmentId,user.tenant_id,manager.id,projectId,id,agent.id,description||title,now,now),
+ env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_task_created','task',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,JSON.stringify({assigned_agent_id:agent.id,project_id:projectId,manager_id:manager.id,role})),
+ env.DB.prepare("INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES(?,?,?,'queued',?,?,?,?)").bind(jobId,user.tenant_id,id,priority,user.id,now,now)
  ]);
- return Response.json({ok:true,task:{id,title,status:"queued",priority,agent_id:agent?.id||null,assigned_role:role}},{status:201,headers:sec})
+ return Response.json({ok:true,task:{id,title,status:"queued",priority,project_id:projectId,agent_id:agent.id,assigned_role:role,manager_id:manager.id}},{status:201,headers:sec})
  }
 if(u.pathname==="/api/owner/tasks"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,title,status,priority,created_at,updated_at FROM tasks WHERE tenant_id=? ORDER BY priority DESC,created_at DESC").bind(user.tenant_id).all();return Response.json({tasks:q.results},{headers:sec})}
 if(u.pathname==="/api/owner/approvals"&&request.method==="GET"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});const q=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status,requested_by,decided_by,decision_note,created_at,decided_at,consumed_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(user.tenant_id).all();return Response.json({approvals:q.results||[]},{headers:sec})}
 if(u.pathname==="/api/owner/approvals"&&request.method==="POST"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});let d;try{d=await readBody(12000)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}const action=String(d.action_type||"").trim(),resource=String(d.resource_type||"").trim(),resourceId=String(d.resource_id||"").trim()||null;const allowedActions=new Set(["external_action","payment","delete","publish","repository_write","deployment","email_send","data_export"]);const allowedResources=new Set(["project","task","repository","deployment","payment","message","user_data","external_service"]);if(!allowedActions.has(action)||!allowedResources.has(resource)||resourceId&&resourceId.length>160)return Response.json({error:"invalid_approval_request"},{status:400,headers:sec});const payload=d.payload===undefined?{}:d.payload;if(!payload||typeof payload!=="object"||Array.isArray(payload))return Response.json({error:"payload_must_be_object"},{status:400,headers:sec});let payloadJson;try{payloadJson=JSON.stringify(payload)}catch{return Response.json({error:"invalid_payload"},{status:400,headers:sec})}if(payloadJson.length>8000)return Response.json({error:"payload_too_large"},{status:413,headers:sec});const id=crypto.randomUUID(),now=new Date().toISOString();try{await env.DB.batch([env.DB.prepare("INSERT INTO approvals(id,tenant_id,requested_by,action_type,resource_type,resource_id,payload_json,status,created_at) VALUES(?,?,?,?,?,?,?,'pending',?)").bind(id,user.tenant_id,user.id,action,resource,resourceId,payloadJson,now),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,'approval_requested','approval',?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,id,resourceId,JSON.stringify({action_type:action,resource_type:resource}),now)])}catch{return Response.json({error:"approval_request_save_failed"},{status:409,headers:sec})}return Response.json({ok:true,id,status:"pending",execution:"not_executed"},{status:201,headers:sec})}
 if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){
- const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
+ const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
+ const ownerStepUpTokenHash=await sha(user.auth_session_id);const ownerStepUp=await env.DB.prepare("SELECT expires_at FROM owner_step_up_sessions WHERE tenant_id=? AND user_id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(user.tenant_id,user.id,ownerStepUpTokenHash,new Date().toISOString()).first();
+ if(!ownerStepUp)return Response.json({error:"step_up_required",message:"يلزم تحقق 2FA خادمي حديث قبل اتخاذ قرار المالك."},{status:403,headers:sec});
+ if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
  let d;try{d=await readBody(2048)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
  const id=String(d.id||"").trim(),decision=String(d.decision||"").trim(),note=String(d.note||"").trim();if(!/^[a-f0-9-]{16,64}$/i.test(id)||!["approved","rejected"].includes(decision)||note.length>500)return Response.json({error:"invalid_approval_decision"},{status:400,headers:sec});
  const approval=await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals WHERE id=? AND tenant_id=?").bind(id,user.tenant_id).first();
- if(!approval)return Response.json({error:"approval_not_found"},{status:404,headers:sec});if(approval.status!=="pending")return Response.json({error:"approval_not_pending"},{status:409,headers:sec});
+ if(!approval)return Response.json({error:"approval_not_found"},{status:404,headers:sec});if(approval.status!=="pending")return Response.json({error:"approval_not_pending"},{status:409,headers:sec});if(approval.action_type==="repository_write")return Response.json({error:"signed_v1_approval_required",message:"تم إيقاف اعتماد تغييرات المستودع عبر المسار القديم؛ استخدم موافقة HMAC الموقعة عبر /api/v1/owner/approvals/decision."},{status:410,headers:sec});
  let repositoryTask=null;
  if(approval.action_type==="repository_write"&&approval.resource_type==="task"){
   if(decision==="approved"&&!env.GITHUB_TOKEN)return Response.json({error:"github_token_not_configured"},{status:409,headers:sec});
@@ -907,7 +953,8 @@ if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){
  }
  const now=new Date().toISOString(),statements=[
   env.DB.prepare("UPDATE approvals SET status=?,decided_by=?,decision_note=?,decided_at=? WHERE id=? AND tenant_id=? AND status='pending'").bind(decision,user.id,note||null,now,id,user.tenant_id),
-  env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,"approval",id,JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now)
+  env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,"approval",id,JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now),
+  env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"legacy_owner_approval_"+decision,"approval",id,JSON.stringify({request_id:request.headers.get("CF-Ray"),decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now)
  ];
  if(repositoryTask){
   if(decision==="approved"){
