@@ -675,7 +675,7 @@ test('personal assistant app renders connected chat history and composer on both
     assert.match(html, /id="userConversationItems"/, name + ': conversation history');
     assert.match(html, /id="userChatForm"/, name + ': message composer');
     assert.match(html, /id="userChatInput"/, name + ': message input');
-    assert.match(html, /id="userChatMic"/, name + ': Arabic speech input');
+    assert.match(html, /id=[\'"]userChatMic[\'"]/, name + ': Arabic speech input');
     assert.match(html, /SpeechRecognition/, name + ': local speech recognition');
     assert.match(html, /speechSynthesis/, name + ': local speech playback');
     assert.match(html, /renderAssistantMarkdown/, name + ': rich response renderer');
