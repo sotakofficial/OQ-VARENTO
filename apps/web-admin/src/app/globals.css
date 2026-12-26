@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap");
-
 :root {
   color-scheme: dark;
   --bg: #070A12;
@@ -15,7 +13,7 @@
   --blue: #82B8FF;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: "IBM Plex Sans Arabic", Inter, sans-serif; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 body { background-image: radial-gradient(ellipse at 85% -15%, rgba(212,175,55,.10), transparent 38%), radial-gradient(ellipse at 0% 40%, rgba(54,91,150,.10), transparent 35%); }
 button, input, textarea, select { font: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -25,7 +23,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .brand-lockup { gap:12px; }
 .brand-mark { width:42px; height:42px; display:grid; place-items:center; border-radius:13px; background:linear-gradient(145deg,#F0D77B,#A77C12); color:#080A10; font-weight:800; letter-spacing:-2px; font-size:19px; }
 .brand-lockup strong,.brand-lockup small { display:block; }
-.brand-lockup strong { letter-spacing:1.5px; font-family:Inter,sans-serif; }
+.brand-lockup strong { letter-spacing:1.5px; font-family:system-ui,sans-serif; }
 .brand-lockup small { color:var(--muted); font-size:12px; margin-top:3px; }
 .topbar-status { gap:10px; flex-wrap:wrap; }
 .lock-indicator,.twofa-indicator { border:1px solid rgba(99,214,160,.28); color:var(--green); background:rgba(99,214,160,.07); padding:8px 11px; border-radius:10px; font-size:11px; font-weight:700; letter-spacing:.5px; direction:ltr; }
@@ -111,7 +109,7 @@ h3 { font-size:17px; margin:0; }
 .approval-grid__wide { grid-column:1/-1; }
 .approval-grid dt { color:var(--muted); font-size:10px; margin-bottom:4px; }
 .approval-grid dd { color:#E8EDF5; font-size:11px; line-height:1.65; margin:0; }
-.mono { font-family:Inter,monospace; font-size:10px !important; }
+.mono { font-family:ui-monospace, SFMono-Regular, monospace; font-size:10px !important; }
 .break-all { overflow-wrap:anywhere; }
 .status { font:700 10px Inter,sans-serif; }
 .status--passed { color:var(--green); }
