@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
 
+I18nManager.allowRTL(true);
+I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore() });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
@@ -45,11 +47,16 @@ export default function App() {
       Alert.alert("انتهت الصلاحية", "تم رفض الاعتماد لأن expires_at انتهى.");
       return;
     }
+    try {
+      await auth.request("POST", "/api/v1/owner/approvals/decision", { approvalId: id, decision, commit_sha: target.commit_sha, expires_at: target.expires_at });
+    } catch (error) { Alert.alert("رفض العملية", error instanceof Error ? error.message : "تعذر تنفيذ القرار."); return; }
     setApprovals((items) => items.map((item) => item.id === id ? { ...item, status: decision } : item));
     setAudit((items) => ["APPROVAL_DECISION_" + decision + ":" + id + ":" + target.commit_sha, ...items]);
   }
   async function triggerKillSwitch() {
     if (!stepUp) { Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل تفعيل Kill Switch."); return; }
+    try { await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, reason: "owner_mobile_emergency" }); }
+    catch (error) { Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب."); return; }
     setKillActive(true);
     setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:queues=paused;employees=stopped;status=SANDBOX_MOCK", ...items]);
     Alert.alert("Kill Switch — SANDBOX_MOCK", "تم تسجيل محاكاة إيقاف الطوابير والموظفين. لا يوجد اتصال بخدمات تشغيل حية.");
