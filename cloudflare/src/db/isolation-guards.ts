@@ -64,7 +64,7 @@ function scopePredicate(table: string): string {
 }
 
 function scopeParameters(table: string, scope: IsolationScope): readonly string[] {
-  if (table === "employee_memory_events" || table === "manager_assignments" || table === "tasks") return [scope.tenant_id, scope.project_id, scope.employee_id];
+  if (table === "employee_memories" || table === "employee_memory_events" || table === "manager_assignments" || table === "tasks") return [scope.tenant_id, scope.project_id, scope.employee_id];
   if (table === "agents" || table === "agent_runs") return [scope.tenant_id, scope.employee_id, scope.project_id];
   if (table === "projects" || PROJECT_TABLES.has(table)) return [scope.tenant_id, scope.project_id, scope.employee_id];
   if (table === "agent_jobs" || table === "agent_job_events") return [scope.tenant_id, scope.project_id, scope.employee_id];
