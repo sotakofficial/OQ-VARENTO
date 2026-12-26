@@ -574,7 +574,7 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     for (const iconPath of ['/owner/icon-192.png', '/owner/icon-512.png']) {
       const iconResponse = await worker.fetch(ownerRequest(iconPath, 'GET', undefined, cookie), mockOwnerEnv(), {});
       assert.equal(iconResponse.status, 200, name + ': ' + iconPath);
-      assert.match(iconResponse.headers.get('content-type') || '', /image\\/png/, name + ': PNG content type');
+      assert.match(iconResponse.headers.get('content-type') || '', /image\/png/, name + ': PNG content type');
       assert.ok(Number(iconResponse.headers.get('content-length') || 0) >= 0, name + ': icon response');
       const bytes = new Uint8Array(await iconResponse.arrayBuffer());
       assert.deepEqual([...bytes.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], name + ': valid PNG signature');
