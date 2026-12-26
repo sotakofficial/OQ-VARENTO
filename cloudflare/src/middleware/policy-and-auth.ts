@@ -260,7 +260,8 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
     .bind(challengeId, principal.tenant_id, principal.id, new Date().toISOString()).first<{ id: string; challenge_hash: string; expires_at: string }>();
   if (!challengeRow) throw new P0PolicyError("webauthn_challenge_expired_or_used", "WebAuthn challenge is missing, expired or already consumed.", 401);
   let clientData: { type?: string; challenge?: string; origin?: string; crossOrigin?: boolean };
-  try { clientData = JSON.parse(new TextDecoder().decode(decodeBase64Url(clientDataText))) as typeof clientData; }
+  const clientDataBytes = decodeBase64Url(clientDataText);
+  try { clientData = JSON.parse(new TextDecoder().decode(clientDataBytes)) as typeof clientData; }
   catch { throw new P0PolicyError("webauthn_client_data_invalid", "WebAuthn clientDataJSON is invalid.", 401); }
   if (clientData.type !== "webauthn.get" || clientData.origin !== env.WEBAUTHN_ORIGIN || clientData.crossOrigin === true || !clientData.challenge) {
     throw new P0PolicyError("webauthn_origin_or_type_rejected", "WebAuthn origin, challenge type or cross-origin state is invalid.", 401);
@@ -280,7 +281,7 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   const signCount = new DataView(authenticatorData.buffer, authenticatorData.byteOffset, authenticatorData.byteLength).getUint32(33, false);
   const storedCredential = await env.DB.prepare("SELECT last_used_counter FROM owner_mfa_credentials WHERE id=? AND tenant_id=? AND user_id=?").bind(credential.id, principal.tenant_id, principal.id).first<{ last_used_counter: number | null }>();
   if (Number(storedCredential?.last_used_counter || 0) > 0 && signCount <= Number(storedCredential?.last_used_counter || 0)) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter did not advance.", 401);
-  const clientHash = await sha256(enc.encode(clientDataText));
+  const clientHash = await sha256(clientDataBytes);
   const signedData = new Uint8Array(authenticatorData.length + clientHash.length);
   signedData.set(authenticatorData); signedData.set(clientHash, authenticatorData.length);
   let jwk: JsonWebKey;
@@ -296,9 +297,11 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
   const consumed = await env.DB.prepare("UPDATE owner_step_up_challenges SET consumed_at=? WHERE id=? AND tenant_id=? AND user_id=? AND consumed_at IS NULL AND expires_at>?")
     .bind(now, challengeId, principal.tenant_id, principal.id, now).run();
   if (consumed.meta?.changes !== 1) throw new P0PolicyError("webauthn_challenge_replayed", "WebAuthn challenge was already consumed.", 409);
-  const counterUpdate = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND (last_used_counter IS NULL OR last_used_counter<?)")
-    .bind(signCount, credential.id, principal.tenant_id, principal.id, signCount).run();
-  if (counterUpdate.meta?.changes !== 1) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter was concurrently consumed.", 409);
+  if (signCount > 0) {
+    const counterUpdate = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND (last_used_counter IS NULL OR last_used_counter<?)")
+      .bind(signCount, credential.id, principal.tenant_id, principal.id, signCount).run();
+    if (counterUpdate.meta?.changes !== 1) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter was concurrently consumed.", 409);
+  }
   return persistStepUp(env, principal, "webauthn");
 }
 
