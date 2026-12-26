@@ -18,7 +18,8 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
-    environment: { REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD} }
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
     volumes: [redis_data:/data]
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
