@@ -35,26 +35,61 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
- const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. اكتب تقريراً عربياً واضحاً بصيغة Markdown بالعناوين: الملخص التنفيذي، النتائج، الأدلة من الملفات، التوصيات، اختبارات القبول المطلوبة، والقيود. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. اذكر مسارات الملفات عند الاستشهاد، وافصل بين ما يثبته المصدر وما يحتاج اختباراً حياً. لا تخترع أدلة أو مسارات، ولا تتجاوز 6 نتائج.";
+ const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون اقتباساً حرفياً موجوداً داخل محتوى الملف المرفق. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
  const responseText=value=>{const content=value?.choices?.[0]?.message?.content;if(typeof content==="string")return content;if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:typeof part?.text==="string"?part.text:"").filter(Boolean).join("\n");if(content&&typeof content==="object"&&typeof content.text==="string")return content.text;if(typeof value?.response==="string")return value.response;if(typeof value==="string")return value;return ""};
  const parseJsonObject=value=>{
-  let candidate=String(value||"").trim();
-  const tick=String.fromCharCode(96);
-  candidate=candidate.replace(new RegExp("^"+tick+tick+tick+"(?:json)?\\s*","i"),"").replace(new RegExp("\\s*"+tick+tick+tick+"\\s*$"),"");
-  const first=candidate.indexOf("{"),last=candidate.lastIndexOf("}");
-  if(first<0||last<first)return null;
-  try{return JSON.parse(candidate.slice(first,last+1))}catch{return null}
+  const candidate=String(value||"").trim();
+  for(let start=0;start<candidate.length;start++){
+   if(candidate[start]!=="{")continue;
+   let depth=0,inString=false,escaped=false;
+   for(let i=start;i<candidate.length;i++){
+    const ch=candidate[i];
+    if(inString){if(escaped)escaped=false;else if(ch==="\\")escaped=true;else if(ch==='"')inString=false;continue}
+    if(ch==='"'){inString=true;continue}
+    if(ch==="{")depth++;
+    else if(ch==="}"){
+     depth--;
+     if(depth===0){try{const parsed=JSON.parse(candidate.slice(start,i+1));if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))return parsed}catch{}break}
+    }
+   }
+  }
+  return null
  };
- const raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:2600,temperature:0.1,chat_template_kwargs:{enable_thinking:false,clear_thinking:true}})).trim();
+ const callModel=async(messages,maxTokens)=>responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:maxTokens,temperature:0,response_format:{type:"json_object"},chat_template_kwargs:{enable_thinking:false,clear_thinking:true}})).trim();
+ const validReport=value=>{
+  const evidenceByPath=new Map(evidence.map(x=>[x.path,x.content]));
+  const paths=new Set(evidenceByPath.keys());
+  const severities=new Set(["critical","high","medium","low","info"]);
+  const statuses=new Set(["confirmed","potential","false_positive"]);
+  return !!value&&typeof value.summary==="string"&&value.summary.trim().length>=40&&value.summary.length<=3000
+   &&Array.isArray(value.findings)&&value.findings.length<=6&&value.findings.every(f=>f&&typeof f==="object"&&!Array.isArray(f)
+    &&typeof f.title==="string"&&f.title.trim().length>0&&f.title.length<=200
+    &&severities.has(String(f.severity||""))&&statuses.has(String(f.status||""))
+    &&paths.has(String(f.evidence_path||""))
+    &&typeof f.evidence_excerpt==="string"&&f.evidence_excerpt.trim().length>=12&&f.evidence_excerpt.length<=500&&evidenceByPath.get(f.evidence_path).includes(f.evidence_excerpt)
+    &&typeof f.recommendation==="string"&&f.recommendation.trim().length>=12&&f.recommendation.length<=800
+    &&Number.isFinite(Number(f.confidence))&&Number(f.confidence)>=0&&Number(f.confidence)<=1)
+   &&Array.isArray(value.acceptance_tests)&&value.acceptance_tests.length>=1&&value.acceptance_tests.length<=8&&value.acceptance_tests.every(x=>typeof x==="string"&&x.trim().length>=8&&x.length<=500)
+   &&Array.isArray(value.limitations)&&value.limitations.length>=1&&value.limitations.length<=8&&value.limitations.every(x=>typeof x==="string"&&x.trim().length>=8&&x.length<=500);
+ };
+ const raw=await callModel([{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],3200);
  let report=parseJsonObject(raw);
- if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations)){
-  if(raw.length<180)throw new Error("github_read_audit_report_too_short");
-  report={summary:raw,findings:[],acceptance_tests:[],limitations:["تم حفظ المراجعة كتقرير نصي؛ لم تُستخرج النتائج في حقول آلية منفصلة. راجع الملخص النصي والأدلة قبل اعتماد أي إصلاح."],format:"markdown"};
- }else{
-  report.findings=report.findings.slice(0,6);
-  report.format="structured";
+ if(!validReport(report)){
+  const repairPrompt={invalid_output:raw,required_shape:{summary:"string",findings:[{title:"string",severity:"critical|high|medium|low|info",status:"confirmed|potential|false_positive",evidence_path:"exact allowed path",evidence_excerpt:"verbatim evidence excerpt",recommendation:"string",confidence:0.0}],acceptance_tests:["string"],limitations:["string"]},allowed_evidence_paths:evidence.map(x=>x.path),rules:["Return one JSON object only.","Do not add facts or evidence.","If no directly supported finding exists, return findings as an empty array.","Never turn a test that proves a security control into a vulnerability.","Include a limitation that only static source review was performed and live validation is required."]};
+  report=parseJsonObject(await callModel([{role:"system",content:"أصلح تنسيق التقرير فقط إلى JSON صالح يطابق البنية المطلوبة. لا تضف أدلة أو نتائج غير موجودة. إذا لم تستطع التحقق من نتيجة، احذفها من findings."},{role:"user",content:JSON.stringify(repairPrompt)}],2200));
  }
- return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
+ if(!validReport(report))throw new Error("github_read_audit_invalid_ai_report");
+ const limitations=report.limitations.map(x=>String(x).trim().slice(0,500));
+ if(!limitations.some(x=>/static|ساكنة|قراءة فقط/i.test(x)))limitations.push("هذه مراجعة مصدر قراءة فقط؛ يلزم اختبار حي لتأكيد سلوك تسجيل الدخول والجلسات.");
+ const cleanReport={
+  summary:report.summary.trim().slice(0,3000),
+  findings:report.findings.map(f=>({title:f.title.trim().slice(0,200),severity:f.severity,status:f.status,evidence_path:f.evidence_path,evidence_excerpt:f.evidence_excerpt.trim().slice(0,500),recommendation:f.recommendation.trim().slice(0,800),confidence:Number(f.confidence)})),
+  acceptance_tests:report.acceptance_tests.map(x=>x.trim().slice(0,500)),
+  limitations:limitations.slice(0,8),
+  format:"structured"
+ };
+
+ return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,live_validation_required:true,report:cleanReport};
 }
 
 async function loadOwnerDirectives(env,tenant,scope){

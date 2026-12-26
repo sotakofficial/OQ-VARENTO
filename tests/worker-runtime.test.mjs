@@ -1730,26 +1730,44 @@ test('migration 0027 backfills only empty task descriptions from same-tenant man
 });
 
 
-test('GitHub read-only audit reads pinned public source files without GitHub API or write credentials', async () => {
- const calls=[];const originalFetch=globalThis.fetch;const commit="a".repeat(40);
+test('GitHub read-only audit requests structured JSON and requires live validation', async () => {
+ const calls=[];const aiRequests=[];const originalFetch=globalThis.fetch;const commit="a".repeat(40);
  globalThis.fetch=async(url,init)=>{
   calls.push({url:String(url),method:init?.method||"GET",headers:init?.headers||{}});
   return {ok:true,status:200,async text(){return "export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}};
  };
- const env={SOURCE_COMMIT:commit,AI:{async run(){return {choices:[{message:{content:"Audit result follows:\n"+String.fromCharCode(96).repeat(3)+"json\n"+JSON.stringify({summary:"Read-only audit",findings:[],acceptance_tests:["Review evidence"],limitations:[]})+"\n"+String.fromCharCode(96).repeat(3)}}]}}}};
+ const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة المحددة، ويلزم اختبار حي قبل الاعتماد.",findings:[],acceptance_tests:["التحقق من رفض الجلسة غير المصادق عليها.","التحقق من عزل بيانات المستأجرين."],limitations:["لم يتم إجراء اختبار حي لتدفق تسجيل الدخول."]};
+ const env={SOURCE_COMMIT:commit,AI:{async run(model,request){aiRequests.push(request);return {choices:[{message:{content:"Audit result follows:\n"+String.fromCharCode(96).repeat(3)+"json\n"+JSON.stringify(report)+"\n"+String.fromCharCode(96).repeat(3)+"\nDiagnostic footer {not JSON}"}}]}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
   const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-1",title:"مراجعة محرك الموظفين",description:"مراجعة بنية المحرك"},{name:"مهندس البرمجيات",role:"software_engineering"},"");
-  assert.equal(result.read_only,true);assert.equal(result.source_commit_sha,commit);assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>call.url.includes(commit)));assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization")));
+  assert.equal(result.read_only,true);assert.equal(result.live_validation_required,true);assert.equal(result.source_commit_sha,commit);
+  assert.equal(result.report.format,"structured");assert.equal(result.report.findings.length,0);assert.equal(result.report.acceptance_tests.length,2);
+  assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);
+  assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>call.url.includes(commit)));
+  assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization")));
+  assert.equal(aiRequests.length,1);assert.deepEqual(aiRequests[0].response_format,{type:"json_object"});assert.deepEqual(aiRequests[0].chat_template_kwargs,{enable_thinking:false,clear_thinking:true});
  }finally{globalThis.fetch=originalFetch}
 });
 
-test('GitHub read-only audit rejects empty or unusably short model output', async () => {
+test('GitHub read-only audit rejects findings with excerpts absent from the cited source file', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
- const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){return {response:"no"}}}};
+ const report={summary:"A sufficiently detailed audit summary with no validated source evidence.",findings:[{title:"Unsupported finding",severity:"high",status:"confirmed",evidence_path:"cloudflare/worker-staging.js",evidence_excerpt:"FABRICATED SOURCE EXCERPT NOT PRESENT",recommendation:"Review the cited source and provide a verifiable fix.",confidence:0.95}],acceptance_tests:["Verify session rejection for unauthenticated requests."],limitations:["Static source review only; live validation is required."]};
+ let calls=0;const env={SOURCE_COMMIT:"f".repeat(40),AI:{async run(){calls++;return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_report_too_short/);
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-fake-evidence",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+  assert.equal(calls,2);
+ }finally{globalThis.fetch=originalFetch}
+});
+
+test('GitHub read-only audit rejects empty or unusably short model output after one repair attempt', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ let calls=0;const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){calls++;return {response:"no"}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+  assert.equal(calls,2);
  }finally{globalThis.fetch=originalFetch}
 });
 
@@ -1765,8 +1783,8 @@ test('Staging and Production Wrangler audit source pins are full 40-character co
  const staging=await readFile(new URL("../wrangler.staging.toml",import.meta.url),"utf8");
  const production=await readFile(new URL("../wrangler.production.toml",import.meta.url),"utf8");
  const getPin=text=>text.match(/SOURCE_COMMIT\s*=\s*"([a-f0-9]{40})"/)?.[1]||null;
- assert.equal(getPin(staging),"6663af5e32456db8d3b065fe42d62294afe7cd6b");
- assert.equal(getPin(production),"6663af5e32456db8d3b065fe42d62294afe7cd6b");
+ assert.equal(getPin(staging),"c311eca17f58ba76347de6071bfe858548f9889c");
+ assert.equal(getPin(production),"c311eca17f58ba76347de6071bfe858548f9889c");
 });
 
 test('all GLM manager, employee, and chat calls disable hidden reasoning output', async () => {
@@ -1779,23 +1797,25 @@ test('all GLM manager, employee, and chat calls disable hidden reasoning output'
 
 test('GitHub read-only audit never treats reasoning-only model metadata as report content', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
- let input;
- const env={SOURCE_COMMIT:"d".repeat(40),AI:{async run(model,request){input=request;return {choices:[{message:{content:null,reasoning:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED",reasoning_content:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED"}}]}}}};
+ let calls=0,lastRequest;
+ const env={SOURCE_COMMIT:"d".repeat(40),AI:{async run(model,request){calls++;lastRequest=request;return {choices:[{message:{content:null,reasoning:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED",reasoning_content:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED"}}]}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-reasoning-only",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_report_too_short/);
-  assert.deepEqual(input.chat_template_kwargs,{enable_thinking:false,clear_thinking:true});
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-reasoning-only",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+  assert.equal(calls,2);assert.deepEqual(lastRequest.response_format,{type:"json_object"});assert.deepEqual(lastRequest.chat_template_kwargs,{enable_thinking:false,clear_thinking:true});
  }finally{globalThis.fetch=originalFetch}
 });
 
-test('GitHub read-only audit preserves a useful narrative report when the model does not return JSON', async () => {
+test('GitHub read-only audit rejects narrative-only output instead of treating it as a completed structured report', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
  let calls=0;const narrative="# الملخص التنفيذي\nالمراجعة النصية تتضمن أدلة ومسارات وتوصيات قابلة للمراجعة. ".repeat(8);
  const env={SOURCE_COMMIT:"e".repeat(40),AI:{async run(){calls++;return {response:narrative}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-markdown",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
-  assert.equal(calls,1);assert.equal(result.report.format,"markdown");assert.ok(result.report.summary.includes("الملخص التنفيذي"));assert.ok(result.report.limitations.length>0);
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-markdown",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+  assert.equal(calls,2);
  }finally{globalThis.fetch=originalFetch}
 });
+
+;
 
