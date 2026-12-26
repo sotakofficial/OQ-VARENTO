@@ -1779,7 +1779,7 @@ test('GitHub read-only security audit includes auth rate-limit schema and gates 
 
 test('scheduled read-only audit honors the report live-validation flag', async () => {
  const source=await readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8");
- assert.match(source,/const liveValidationRequired=report\\.live_validation_required===true\\|\\|/);
+ assert.match(source,/const liveValidationRequired=report\.live_validation_required===true\|\|/);
 });
 
 test('GitHub read-only audit rejects empty or unusably short model output after one repair attempt', async () => {
