@@ -927,7 +927,8 @@ if(u.pathname==="/api/owner/approvals/decision"&&request.method==="POST"){
  }
  const now=new Date().toISOString(),statements=[
   env.DB.prepare("UPDATE approvals SET status=?,decided_by=?,decision_note=?,decided_at=? WHERE id=? AND tenant_id=? AND status='pending'").bind(decision,user.id,note||null,now,id,user.tenant_id),
-  env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,"approval",id,JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now)
+  env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"approval_"+decision,"approval",id,JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now),
+  env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,"legacy_owner_approval_"+decision,"approval",id,request.headers.get("CF-Ray"),JSON.stringify({decision,note:note||null,action_type:approval.action_type,resource_id:approval.resource_id}),now)
  ];
  if(repositoryTask){
   if(decision==="approved"){
