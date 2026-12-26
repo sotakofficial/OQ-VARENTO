@@ -1701,3 +1701,11 @@ test('runtime controls accurately report enforced concurrency and unenforced mon
   assert.match(source, /monetary budget is stored but is not enforced/i);
  }
 });
+
+test('manager treats assignment instructions as the task description when the task description is empty', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /description:c\.description\|\|c\.manager_instructions\|\|""/);
+ assert.match(source, /إذا كان وصف المهمة فارغًا أو مختصرًا لكن تعليمات التكليف\/manager_instructions موجودة، فاعتبرها وصف المهمة المعتمد/);
+ assert.match(source, /لا تعتبر غياب الوصف التفصيلي سببًا كافيًا لقرار clarify/);
+});
