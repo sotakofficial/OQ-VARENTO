@@ -155,6 +155,7 @@ function mockUserExportEnv() {
           return null;
         },
         async all() {
+          if (sql.includes('FROM sqlite_master')) return { results: [{ name: 'user_personal_tasks' }, { name: 'user_personal_task_events' }, { name: 'user_personal_memories' }, { name: 'user_personal_memory_events' }] };
           if (sql.includes('FROM tenant_memberships')) return { results: [{ tenant_id: 'tenant-user-a', role: 'member', created_at: '2026-12-01T00:00:00.000Z' }] };
           if (sql.includes('FROM conversation_messages')) return { results: [{ id: 'message-1', conversation_id: 'conversation-1', role: 'user', content_text: 'hello', modality: 'text' }] };
           if (sql.includes('FROM user_personal_memories')) return { results: [{ id: 'memory-1', tenant_id: 'tenant-user-a', memory_text: 'أفضل الشرح بالعربية المصرية' }] };
