@@ -5,6 +5,14 @@ import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 
+const auditWorkerFixture=Array.from({length:300},()=>'export async function runScheduledJobs(){ const ownerSession="ownerSession"; const userSession="userSession"; const login_attempts="login_attempts"; const authRoute="/api/auth/login"; const userRoute="/api/user/auth/login"; const reset="password_reset_codes"; const originAllowed="originAllowed"; const tenant_id="tenant_id"; const permission="permission"; }').join("\n");
+const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
+async function mockAuditFetch(url){
+ const value=String(url).includes("schema/current-d1-schema.sql")?auditSchemaFixture:String(url).includes("cloudflare/worker-staging.js")?auditWorkerFixture:"export const worker = true;";
+ return {ok:true,status:200,async text(){return value}};
+}
+
+
 
 
 const testOwnerToken = 'ab'.repeat(32);
@@ -1734,7 +1742,7 @@ test('GitHub read-only audit requests structured JSON and requires live validati
  const calls=[];const aiRequests=[];const originalFetch=globalThis.fetch;const commit="a".repeat(40);
  globalThis.fetch=async(url,init)=>{
   calls.push({url:String(url),method:init?.method||"GET",headers:init?.headers||{}});
-  return {ok:true,status:200,async text(){return "export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}};
+  return mockAuditFetch(url,init);
  };
  const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة المحددة، ويلزم اختبار حي قبل الاعتماد.",findings:[],acceptance_tests:["التحقق من رفض الجلسة غير المصادق عليها.","التحقق من عزل بيانات المستأجرين."],limitations:["لم يتم إجراء اختبار حي لتدفق تسجيل الدخول."]};
  const env={SOURCE_COMMIT:commit,AI:{async run(model,request){aiRequests.push(request);return {choices:[{message:{content:"Audit result follows:\n"+String.fromCharCode(96).repeat(3)+"json\n"+JSON.stringify(report)+"\n"+String.fromCharCode(96).repeat(3)+"\nDiagnostic footer {not JSON}"}}]}}}};
@@ -1750,8 +1758,40 @@ test('GitHub read-only audit requests structured JSON and requires live validati
  }finally{globalThis.fetch=originalFetch}
 });
 
+test('GitHub read-only audit falls back to the Contents API for the required Worker source', async () => {
+ const originalFetch=globalThis.fetch;const commit="9".repeat(40);let apiCalls=0;
+ globalThis.fetch=async url=>{
+  const value=String(url);
+  if(value.includes("raw.githubusercontent.com")&&value.includes("cloudflare/worker-staging.js"))return {ok:false,status:503,async text(){return ""}};
+  if(value.includes("api.github.com")&&value.includes("cloudflare/worker-staging.js")){apiCalls++;return {ok:true,status:200,async json(){return {encoding:"base64",content:Buffer.from(auditWorkerFixture).toString("base64")}}}}
+  return mockAuditFetch(url);
+ };
+ const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة الحالية، ويظل الاختبار الحي مطلوباً.",findings:[],acceptance_tests:["اختبار رفض الجلسات غير الصالحة."],limitations:["لم يتم إجراء اختبار حي."]};
+ const env={SOURCE_COMMIT:commit,AI:{async run(){return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-api-fallback",title:"مراجعة أمن"},{name:"Security",role:"security_engineering"},"");
+  assert.equal(apiCalls,1);assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));
+ }finally{globalThis.fetch=originalFetch}
+});
+
+test('GitHub read-only audit fails closed when required Worker source cannot be fetched', async () => {
+ const originalFetch=globalThis.fetch;let aiCalls=0;
+ globalThis.fetch=async url=>{
+  const value=String(url);
+  if(value.includes("cloudflare/worker-staging.js"))return {ok:false,status:value.includes("api.github.com")?404:503,async text(){return ""},async json(){return {}}};
+  return mockAuditFetch(url);
+ };
+ const env={SOURCE_COMMIT:"8".repeat(40),AI:{async run(){aiCalls++;return {response:"{}"}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-missing-source",title:"مراجعة أمن"},{name:"Security",role:"security_engineering"},""),/github_read_evidence_fetch_failed/);
+  assert.equal(aiCalls,0);
+ }finally{globalThis.fetch=originalFetch}
+});
+
 test('GitHub read-only audit rejects findings with excerpts absent from the cited source file', async () => {
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const originalFetch=globalThis.fetch;globalThis.fetch=mockAuditFetch;
  const report={summary:"A sufficiently detailed audit summary with no validated source evidence.",findings:[{title:"Unsupported finding",severity:"high",status:"confirmed",evidence_path:"cloudflare/worker-staging.js",evidence_excerpt:"FABRICATED SOURCE EXCERPT NOT PRESENT",recommendation:"Review the cited source and provide a verifiable fix.",confidence:0.95}],acceptance_tests:["Verify session rejection for unauthenticated requests."],limitations:["Static source review only; live validation is required."]};
  let calls=0;const env={SOURCE_COMMIT:"f".repeat(40),AI:{async run(){calls++;return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
  try{
@@ -1763,7 +1803,7 @@ test('GitHub read-only audit rejects findings with excerpts absent from the cite
 
 test('GitHub read-only security audit includes auth rate-limit schema and gates completion on live validation', async () => {
  const originalFetch=globalThis.fetch;const commit="a".repeat(40);const aiRequests=[];const calls=[];
- globalThis.fetch=async(url,init)=>{calls.push(String(url));return {ok:true,status:200,async text(){return String(url).includes("schema/current-d1-schema.sql")?"CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER);":"export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}}};
+ globalThis.fetch=async(url,init)=>{calls.push(String(url));return mockAuditFetch(url,init)};
  const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة الحالية، ويجب إجراء تحقق حي قبل اعتماد تدفق الدخول.",findings:[],acceptance_tests:["اختبار حد محاولات الدخول الفاشلة لكل عنوان IP وبريد إلكتروني.","اختبار فصل محاولات التسجيل عن محاولات تسجيل الدخول."],limitations:["مراجعة مصدر ساكنة فقط؛ لم يتم اختبار تسجيل الدخول الحي."]};
  const env={SOURCE_COMMIT:commit,AI:{async run(model,request){aiRequests.push(request);return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
  try{
@@ -1783,7 +1823,7 @@ test('scheduled read-only audit honors the report live-validation flag', async (
 });
 
 test('GitHub read-only audit rejects empty or unusably short model output after one repair attempt', async () => {
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const originalFetch=globalThis.fetch;globalThis.fetch=mockAuditFetch;
  let calls=0;const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){calls++;return {response:"no"}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
@@ -1817,7 +1857,7 @@ test('all GLM manager, employee, and chat calls disable hidden reasoning output'
 });
 
 test('GitHub read-only audit never treats reasoning-only model metadata as report content', async () => {
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const originalFetch=globalThis.fetch;globalThis.fetch=mockAuditFetch;
  let calls=0,lastRequest;
  const env={SOURCE_COMMIT:"d".repeat(40),AI:{async run(model,request){calls++;lastRequest=request;return {choices:[{message:{content:null,reasoning:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED",reasoning_content:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED"}}]}}}};
  try{
@@ -1828,7 +1868,7 @@ test('GitHub read-only audit never treats reasoning-only model metadata as repor
 });
 
 test('GitHub read-only audit rejects narrative-only output instead of treating it as a completed structured report', async () => {
- const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const originalFetch=globalThis.fetch;globalThis.fetch=mockAuditFetch;
  let calls=0;const narrative="# الملخص التنفيذي\nالمراجعة النصية تتضمن أدلة ومسارات وتوصيات قابلة للمراجعة. ".repeat(8);
  const env={SOURCE_COMMIT:"e".repeat(40),AI:{async run(){calls++;return {response:narrative}}}};
  try{

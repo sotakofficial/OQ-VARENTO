@@ -16,9 +16,26 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  for(const path of selected){
   if(total>=72000)break;
   const url="https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+commitSha+"/"+path;
-  const response=await fetch(url,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"text/plain"}});
-  if(!response.ok)continue;
-  let content=await response.text();
+  let response=await fetch(url,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"text/plain"}});
+  let content=response.ok?await response.text():"";
+  if(!response.ok||(path==="cloudflare/worker-staging.js"&&content.length<50000)){
+   const apiUrl="https://api.github.com/repos/"+owner+"/"+repo+"/contents/"+path+"?ref="+commitSha;
+   const apiResponse=await fetch(apiUrl,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
+   if(apiResponse.ok){
+    const payload=await apiResponse.json();
+    if(payload?.encoding==="base64"&&typeof payload.content==="string"){
+     const binary=atob(payload.content.replace(/\s/g,""));
+     content=new TextDecoder().decode(Uint8Array.from(binary,ch=>ch.charCodeAt(0)));
+    }else if(typeof payload?.content==="string")content=payload.content;
+   }else content="";
+  }
+  if(!content){
+   if(path==="cloudflare/worker-staging.js"||(topic==="security"&&path==="schema/current-d1-schema.sql"))throw new Error("github_read_evidence_fetch_failed:"+path);
+   continue;
+  }
+  if(path==="cloudflare/worker-staging.js"&&content.length<1000)throw new Error("github_read_source_truncated");
+  if(topic==="security"&&path==="cloudflare/worker-staging.js"&&(!/login_attempts/i.test(content)||!/ownerSession/i.test(content)||!/userSession/i.test(content)))throw new Error("github_read_auth_source_incomplete");
+  if(topic==="security"&&path==="schema/current-d1-schema.sql"&&(!/login_attempts/i.test(content)||!/auth_sessions/i.test(content)))throw new Error("github_read_auth_schema_incomplete");
   if(path==="cloudflare/worker-staging.js"){
    const terms=topic==="security"?["ownerSession","userSession","login_attempts","/api/auth/login","/api/user/auth/login","password_reset_codes","originAllowed","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
    const lower=content.toLowerCase(),snippets=[];
@@ -33,6 +50,8 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   content=content.slice(0,72000-total);
   if(content){evidence.push({path,content});total+=content.length;}
  }
+ const requiredEvidencePaths=topic==="security"?["cloudflare/worker-staging.js","schema/current-d1-schema.sql"]:["cloudflare/worker-staging.js"];
+ if(!requiredEvidencePaths.every(path=>evidence.some(item=>item.path===path)))throw new Error("github_read_evidence_incomplete");
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
  const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون اقتباساً حرفياً موجوداً داخل محتوى الملف المرفق. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. اختبارات القبول المقترحة توصيات مستقبلية وليست اختبارات تم تشغيلها؛ لا تخترع مسارات API غير موجودة ولا تقل إن الاختبار نجح. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
