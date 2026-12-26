@@ -22,6 +22,8 @@ jobs:
         run: npm run typecheck
       - name: Run Vitest unit suite
         run: npm test
+      - name: Validate additive D1 migration and tenant isolation
+        run: python3 tests/schema_migration_0029_test.py
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
