@@ -35,8 +35,8 @@ function statementDb(handler: (sql: string, params: unknown[]) => unknown = () =
 }
 const fakeEnv = (db: unknown, extras: Record<string, unknown> = {}) => ({ DB: db, ...extras }) as P0Env;
 const baseSignedRow = (overrides: Record<string, unknown> = {}) => ({
-  id: "signed-approval-a", approval_id: "approval-a", project_id: "project-a",
-  repository_owner: "sotakofficial", repository_name: "OQ-VARENTO", branch_name: "feat/p0",
+  id: "signed-approval-a", approval_id: "approval-a", project_id: "project-a", employee_agent_id: "employee-a",
+  repository_owner: "sotakofficial", repository_name: "OQ-VARENTO", repo_url: "https://github.com/sotakofficial/OQ-VARENTO", branch_name: "feat/p0",
   commit_sha: "a".repeat(40), expires_at: future, signature_b64: btoa("x".repeat(32)),
   signing_key_version: "v1", nonce: "nonce_012345678901234567890123456789",
   used_at: null, consumed_at: null, payload_sha256: "0".repeat(64), ...overrides,
@@ -157,6 +157,38 @@ describe("P0 signed repository approvals", () => {
     }), principal);
     expect(response?.status).toBe(401);
     expect(await response?.json()).toMatchObject({ error: "signed_approval_signature_invalid" });
+  });
+
+  it("accepts a valid HMAC-SHA256 approval only for the exact five-field signed payload", async () => {
+    const secret = "s".repeat(48);
+    const payload = JSON.stringify({
+      project_id: "project-a",
+      repo_url: "https://github.com/sotakofficial/OQ-VARENTO",
+      branch: "feat/p0",
+      commit_sha: "a".repeat(40),
+      expires_at: future,
+    });
+    const bytes = new TextEncoder().encode(payload);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes));
+    const toBase64 = (value: Uint8Array) => {
+      let binary = "";
+      for (const byte of value) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    };
+    const row = baseSignedRow({
+      payload_sha256: Array.from(digest).map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+      signature_b64: toBase64(signature),
+    });
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { expires_at: future }
+      : sql.includes("repository_signed_approvals") ? row
+      : sql.includes("FROM projects p") ? { project_id: "project-a", employee_id: "employee-a" } : null);
+    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: secret, APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, consumed: true, decision: "approved" });
   });
 
   it("rejects an expired signed approval", async () => {
