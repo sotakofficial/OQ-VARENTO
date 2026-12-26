@@ -1,5 +1,7 @@
 import {
   assertFreshOwnerStepUp,
+  beginTotpEnrollment,
+  confirmTotpEnrollment,
   createWebAuthnChallenge,
   enforceCentralPolicy,
   P0PolicyError,
@@ -98,6 +100,22 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
   const kill = await handleOwnerKillSwitch(request, env, principal);
   if (kill) return kill;
 
+  if (url.pathname === "/api/v1/owner/auth/mfa/totp/enroll") {
+    if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
+    const enrollment = await beginTotpEnrollment(env, principal);
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_started','mfa_credential','totp-primary',?,?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ method: "totp", status: "pending" })).run();
+    return safeJson(enrollment, 201);
+  }
+  if (url.pathname === "/api/v1/owner/auth/mfa/totp/confirm") {
+    if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
+    let body: { code?: unknown };
+    try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
+    const stepUpVerifiedUntil = await confirmTotpEnrollment(env, principal, String(body.code || ""));
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'owner_totp_enrollment_confirmed','mfa_credential','totp-primary',?,?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ method: "totp", verified_until: stepUpVerifiedUntil })).run();
+    return safeJson({ ok: true, stepUpVerifiedUntil });
+  }
   if (url.pathname === "/api/v1/owner/auth/step-up/challenge") {
     if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
     const result = await createWebAuthnChallenge(env, principal);
