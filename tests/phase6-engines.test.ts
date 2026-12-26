@@ -34,7 +34,7 @@ describe("Phase 6 application factory", () => {
       projectId: "project-b", versionId: staging.id, environment: "PRODUCTION", ownerId: "owner-a",
       issuer: "oq-owner-auth", audience: "oq-owner-admin", mfaVerified: true,
       signedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60000).toISOString(), signature: "signature"
-    })).rejects.toThrow("OWNER_SIGNED_APPROVAL_REQUIRED");
+    })).rejects.toMatchObject({ code: "OWNER_SIGNED_APPROVAL_REQUIRED" });
   });
 });
 
@@ -88,6 +88,6 @@ describe("Phase 6 video pipeline", () => {
   it("blocks paid providers and real-person imitation without a license", async () => {
     const pipeline = new VideoPipelineAdapter();
     await expect(pipeline.run({ id: "job-b", tenantId: "tenant-a", projectId: "project-a", topic: "topic", audience: "audience", language: "en", durationSeconds: 30, voiceStyle: "NARRATION", avatarDescription: "Original avatar", requestedVoiceProvider: "paid-voice" })).rejects.toBeInstanceOf(VideoPolicyError);
-    await expect(pipeline.run({ id: "job-c", tenantId: "tenant-a", projectId: "project-a", topic: "topic", audience: "audience", language: "en", durationSeconds: 30, voiceStyle: "NARRATION", avatarDescription: "Celebrity imitation", realPersonReference: true })).rejects.toThrow("REAL_PERSON_IMPERSONATION_BLOCKED");
+    await expect(pipeline.run({ id: "job-c", tenantId: "tenant-a", projectId: "project-a", topic: "topic", audience: "audience", language: "en", durationSeconds: 30, voiceStyle: "NARRATION", avatarDescription: "Celebrity imitation", realPersonReference: true })).rejects.toMatchObject({ code: "REAL_PERSON_IMPERSONATION_BLOCKED" });
   });
 });
