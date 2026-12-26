@@ -20,8 +20,17 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Type-check TypeScript foundation
         run: npm run typecheck
-      - name: Run Vitest unit suite
+      - name: Generate deterministic mobile PNG assets
+        run: npm run generate:mobile-icons
+      - name: Verify PNG signatures, dimensions and real file sizes
+        run: npm run verify:mobile-icons
+      - name: Run Vitest unit and performance regression suite
         run: npm test
+      - name: Validate isolated Docker Compose topology
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml config --quiet
       - name: Validate Phase 5 workforce engine Python syntax
         run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py
       - name: Validate additive D1 migrations and tenant isolation
