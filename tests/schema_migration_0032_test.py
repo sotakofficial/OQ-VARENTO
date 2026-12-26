@@ -42,7 +42,8 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE projects(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
           CREATE TABLE agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
           CREATE TABLE manager_assignments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL,employee_agent_id TEXT,status TEXT NOT NULL);
-          CREATE TABLE employee_memories(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);\n          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
+          CREATE TABLE employee_memories(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
+          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
           CREATE TABLE project_workspaces(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
           CREATE TABLE project_environments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
           CREATE TABLE project_repository_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
