@@ -1,0 +1,164 @@
+name: oq-varento
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oqvarento
+      POSTGRES_USER: oqvarento
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data, ./postgres-init:/docker-entrypoint-initdb.d:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oqvarento -d oqvarento"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    restart: unless-stopped
+    volumes: [qdrant_data:/qdrant/storage]
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+  core-api:
+    build: { context: ../.., dockerfile: infra/docker/core-api.Dockerfile }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgresql://oqvarento:${POSTGRES_PASSWORD}@postgres:5432/oqvarento
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
+      FEATURE_STATE_DEFAULT: SANDBOX_MOCK
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [edge, data]
+  ai-engine:
+    build: { context: ../.., dockerfile: infra/docker/ai-engine.Dockerfile }
+    restart: unless-stopped
+    environment:
+      PORT: "8000"
+      CORE_API_URL: http://core-api:8080
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
+      FEATURE_STATE: SANDBOX_MOCK
+    depends_on:
+      core-api: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [edge, data]
+  workers:
+    build: { context: ../.., dockerfile: infra/docker/workers.Dockerfile }
+    restart: unless-stopped
+    environment:
+      CORE_API_URL: http://core-api:8080
+      AI_ENGINE_URL: http://ai-engine:8000
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
+      VIDEO_WORKER_ENABLED: "true"
+      CHANNEL_AUDIT_WORKER_ENABLED: "true"
+      CHANNEL_AUDIT_ALLOWED_HOSTS: ${CHANNEL_AUDIT_ALLOWED_HOSTS:-}
+    depends_on:
+      core-api: { condition: service_healthy }
+      ai-engine: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "/app/worker.py", "--healthcheck"]
+      interval: 20s
+      timeout: 5s
+      retries: 6
+    volumes: [worker_media:/var/lib/oq-varento/media]
+    networks: [edge, data]
+  web-user:
+    build: { context: ../.., dockerfile: infra/docker/web-user.Dockerfile }
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: /api/v1/user
+      AUTH_ISSUER: oq-user-auth
+      AUTH_AUDIENCE: oq-user-apps
+      FEATURE_STATE: SANDBOX_MOCK
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    networks: [edge]
+  web-admin:
+    build: { context: ../.., dockerfile: infra/docker/web-admin.Dockerfile }
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: /api/v1/owner
+      AUTH_ISSUER: oq-owner-auth
+      AUTH_AUDIENCE: oq-owner-apps
+      FEATURE_STATE: LOCKED
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    networks: [edge]
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ../nginx/oq-varento.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_PATH:-./certs/fullchain.pem}:/etc/nginx/tls/fullchain.pem:ro
+      - ${TLS_KEY_PATH:-./certs/privkey.pem}:/etc/nginx/tls/privkey.pem:ro
+    depends_on:
+      core-api: { condition: service_healthy }
+      web-user: { condition: service_healthy }
+      web-admin: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health/nginx"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    networks: [edge]
+volumes: { postgres_data: {}, redis_data: {}, qdrant_data: {}, worker_media: {} }
+networks:
+  edge: { driver: bridge }
+  data: { driver: bridge, internal: true }

@@ -2,7 +2,6 @@ name = "oq-varento-staging"
 main = "cloudflare/worker-staging.js"
 compatibility_date = "2026-12-24"
 workers_dev = true
-usage_model = "standard"
 
 [[d1_databases]]
 binding = "DB"
@@ -16,6 +15,7 @@ id = "17d967e01f224eb78af381d504e30360"
 [vars]
 BILLING_KILL_LOCK = "true"
 ALLOW_PAID_FALLBACK = "false"
+GLOBAL_KILL_SWITCH = "false"
 APPROVAL_HMAC_KEY_VERSION = "v1"
 WEBAUTHN_RP_ID = "oqvarento.eu.org"
 WEBAUTHN_ORIGIN = "https://oqvarento.eu.org"
