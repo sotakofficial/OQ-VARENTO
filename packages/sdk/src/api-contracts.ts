@@ -13,6 +13,8 @@ export const OWNER_API = Object.freeze({
   securityScan: "/api/v1/owner/security/scan",
   stepUp: "/api/v1/owner/auth/step-up",
   stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
+  totpEnroll: "/api/v1/owner/auth/mfa/totp/enroll",
+  totpConfirm: "/api/v1/owner/auth/mfa/totp/confirm",
 } as const);
 
 export type UserApiPath =
@@ -26,7 +28,9 @@ export type OwnerApiPath =
   | typeof OWNER_API.billingLock
   | typeof OWNER_API.securityScan
   | typeof OWNER_API.stepUp
-  | typeof OWNER_API.stepUpChallenge;
+  | typeof OWNER_API.stepUpChallenge
+  | typeof OWNER_API.totpEnroll
+  | typeof OWNER_API.totpConfirm;
 
 export type MobileApiPath = UserApiPath | OwnerApiPath;
 
