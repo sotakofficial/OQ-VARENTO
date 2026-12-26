@@ -68,7 +68,8 @@ class Migration0032Tests(unittest.TestCase):
 
     def test_existing_auth_trust_policies_keep_enabled_and_add_hs256(self):
         rows = self.db.execute("SELECT session_surface,allowed_algorithms_json,enabled FROM auth_trust_policies ORDER BY session_surface").fetchall()
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual({surface for surface, _, _ in rows}, {"owner", "personal"})
         for surface, algorithms_json, enabled in rows:
             self.assertEqual(enabled, 1)
             self.assertIn("HS256", json.loads(algorithms_json))
