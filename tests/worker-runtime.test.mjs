@@ -1753,3 +1753,15 @@ test('read-only task classifier honors no-code-change instructions without block
  assert.equal(isReadOnlyRepositoryTask("مراجعة دفتر المحفظة التجريبي دون أي حركة مالية حقيقية."),true);
  assert.equal(isReadOnlyRepositoryTask("مراجعة لوحة المالك. قم بتنفيذ التعديلات اللازمة أو إضافة الميزات داخل Staging فقط."),false);
 });
+
+
+test('GitHub read-only audit repairs one malformed AI response before failing closed', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ let calls=0;
+ const env={SOURCE_COMMIT:"e".repeat(40),AI:{async run(){calls++;return {response:calls===1?"Audit summary: no JSON yet":JSON.stringify({summary:"Repaired audit report",findings:[],acceptance_tests:["Verify report"],limitations:[]})}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-repair",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
+  assert.equal(calls,2);assert.equal(result.report.summary,"Repaired audit report");
+ }finally{globalThis.fetch=originalFetch}
+});
