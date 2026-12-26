@@ -1,6 +1,6 @@
 # Install OQ VARENTO Owner Control Panel on Android
 
-The owner control panel is an installable PWA, not an APK and does not require an app store.
+The owner control panel is an installable PWA, not an APK and does not require an app store. Its manifest provides dedicated 192×192 and 512×512 PNG icons (including a maskable icon) required by Android Chrome installability checks.
 
 ## Staging installation
 
