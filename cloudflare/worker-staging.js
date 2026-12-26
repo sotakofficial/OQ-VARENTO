@@ -35,7 +35,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
- const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. اجعل الملخص مختصراً، ولا تتجاوز 6 نتائج. لا تخترع أدلة أو مسارات.";
+ const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. اكتب تقريراً عربياً واضحاً بصيغة Markdown بالعناوين: الملخص التنفيذي، النتائج، الأدلة من الملفات، التوصيات، اختبارات القبول المطلوبة، والقيود. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. اذكر مسارات الملفات عند الاستشهاد، وافصل بين ما يثبته المصدر وما يحتاج اختباراً حياً. لا تخترع أدلة أو مسارات، ولا تتجاوز 6 نتائج.";
  const responseText=value=>{const content=value?.choices?.[0]?.message?.content??value?.response??value;return typeof content==="string"?content:JSON.stringify(content??"")};
  const parseJsonObject=value=>{
   let candidate=String(value||"").trim();
@@ -45,15 +45,15 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   if(first<0||last<first)return null;
   try{return JSON.parse(candidate.slice(first,last+1))}catch{return null}
  };
- let raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:3200,temperature:0.1}));
+ const raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:2600,temperature:0.1})).trim();
+ if(raw.length<180)throw new Error("github_read_audit_report_too_short");
  let report=parseJsonObject(raw);
- if(!report){
-  const repairPrompt="حوّل النص التالي إلى كائن JSON صالح فقط، دون إضافة نتائج أو أدلة جديدة. حافظ على المفاتيح summary وfindings وacceptance_tests وlimitations.\\n\\n"+raw.slice(0,14000);
-  const repaired=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:"أنت مصلح JSON. أعد كائن JSON صالحاً فقط ولا تضف أي حقائق."},{role:"user",content:repairPrompt}],max_tokens:1800,temperature:0}));
-  report=parseJsonObject(repaired);
+ if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations)){
+  report={summary:raw,findings:[],acceptance_tests:[],limitations:["تم حفظ المراجعة كتقرير نصي؛ لم تُستخرج النتائج في حقول آلية منفصلة. راجع الملخص النصي والأدلة قبل اعتماد أي إصلاح."],format:"markdown"};
+ }else{
+  report.findings=report.findings.slice(0,6);
+  report.format="structured";
  }
- if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations))throw new Error("github_read_audit_invalid_ai_report");
- report.findings=report.findings.slice(0,6);
  return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
 }
 
