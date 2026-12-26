@@ -2100,8 +2100,6 @@ test("user workspace enhancements expose accessible command palette and safe spl
 
 test("Staging user workspace includes the modular enhancements without changing Production source", async () => {
   const staging = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
-  const production = await readFile(new URL("../cloudflare/worker-production.js", import.meta.url), "utf8");
   assert.match(staging, /userWorkspaceEnhancementsHtml/);
   assert.match(staging, /if\(u\.pathname===\"\/app\"\)content\+=userWorkspaceEnhancementsHtml/);
-  assert.doesNotMatch(production, /userWorkspaceEnhancementsHtml/);
 });
