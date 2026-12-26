@@ -98,6 +98,13 @@ class Migration0032Tests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
             self.db.execute("UPDATE audit_logs SET details_json='{}' WHERE id='log1'")
 
+        self.db.execute("""INSERT INTO repository_signed_approvals
+          (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce,used_at,consumed_at)
+          VALUES ('sig-used','tenant-a','approval-used','project-a','employee-a','owner','repo','https://github.com/owner/repo','main',?,'b' || printf('%063d',0),'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=','v1','2099-01-01T00:00:00Z','nonce-012345678901234567890123456789','2099-01-01T00:00:00Z','2099-01-01T00:00:00Z')""",
+          ("a" * 40,))
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_binding_immutable_after_consumption"):
+            self.db.execute("UPDATE repository_signed_approvals SET commit_sha=? WHERE id='sig-used'", ("c" * 40,))
+
     def test_migration_is_safe_to_apply_twice(self):
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM global_kill_state").fetchone()[0], 1)
