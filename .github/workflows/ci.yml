@@ -22,6 +22,8 @@ jobs:
         run: npm run typecheck
       - name: Run Vitest unit suite
         run: npm test
+      - name: Validate Phase 5 workforce engine Python syntax
+        run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py
       - name: Validate additive D1 migrations and tenant isolation
         run: |
           python3 tests/schema_migration_0029_test.py
