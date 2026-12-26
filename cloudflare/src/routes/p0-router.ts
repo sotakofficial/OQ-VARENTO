@@ -70,7 +70,7 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
         env.DB.prepare("INSERT INTO conversation_messages(id,conversation_id,role,content_text,modality,created_at) VALUES(?,?,'user',?,'text',?)").bind(id, conversationId, content, now),
         env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND tenant_id=? AND user_id=?").bind(now, conversationId, principal.tenant_id, principal.id),
       ]);
-      return safeJson({ id, conversationId, role: "user", content, modality: "text", created_at: now, reply: null, responseState: "stored_pending_assistant" }, 201);
+      return safeJson({ accepted: true, id, conversationId, message: { id, role: "user", content, modality: "text", created_at: now } }, 201);
     }
     return safeJson({ error: "method_not_allowed" }, 405);
   }
