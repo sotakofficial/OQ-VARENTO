@@ -1758,6 +1758,38 @@ test('GitHub read-only audit requests structured JSON and requires live validati
  }finally{globalThis.fetch=originalFetch}
 });
 
+test('GitHub read-only audit falls back to the Contents API for the required Worker source', async () => {
+ const originalFetch=globalThis.fetch;const commit="9".repeat(40);let apiCalls=0;
+ globalThis.fetch=async url=>{
+  const value=String(url);
+  if(value.includes("raw.githubusercontent.com")&&value.includes("cloudflare/worker-staging.js"))return {ok:false,status:503,async text(){return ""}};
+  if(value.includes("api.github.com")&&value.includes("cloudflare/worker-staging.js")){apiCalls++;return {ok:true,status:200,async json(){return {encoding:"base64",content:Buffer.from(auditWorkerFixture).toString("base64")}}}}
+  return mockAuditFetch(url);
+ };
+ const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة الحالية، ويظل الاختبار الحي مطلوباً.",findings:[],acceptance_tests:["اختبار رفض الجلسات غير الصالحة."],limitations:["لم يتم إجراء اختبار حي."]};
+ const env={SOURCE_COMMIT:commit,AI:{async run(){return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-api-fallback",title:"مراجعة أمن"},{name:"Security",role:"security_engineering"},"");
+  assert.equal(apiCalls,1);assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));
+ }finally{globalThis.fetch=originalFetch}
+});
+
+test('GitHub read-only audit fails closed when required Worker source cannot be fetched', async () => {
+ const originalFetch=globalThis.fetch;let aiCalls=0;
+ globalThis.fetch=async url=>{
+  const value=String(url);
+  if(value.includes("cloudflare/worker-staging.js"))return {ok:false,status:value.includes("api.github.com")?404:503,async text(){return ""},async json(){return {}}};
+  return mockAuditFetch(url);
+ };
+ const env={SOURCE_COMMIT:"8".repeat(40),AI:{async run(){aiCalls++;return {response:"{}"}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-missing-source",title:"مراجعة أمن"},{name:"Security",role:"security_engineering"},""),/github_read_evidence_fetch_failed/);
+  assert.equal(aiCalls,0);
+ }finally{globalThis.fetch=originalFetch}
+});
+
 test('GitHub read-only audit rejects findings with excerpts absent from the cited source file', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=mockAuditFetch;
  const report={summary:"A sufficiently detailed audit summary with no validated source evidence.",findings:[{title:"Unsupported finding",severity:"high",status:"confirmed",evidence_path:"cloudflare/worker-staging.js",evidence_excerpt:"FABRICATED SOURCE EXCERPT NOT PRESENT",recommendation:"Review the cited source and provide a verifiable fix.",confidence:0.95}],acceptance_tests:["Verify session rejection for unauthenticated requests."],limitations:["Static source review only; live validation is required."]};
