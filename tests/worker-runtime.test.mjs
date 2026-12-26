@@ -576,6 +576,9 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     const html = await appResponse.text();
     assert.match(html, /href="\/owner-app\.webmanifest"/, name + ': owner-specific manifest link');
     assert.match(html, /installOwner/, name + ': install control');
+    assert.match(html, /تثبيت تطبيق لوحة المالك/, name + ': visible install label');
+    assert.match(html, /إضافة إلى الشاشة الرئيسية/, name + ': Android browser-menu fallback');
+    assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
     assert.match(html, /navigator\.serviceWorker\.register/, name + ': service worker registration');
 
     const serviceWorker = await worker.fetch(new Request('https://example.test/owner/sw.js'), mockOwnerEnv(), {});
