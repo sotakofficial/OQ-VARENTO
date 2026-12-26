@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
+import { ownerToolCatalogHtml, personalToolCatalogHtml } from "../cloudflare/tool-catalog-ui.js";
 
 const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
@@ -2115,4 +2116,85 @@ test("personal director separates conversation from explicitly selected task exe
   assert.match(staging, /mode:form/);
   assert.match(staging, /conversation/);
   assert.match(staging, /mode!=="conversation"&&mode!=="execute"/);
+});
+
+
+test("tool catalog API returns the ordered 46-provider catalog without claiming unverified integrations", async () => {
+  const rows = Array.from({ length: 46 }, (_, index) => ({
+    provider_key: "provider_" + (index + 1),
+    display_name: "Provider " + (index + 1),
+    category: "image",
+    sort_order: index + 1,
+    integration_kind: "unverified",
+    pricing_state: "unknown",
+    enabled_globally: 0,
+    official_url: null,
+    verified_at: null,
+  }));
+  const env = { DB: { prepare(sql) { assert.match(sql, /FROM tool_catalog/); return { async all() { return { results: rows }; } }; } } };
+  const response = await stagingWorker.fetch(new Request("https://example.test/api/v1/tools/catalog"), env, {});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.items.length, 46);
+  assert.equal(payload.items[0].sort_order, 1);
+  assert.equal(payload.items[45].sort_order, 46);
+  assert.equal(payload.items[0].integration_kind, "unverified");
+  assert.equal(payload.items[0].pricing_state, "unknown");
+});
+
+test("tool connection APIs require the matching authenticated surface", async () => {
+  const env = { DB: { prepare() { throw new Error("unauthenticated requests must not query D1"); } } };
+  const userResponse = await stagingWorker.fetch(new Request("https://example.test/api/user/tools/connections"), env, {});
+  const ownerResponse = await stagingWorker.fetch(new Request("https://example.test/api/owner/tools/connections"), env, {});
+  assert.equal(userResponse.status, 401);
+  assert.equal(ownerResponse.status, 401);
+});
+
+test("personal and owner tool connections are tenant- and surface-scoped", async () => {
+  const seen = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        let params = [];
+        const statement = {
+          bind(...values) { params = values; return statement; },
+          async first() {
+            if (sql.includes("FROM auth_sessions")) return {
+              id: sql.includes("m.role='owner'") ? "owner-1" : "user-1",
+              email: "member@example.test",
+              display_name: "Test User",
+              role: sql.includes("m.role='owner'") ? "owner" : "member",
+              tenant_id: "tenant-alpha",
+              expires_at: "2099-01-01T00:00:00.000Z",
+            };
+            return null;
+          },
+          async all() { seen.push({ sql, params }); return { results: [] }; },
+        };
+        return statement;
+      },
+    },
+  };
+  const userRequest = new Request("https://example.test/api/user/tools/connections", {
+    headers: { Cookie: "__Host-oqv_user_session=" + testUserToken },
+  });
+  const ownerReq = ownerRequest("/api/owner/tools/connections");
+  const userResponse = await stagingWorker.fetch(userRequest, env, {});
+  const ownerResponse = await stagingWorker.fetch(ownerReq, env, {});
+  assert.equal(userResponse.status, 200);
+  assert.equal(ownerResponse.status, 200);
+  assert.match(seen[0].sql, /connection_scope='personal'/);
+  assert.deepEqual(seen[0].params, ["tenant-alpha", "user-1"]);
+  assert.match(seen[1].sql, /connection_scope='tenant'/);
+  assert.match(seen[1].sql, /connection_scope='owner_only'/);
+  assert.deepEqual(seen[1].params, ["tenant-alpha", "owner-1"]);
+});
+
+test("owner and personal tool catalog views remain separate and do not invent provider status", async () => {
+  assert.match(ownerToolCatalogHtml, /data-surface="owner"/);
+  assert.match(personalToolCatalogHtml, /data-surface="personal"/);
+  assert.match(ownerToolCatalogHtml, /غير موثّق بعد/);
+  assert.match(personalToolCatalogHtml, /التكلفة غير متحققة/);
+  assert.match(ownerToolCatalogHtml, /api\/owner\/tools\/connections/);
+  assert.match(personalToolCatalogHtml, /api\/user\/tools\/connections/);
 });
