@@ -62,8 +62,8 @@ async function publishedPages(env: SeoEnvironment): Promise<SeoPage[]> {
       return [{ url: path, title, description, modifiedAt, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.png" }];
     });
     const unique = new Map<string, SeoPage>();
+    for (const page of fallbackPages(now)) unique.set(page.url, page);
     for (const page of pages) unique.set(page.url, page);
-    if (unique.size === 0) return fallbackPages(now);
     return [...unique.values()];
   } catch {
     return fallbackPages(now);
