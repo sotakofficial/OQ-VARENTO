@@ -169,8 +169,9 @@ function mockUserExportEnv() {
   return { DB, calls };
 }
 
-function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member' } = {}) {
+function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', conversations = [], conversation = null, messages = [] } = {}) {
   const calls = [];
+  const aiInputs = [];
   let aiCalls = 0;
   const DB = {
     prepare(sql) {
@@ -181,18 +182,22 @@ function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member' } 
         async first() {
           if (sql.includes('FROM auth_sessions')) return { id: 'user-1', email: 'user@example.test', display_name: 'User', role, tenant_id: 'tenant-user-a', email_verified_at: '2026-12-01T00:00:00.000Z', expires_at: '2099-01-01T00:00:00.000Z' };
           if (sql.includes("FROM feature_flags WHERE key='user_chat'")) return { enabled: 1, mode: 'active' };
-          if (sql.includes('FROM conversations WHERE id=?')) return null;
+          if (sql.includes('FROM conversations WHERE id=?')) return conversation && call.params[0] === conversation.id ? conversation : null;
           return null;
         },
-        async all() { return { results: [] }; },
+        async all() {
+          if (sql.includes('FROM conversations WHERE tenant_id=? AND user_id=?')) return { results: conversations };
+          if (sql.includes('FROM conversation_messages WHERE conversation_id=?')) return { results: messages };
+          return { results: [] };
+        },
         async run() { return { meta: { changes: sql.includes('reserved_neurons=reserved_neurons+100') ? quotaChanges : 1 } }; },
       };
       return statement;
     },
     async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
   };
-  const AI = { async run(model, input) { aiCalls++; if (aiFails) throw new Error('simulated_ai_failure'); return { choices: [{ message: { content: 'رد اختباري للمستخدم.' } }], usage: { prompt_tokens: 9, completion_tokens: 6, neurons: 42 } }; } };
-  return { DB, AI, calls, get aiCalls() { return aiCalls; } };
+  const AI = { async run(model, input) { aiCalls++; aiInputs.push(input); if (aiFails) throw new Error('simulated_ai_failure'); return { choices: [{ message: { content: 'رد اختباري للمستخدم.' } }], usage: { prompt_tokens: 9, completion_tokens: 6, neurons: 42 } }; } };
+  return { DB, AI, calls, aiInputs, get aiCalls() { return aiCalls; } };
 }
 
 
@@ -230,6 +235,13 @@ function userChatRequest(path, body) {
     method: 'POST',
     headers: { Origin: 'https://example.test', Cookie: '__Host-oqv_user_session=' + testUserToken, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  });
+}
+
+function userChatGetRequest(path) {
+  return new Request('https://example.test' + path, {
+    method: 'GET',
+    headers: { Origin: 'https://example.test', Cookie: '__Host-oqv_user_session=' + testUserToken },
   });
 }
 
@@ -609,6 +621,7 @@ test('verified user chat creates and persists a tenant-bound conversation on bot
     assert.equal(body.attachments_supported, false);
     assert.ok(body.conversation_id);
     assert.equal(env.aiCalls, 1);
+    if (name === 'staging') assert.equal(env.aiInputs[0].response_format.type, 'json_object');
     const conversation = env.calls.find(x => x.sql.startsWith('INSERT INTO conversations')) ;
     assert.ok(conversation);
     assert.equal(conversation.params[1], 'tenant-user-a');
@@ -618,6 +631,52 @@ test('verified user chat creates and persists a tenant-bound conversation on bot
     const assistantMessage = env.calls.find(x => x.sql.includes("VALUES(?,?,'assistant',?,'text','[]',?,?,?)"));
     assert.ok(assistantMessage);
     assert.equal(assistantMessage.params[2], 'رد اختباري للمستخدم.');
+  }
+});
+
+test('user chat GET lists and reads only the authenticated user conversations', async () => {
+  const conversation = { id: 'conversation-user-a', title: 'خطة المشروع', created_at: '2026-12-25T10:00:00.000Z', updated_at: '2026-12-25T11:00:00.000Z' };
+  const messages = [
+    { id: 'message-1', role: 'user', content_text: 'ساعدني في التخطيط', created_at: '2026-12-25T10:00:00.000Z' },
+    { id: 'message-2', role: 'assistant', content_text: 'بكل سرور، لنبدأ.', created_at: '2026-12-25T10:00:03.000Z' },
+  ];
+  const env = mockUserChatEnv({ conversations: [conversation], conversation, messages });
+  const listResponse = await stagingWorker.fetch(userChatGetRequest('/api/user/chat'), env, {});
+  assert.equal(listResponse.status, 200);
+  const listBody = await listResponse.json();
+  assert.equal(listBody.role, 'member');
+  assert.equal(listBody.conversations[0].id, conversation.id);
+  const listQuery = env.calls.find(x => x.sql.includes('FROM conversations WHERE tenant_id=? AND user_id=?'));
+  assert.deepEqual(listQuery.params, ['tenant-user-a', 'user-1']);
+  const detailResponse = await stagingWorker.fetch(userChatGetRequest('/api/user/chat?conversation_id=conversation-user-a'), env, {});
+  assert.equal(detailResponse.status, 200);
+  const detailBody = await detailResponse.json();
+  assert.equal(detailBody.conversation.id, conversation.id);
+  assert.deepEqual(detailBody.messages.map(x => x.content_text), ['ساعدني في التخطيط', 'بكل سرور، لنبدأ.']);
+  const detailQuery = env.calls.find(x => x.sql.includes('FROM conversations WHERE id=? AND tenant_id=? AND user_id=?'));
+  assert.deepEqual(detailQuery.params, ['conversation-user-a', 'tenant-user-a', 'user-1']);
+  const messagesQuery = env.calls.find(x => x.sql.includes('FROM conversation_messages WHERE conversation_id=? AND role IN'));
+  assert.deepEqual(messagesQuery.params, ['conversation-user-a']);
+});
+
+test('user chat GET rejects unauthenticated and foreign conversation reads', async () => {
+  const unauth = await stagingWorker.fetch(new Request('https://example.test/api/user/chat'), mockEnv(), {});
+  assert.equal(unauth.status, 401);
+  const foreign = await stagingWorker.fetch(userChatGetRequest('/api/user/chat?conversation_id=foreign-conversation-id'), mockUserChatEnv(), {});
+  assert.equal(foreign.status, 404);
+});
+
+test('personal assistant app renders connected chat history and composer on both Workers', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const response = await worker.fetch(new Request('https://example.test/app'), mockEnv(), {});
+    assert.equal(response.status, 200, name);
+    const html = await response.text();
+    assert.match(html, /id="userChatPanel"/, name + ': personal chat panel');
+    assert.match(html, /id="userConversationItems"/, name + ': conversation history');
+    assert.match(html, /id="userChatForm"/, name + ': message composer');
+    assert.match(html, /id="userChatInput"/, name + ': message input');
+    assert.match(html, /api\/user\/chat/, name + ': chat API wiring');
+    assert.doesNotMatch(html, /قيد ربط محرك المحادثة|إرسال الطلب · قريبًا/, name + ': old disabled placeholder removed');
   }
 });
 
