@@ -71,3 +71,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0028_personal_director_opt_in_memory.sql`: adds user-controlled Personal Director memories, tenant/user-scoped list/create/delete APIs, and metadata-only memory events. Only explicitly saved memories are included in the Personal Director context. Apply to Staging first; Production remains unchanged pending acceptance.
+
+
+- `0028_personal_director_opt_in_memory.sql`: applied to Staging D1 on 2026-12-26 and verified at schema version 28. It has not been applied to Production.
