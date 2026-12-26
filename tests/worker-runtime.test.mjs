@@ -1728,7 +1728,7 @@ test('GitHub read-only audit reads pinned public source files without GitHub API
   calls.push({url:String(url),method:init?.method||"GET",headers:init?.headers||{}});
   return {ok:true,status:200,async text(){return "export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}};
  };
- const env={SOURCE_COMMIT:commit,AI:{async run(){return {choices:[{message:{content:JSON.stringify({summary:"Read-only audit",findings:[],acceptance_tests:["Review evidence"],limitations:[]})}}]}}}};
+ const env={SOURCE_COMMIT:commit,AI:{async run(){return {choices:[{message:{content:"Audit result follows:\n"+String.fromCharCode(96).repeat(3)+"json\n"+JSON.stringify({summary:"Read-only audit",findings:[],acceptance_tests:["Review evidence"],limitations:[]})+"\n"+String.fromCharCode(96).repeat(3)}}]}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
   const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-1",title:"مراجعة محرك الموظفين",description:"مراجعة بنية المحرك"},{name:"مهندس البرمجيات",role:"software_engineering"},"");
