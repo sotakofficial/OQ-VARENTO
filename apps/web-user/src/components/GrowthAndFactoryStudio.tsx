@@ -122,6 +122,12 @@ export default function GrowthAndFactoryStudio() {
   function runChannelAudit() {
     setError(""); setMessage("");
     try {
+      const parsed = parseChannelInput(channelInput);
+      if (parsed.kind === "URL") {
+        setDiagnosis(null); setRecovery(null);
+        setMessage("تم التعرف على رابط القناة. جلب البيانات الحية يحتاج OAuth وصلاحيات المنصة؛ التكامل حالياً BETA_STAGING ولا يتم إرسال أي طلب خارجي.");
+        return;
+      }
       const metrics = JSON.parse(channelInput) as ChannelMetrics;
       if (!metrics.platform || !metrics.channelId || typeof metrics.currentViews !== "number" || typeof metrics.baselineViews !== "number") throw new Error("أدخل بيانات قناة بصيغة JSON تشمل platform وchannelId وcurrentViews وbaselineViews.");
       const result = auditor.diagnose(metrics);
