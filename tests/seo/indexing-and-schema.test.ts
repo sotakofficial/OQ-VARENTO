@@ -70,9 +70,9 @@ describe("OQ VARENTO indexing policy", () => {
     const env = {
       DB: {
         prepare: (_query: string) => ({
-          bind: (path: string) => ({
-            first: async () => path === "/public/news"
-              ? { path, title: "Public News", description: "A safe public page description.", modified_at: "2026-12-25T12:00:00.000Z" }
+          bind: (...values: unknown[]) => ({
+            first: async () => values[0] === "/public/news"
+              ? { path: String(values[0]), title: "Public News", description: "A safe public page description.", modified_at: "2026-12-25T12:00:00.000Z" }
               : null
           }),
           all: async () => ({ results: [] })
