@@ -23,12 +23,13 @@ function hostnameOf(value: string): string {
 export function isApprovedPublicPath(pathname: string): boolean {
   if (pathname === "/" || pathname === "/plans") return true;
   if (!pathname.startsWith("/public/") || pathname.startsWith("//") || pathname.includes("\\")) return false;
-  const segments = pathname.split("/").filter(Boolean);
+  let decoded: string;
+  try { decoded = decodeURIComponent(pathname); } catch { return false; }
+  const segments = decoded.split("/").filter(Boolean);
   if (segments.some((segment) => segment === "." || segment === "..")) return false;
   const blocked = new Set(["admin", "owner", "api", "app", "login", "register", "verify-email", "settings", "billing"]);
-  return segments.length > 0 && !blocked.has(segments[0].toLowerCase());
+  return segments.length > 0 && !segments.some((segment) => blocked.has(segment.toLowerCase()));
 }
-
 export function resolveIndexingPolicy(request: Request): IndexingPolicy {
   const url = new URL(request.url);
   const requestHost = url.hostname.toLowerCase().replace(/\.$/, "");
