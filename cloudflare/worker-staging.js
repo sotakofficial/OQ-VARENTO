@@ -466,6 +466,16 @@ const cookieToken=()=>{const c=request.headers.get("Cookie")||"";const m=c.match
 const sessionCookie=t=>cookieName+"="+t+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800";
 const clearCookie=()=>cookieName+"=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
 const originAllowed=()=>request.headers.get("Origin")===u.origin;
+const issueMobileAccessToken=async(env,userId,tenantId,sessionId,surface)=>{
+ const issuer=surface==="owner"?"oq-owner-auth":"oq-user-auth",audience=surface==="owner"?"oq-owner-apps":"oq-user-apps";
+ const secret=surface==="owner"?env.OWNER_JWT_HS256_SECRET:env.USER_JWT_HS256_SECRET;
+ if(typeof secret!=="string"||secret.length<32)return null;
+ const encode=value=>{const bytes=new TextEncoder().encode(typeof value==="string"?value:JSON.stringify(value));let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_")};
+ const now=Math.floor(Date.now()/1000),header=encode({alg:"HS256",typ:"JWT"}),payload=encode({iss:issuer,aud:audience,sub:userId,tenant_id:tenantId,sid:sessionId,iat:now,exp:now+900});
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(header+"."+payload)));
+ return {accessToken:header+"."+payload+"."+encode(signature),issuer,audience,subject:userId,expiresAt:new Date((now+900)*1000).toISOString()};
+};
 const ownerSession=async()=>{const token=cookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND s.tenant_id=m.tenant_id AND m.role='owner'").bind(h,new Date().toISOString()).first()};
 const userCookieName="__Host-oqv_user_session";const userCookieToken=()=>{const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\\s*)"+userCookieName+"=([a-f0-9]{64})(?:;|$)"));return m?m[1]:null};const userSessionCookie=t=>userCookieName+"="+t+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800";const clearUserCookie=()=>userCookieName+"=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";const userSession=async()=>{const token=userCookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND u.email_verified_at IS NOT NULL AND s.tenant_id=m.tenant_id AND m.role IN ('owner','admin','member','viewer') ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'member' THEN 2 ELSE 3 END LIMIT 1").bind(h,new Date().toISOString()).first()};
 
@@ -532,9 +542,10 @@ if(u.pathname==="/api/auth/login"&&request.method==="POST"){
  const ok=!!(user&&user.password_hash&&await verifyPassword(password,user.password_hash));
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
- const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,'oqv-stage-primary',?,?)").bind(crypto.randomUUID(),user.id,tokenHash,expires),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
- return Response.json({ok:true},{headers:{...sec,"set-cookie":sessionCookie(token)}});
+ const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
+ await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,'oqv-stage-primary',?,?,?,?)").bind(sessionId,user.id,tokenHash,expires,"oq-owner-auth","oq-owner-apps"),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
+ const mobileToken=await issueMobileAccessToken(env,user.id,"oqv-stage-primary",sessionId,"owner");
+ return Response.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
 }
 if(u.pathname==="/api/auth/change-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
@@ -636,10 +647,11 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  const ok=!!(user&&user.password_hash&&await verifyPassword(password,user.password_hash));
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
- const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),user.id,user.tenant_id,tokenHash,expires).run();
+ const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
+ await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,?,?,?,?,?)").bind(sessionId,user.id,user.tenant_id,tokenHash,expires,"oq-user-auth","oq-user-apps").run();
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
- return Response.json({ok:true},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
+ const mobileToken=await issueMobileAccessToken(env,user.id,user.tenant_id,sessionId,"user");
+ return Response.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }
 if(u.pathname==="/api/user/auth/forgot-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
