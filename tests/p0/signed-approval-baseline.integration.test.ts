@@ -123,7 +123,8 @@ describe("signed approval on the existing P0 auth baseline", () => {
   it("accepts only a valid owner JWT, matching issuer/audience, fresh step-up and HMAC-SHA256 signature", async () => {
     const f = await fixture();
     const response = await dispatchP0ApiRequest(f.request, f.env);
-    const responseBody = await response?.clone().json();\n    expect(response?.status, JSON.stringify(responseBody)).toBe(200);
+    const responseBody = await response?.clone().json();
+    expect(response?.status, JSON.stringify(responseBody)).toBe(200);
     expect(await response?.json()).toMatchObject({ ok: true, approvalId: "approval-1", decision: "approved", consumed: true });
     expect(f.calls.some((sql) => sql.includes("SET used_at=?,consumed_at=?"))).toBe(true);
     expect(f.calls.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
