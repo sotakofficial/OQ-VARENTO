@@ -36,7 +36,7 @@ export default function App() {
     catch (error) { Alert.alert("تعذر", error instanceof Error ? error.message : "خطأ"); }
   }
   async function verifyStepUp() {
-    try { await auth.establishSandboxSession("owner-mobile-demo"); await auth.verifyStepUp(twoFactor); setStepUp(true); setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]); }
+    try { await auth.establishSandboxSession("owner-mobile-demo"); await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]); }
     catch (error) { Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
   async function sendCommand() {
