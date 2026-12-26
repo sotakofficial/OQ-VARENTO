@@ -125,9 +125,10 @@ export async function enforceCentralPolicy(env: P0Env, pathname: string): Promis
 
 export async function isGlobalKillSwitchActive(env: P0Env): Promise<boolean> {
   try {
+    if (!env.GLOBAL_STATE) return true;
     const row = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
     if (Number(row?.active) === 1) return true;
-    const kv = await env.GLOBAL_STATE?.get("global_kill_switch");
+    const kv = await env.GLOBAL_STATE.get("global_kill_switch");
     return kv === "1";
   } catch { return true; }
 }
