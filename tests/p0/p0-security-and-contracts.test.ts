@@ -117,6 +117,8 @@ describe("P0 billing deny-by-default", () => {
       : null);
     await expect(enforceCentralPolicy(fakeEnv(db), "/api/v1/billing/checkout"))
       .rejects.toMatchObject({ code: "billing_kill_lock_active", status: 423 });
+    await expect(enforceCentralPolicy(fakeEnv(db), "/api/v1/provider/activate"))
+      .rejects.toMatchObject({ code: "billing_kill_lock_active", status: 423 });
     await expect(enforceCentralPolicy(fakeEnv(db, { BILLING_KILL_LOCK: "true", ALLOW_PAID_FALLBACK: "true" }), "/api/v1/provider/fallback"))
       .rejects.toBeInstanceOf(P0PolicyError);
   });
