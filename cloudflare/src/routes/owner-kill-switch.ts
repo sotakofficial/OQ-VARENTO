@@ -26,7 +26,7 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     await env.GLOBAL_STATE?.put("global_kill_switch", "1");
     await env.DB.batch([
       env.DB.prepare("UPDATE global_kill_state SET active=1,reason=?,activated_by=?,activated_at=?,released_by=NULL,released_at=NULL,updated_at=? WHERE id=1").bind(reason, principal.id, now, now),
-      env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=1,billing_kill_lock_enabled=1,billing_lock_reason='global_kill_switch',updated_by=?,updated_at=?").bind(principal.id, now),
+      env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=1,billing_kill_lock_enabled=1,billing_lock_reason='global_kill_switch',updated_by=?,updated_at=? WHERE tenant_id=?").bind(principal.id, now, principal.tenant_id),
       env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,next_attempt_at=NULL,last_error_code='global_kill_switch',updated_at=? WHERE status IN ('queued','scheduled','running')").bind(now),
       env.DB.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE status IN ('queued','pending','running')").bind(now),
       env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE status IN ('queued','blocked','running')").bind(now),
