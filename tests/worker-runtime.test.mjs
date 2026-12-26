@@ -1661,3 +1661,14 @@ test('GitHub task executor rejects an existing PR targeting a different base rep
   );
  } finally {globalThis.fetch=originalFetch}
 });
+
+test('scheduled dispatcher repairs legacy queued tasks missing durable jobs and activates only specialist employees', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /queued tasks created before durable jobs were introduced/);
+ assert.match(source, /INSERT OR IGNORE INTO agent_jobs\(id,tenant_id,task_id,status,priority,created_at,updated_at\) SELECT/);
+ assert.match(source, /NOT EXISTS\(SELECT 1 FROM agent_jobs j WHERE j\.tenant_id=t\.tenant_id AND j\.task_id=t\.id\)/);
+ assert.match(source, /UPDATE agents SET status='active' WHERE tenant_id=\? AND status='planned' AND role IN/);
+ assert.match(source, /'software_engineering','quality_assurance','security_engineering','data_engineering','content_production','research','trend_analyst','finance_operations','operations'/);
+ assert.doesNotMatch(source, /UPDATE agents SET status='active' WHERE tenant_id=\? AND status='planned' AND role IN \([^)]*'personal_director'/);
+});
