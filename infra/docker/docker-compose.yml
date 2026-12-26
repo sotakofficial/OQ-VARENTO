@@ -113,6 +113,9 @@ services:
       AUTH_ISSUER: oq-user-auth
       AUTH_AUDIENCE: oq-user-apps
       FEATURE_STATE: SANDBOX_MOCK
+      BILLING_KILL_LOCK: "true"
+      ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
       interval: 15s
@@ -129,6 +132,7 @@ services:
       FEATURE_STATE: LOCKED
       BILLING_KILL_LOCK: "true"
       ALLOW_PAID_FALLBACK: "false"
+      GLOBAL_KILL_SWITCH: "false"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
       interval: 15s
