@@ -1287,7 +1287,7 @@ test('project and environment mutations are method-allowed but owner-authenticat
 test('treasury payout creation and approval remain disabled without a verified payout provider', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
-  assert.match(staging, /mode!=="conversation"&&mode!=="execute"/);
+  const gate = /payoutFlag=await env\\.DB\\.prepare\\("SELECT enabled,mode FROM feature_flags WHERE key=\\?"\\)\\.bind\\("treasury_payouts"\\)\\.first\\(\\);if\\(!payoutFlag\\?\\.enabled\\|\\|payoutFlag\\.mode!=="active"\\)/g;
   assert.equal([...source.matchAll(gate)].length, 2);
   assert.match(source, /treasury_payouts_disabled/);
 });
@@ -2114,5 +2114,5 @@ test("personal director separates conversation from explicitly selected task exe
   assert.match(staging, /if\(mode==="conversation"\)action\.type="none"/);
   assert.match(staging, /mode:form/);
   assert.match(staging, /conversation/);
-  assert.match(staging, /mode!==\\"conversation\\"&&mode!==\\"execute\\"/);
+  assert.match(staging, /mode!=="conversation"&&mode!=="execute"/);
 });
