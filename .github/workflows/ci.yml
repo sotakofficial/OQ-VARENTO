@@ -33,6 +33,11 @@ jobs:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
         run: docker compose -f infra/docker/docker-compose.yml config --quiet
+      - name: Build isolated local service images
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml build
       - name: Validate AI engine and tenant-scoped worker Python syntax
         run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py services/workers/worker.py
       - name: Validate additive D1 migrations and tenant isolation
