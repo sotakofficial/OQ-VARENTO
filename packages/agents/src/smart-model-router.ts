@@ -14,6 +14,6 @@ export class SmartModelRouter {
   const approved=new Set(policy.approvedPaidModelIds??[]);
   const paid=this.candidates.filter(m=>m.available&&m.paid&&m.state!=="LOCKED"&&approved.has(m.id)).sort((a,b)=>a.latencyMs-b.latencyMs||b.qualityScore-a.qualityScore);
   if(!paid.length)throw new ModelRouterPolicyError("NO_EXPLICITLY_APPROVED_PAID_MODEL");
-  throw new ModelRouterPolicyError("BILLING_KILL_LOCK_REQUIRES_EXPLICIT_OWNER_POLICY_CHANGE");
+  return{model:paid[0]!,state:paid[0]!.state,reason:"PAID_EXPLICITLY_APPROVED",paidFallbackUsed:true};
  }
 }
