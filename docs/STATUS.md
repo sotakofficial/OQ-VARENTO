@@ -416,7 +416,17 @@ This section supersedes earlier Worker-version and audit-status notes above.
 
 - PR #112 merged as `a57c02c0f0513a5956573c6b304f1403341a6756`: personal assistant replies now render safe structured Markdown (paragraphs, headings, lists, quotes, inline emphasis/code, and fenced code), with per-reply copy and Arabic browser speech playback. A browser-native Arabic dictation control was added to the chat composer; only the transcript is sent to the server.
 - PR #113 merged as `2ce4aca115e5cadc4f89360ca48548cddc348993`: Owner Executive Director chat now renders the same safe rich response structures and has copy and Arabic speech playback controls. Existing owner-side browser dictation remains available.
-- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version `0feb7aed-8e79-4571-8818-2776408375ab`, deployment `32591197-3a4c-459a-8ea2-04bc41531b32`. Cloudflare read-back confirms Staging D1 and AI bindings, the pinned source variable, and Cron `*/5 * * * *`.
+- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version `df6a8259-deec-4222-a96d-87ce0c855619`, deployment `f0d1ca7c-b118-4a90-83e1-04355e68a178`. Cloudflare read-back confirms Staging D1 and AI bindings, the pinned source variable, and Cron `*/5 * * * *`.
 - Main CI run `51884924120` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke (health/database, registration/PWA, owner route protection), and read-only Production smoke.
 - Production Worker and Production D1 were not modified. The CI Production smoke is read-only and is not a Production deployment.
 - Remaining acceptance: real authenticated user and owner browser conversation round-trips, device-level voice compatibility, and cross-account/tenant negative tests. Speech playback depends on browser Arabic voice availability; dictation depends on browser SpeechRecognition support. Neither feature provides live audio streaming, file upload, or server-side speech processing.
+
+
+## 2026-12-26 — Personal Director opt-in memory and data portability
+
+- PR #114 merged as `c600f80ce5a6fc9bfb71a5f307b138604ba40b62`. Added explicit, user-controlled Personal Director memories: users can list, save, and delete up to 50 entries (1,000 characters each). The assistant never auto-saves; only user-entered memories are injected into the signed-in user's own chat context.
+- Migration `0028_personal_director_opt_in_memory` was applied to Staging D1 only. Read-back confirms both memory tables, owner indexes, tenant-membership guard triggers, and schema version 28. Initial memory/event counts are zero.
+- PR #115 merged as `5d6853b0d881ea674b7a6661f618a1d425551fa6`. User data export v2 now includes Personal Director tasks, task events, explicit memories, and memory event metadata. It checks optional table existence so the older Production schema does not break.
+- Staging Worker `oq-varento-staging` was uploaded after the merge at 100% traffic on version `df6a8259-deec-4222-a96d-87ce0c855619`, deployment `f0d1ca7c-b118-4a90-83e1-04355e68a178`; Cron remains `*/5 * * * *`. Upload returned success and Cloudflare read-back confirms the deployment and D1/AI bindings.
+- CI run `51886494072` passed type-check, Vitest, both Worker syntax checks, all Worker runtime tests, Staging smoke, and read-only Production smoke. This run preceded the final upload; a documentation-only push is used to re-run smoke against the uploaded version.
+- Production D1 was not migrated and Production Worker was not deployed. Real authenticated browser acceptance of memory save/use/delete and export download remains outstanding. Full account deletion, live audio streaming, file/image upload, and server-side speech processing remain incomplete.
