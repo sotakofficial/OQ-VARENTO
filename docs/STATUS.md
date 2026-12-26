@@ -410,3 +410,13 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - **Authentication audit:** task stage-task-auth is queued for attempt 5 of 5 after earlier attempts were rejected for missing final content, unstructured output, incorrect live-validation state, incomplete source evidence, or selection of the audit selector's own keyword list instead of the real route handlers. No findings from those rejected runs are accepted. The current run must include the actual Worker login handlers, login-attempt SQL, and current D1 schema; the task must remain blocked for live validation even after a valid static report is produced.
 - **Remaining integration blockers:** no Worker secrets are currently configured. GitHub write/private-repository integration still needs a securely provisioned GITHUB_TOKEN or GitHub App credential; email verification needs Brevo credentials; media storage needs an R2 bucket/binding; payment and live video/audio services still need provider configuration. These are not represented as completed features.
 
+
+
+## 2026-12-26 — Personal and Owner chat experience update
+
+- PR #112 merged as `a57c02c0f0513a5956573c6b304f1403341a6756`: personal assistant replies now render safe structured Markdown (paragraphs, headings, lists, quotes, inline emphasis/code, and fenced code), with per-reply copy and Arabic browser speech playback. A browser-native Arabic dictation control was added to the chat composer; only the transcript is sent to the server.
+- PR #113 merged as `2ce4aca115e5cadc4f89360ca48548cddc348993`: Owner Executive Director chat now renders the same safe rich response structures and has copy and Arabic speech playback controls. Existing owner-side browser dictation remains available.
+- Staging Worker `oq-varento-staging` is deployed at 100% traffic on version `0feb7aed-8e79-4571-8818-2776408375ab`, deployment `32591197-3a4c-459a-8ea2-04bc41531b32`. Cloudflare read-back confirms Staging D1 and AI bindings, the pinned source variable, and Cron `*/5 * * * *`.
+- Main CI run `51884924120` passed TypeScript, Vitest, Staging/Production Worker syntax, Worker runtime tests, Staging smoke (health/database, registration/PWA, owner route protection), and read-only Production smoke.
+- Production Worker and Production D1 were not modified. The CI Production smoke is read-only and is not a Production deployment.
+- Remaining acceptance: real authenticated user and owner browser conversation round-trips, device-level voice compatibility, and cross-account/tenant negative tests. Speech playback depends on browser Arabic voice availability; dictation depends on browser SpeechRecognition support. Neither feature provides live audio streaming, file upload, or server-side speech processing.
