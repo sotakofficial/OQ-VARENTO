@@ -118,7 +118,7 @@ services:
       ALLOW_PAID_FALLBACK: "false"
       GLOBAL_KILL_SWITCH: "false"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      test: ["CMD", "wget", "-S", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
       interval: 15s
       timeout: 5s
       retries: 6
@@ -135,7 +135,7 @@ services:
       ALLOW_PAID_FALLBACK: "false"
       GLOBAL_KILL_SWITCH: "false"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
+      test: ["CMD", "wget", "-S", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
       interval: 15s
       timeout: 5s
       retries: 6
