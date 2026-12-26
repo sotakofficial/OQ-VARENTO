@@ -36,6 +36,17 @@ describe("OQ VARENTO indexing policy", () => {
     expect(policy.robotsHeader).toContain("noindex");
   });
 
+  it("denies every non-approved hostname, not only workers.dev", async () => {
+    for (const host of ["preview.example.com", "other.workers.dev"]) {
+      const robots = await handleSeoRoute(new Request("https://" + host + "/robots.txt"), fakeEnv);
+      expect(await robots?.text()).toContain("Disallow: /");
+      expect(robots?.headers.get("x-robots-tag")).toContain("noindex");
+      const sitemap = await handleSeoRoute(new Request("https://" + host + "/sitemap.xml"), fakeEnv);
+      expect(sitemap?.status).toBe(404);
+      expect(sitemap?.headers.get("x-robots-tag")).toContain("noindex");
+    }
+  });
+
   it("rejects Host header spoofing even when the request URL uses the approved domain", () => {
     const request = new Request("https://oqvarento.eu.org/robots.txt", { headers: { host: "attacker.example" } });
     const policy = resolveIndexingPolicy(request);
@@ -59,7 +70,7 @@ describe("OQ VARENTO indexing policy", () => {
     const xml = await sitemap?.text() ?? "";
     expect(sitemap?.status).toBe(200);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml).toContain("<urlset");
+    expect(xml).toMatch(/<urlset xmlns="https:\/\/www\\.sitemaps\\.org\\/schemas\\/sitemap\\/0\\.9">[\\s\\S]*<\\/urlset>$/);
     expect(xml).toContain("<lastmod>2026-12-25T10:00:00.000Z</lastmod>");
     expect(xml).toContain("https://oqvarento.eu.org/public/news");
     expect(xml).not.toContain("/owner/secret");
