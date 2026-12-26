@@ -2,7 +2,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
  const api=async path=>{
-  const response=await fetch("https://api.github.com"+path,{headers:{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
+  const response=await fetch("https://api.github.com"+path,{headers:{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"OQ-VARENTO-agent-runtime"}});
   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,200)}}
   if(!response.ok)throw new Error("github_read_api_"+response.status+":"+String(data.message||"request_failed").slice(0,100));
   return data;
@@ -21,7 +21,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  const evidence=[];let total=0;
  for(const file of selected){
   if(total>=72000)break;
-  const response=await fetch("https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+encodeURIComponent(branch)+"/"+file.path);
+  const response=await fetch("https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+encodeURIComponent(branch)+"/"+file.path,{headers:{"User-Agent":"OQ-VARENTO-agent-runtime","Accept":"text/plain"}});
   if(!response.ok)continue;
   let content=await response.text();
   if(file.path==="cloudflare/worker-staging.js"){
