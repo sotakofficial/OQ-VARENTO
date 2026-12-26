@@ -77,7 +77,10 @@ function textResponse(body: string, status: number, contentType: string, robots:
       "content-type": contentType,
       "x-robots-tag": robots,
       "cache-control": "public, max-age=300, s-maxage=900",
-      "x-content-type-options": "nosniff"
+      "x-content-type-options": "nosniff",
+      "strict-transport-security": "max-age=31536000",
+      "x-frame-options": "DENY",
+      "referrer-policy": "strict-origin-when-cross-origin"
     }
   });
 }
@@ -135,7 +138,12 @@ export async function handlePublishedPageRoute(request: Request, env: SeoEnviron
         "content-type": "text/html; charset=utf-8",
         "x-robots-tag": "index, follow",
         "cache-control": "public, max-age=300, s-maxage=900",
-        "x-content-type-options": "nosniff"
+        "x-content-type-options": "nosniff",
+        "strict-transport-security": "max-age=31536000",
+        "x-frame-options": "DENY",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "content-security-policy": "default-src 'none'; img-src 'self' https://oqvarento.eu.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
       }
     });
   } catch {
