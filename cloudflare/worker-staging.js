@@ -443,11 +443,8 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
-if(/^\/api\/(?:.*checkout|.*payment-intent|.*subscribe|.*subscription\/activate|.*provider\/(?:enable|activate)|.*fallback|.*billing\/upgrade)/i.test(u.pathname)){
- const billingLock=env.BILLING_KILL_LOCK!=="false",paidFallback=env.ALLOW_PAID_FALLBACK==="true";
- let policy={mode:"free-only",paid_services_allowed:false,automatic_upgrades_allowed:false};
- try{const row=await env.DB.prepare("SELECT value_json FROM system_settings WHERE key='billing_policy'").first();if(row?.value_json)policy=JSON.parse(row.value_json)}catch{return Response.json({error:"billing_policy_unavailable"},{status:503,headers:sec})}
- if(billingLock||!paidFallback||policy.mode==="free-only"||policy.paid_services_allowed===false||policy.automatic_upgrades_allowed===false)return Response.json({error:"billing_kill_lock_active"},{status:423,headers:sec});
+if(/checkout|payment|subscribe|subscription|provider|fallback|billing\\/upgrade|paid|purchase/i.test(u.pathname)){
+ return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
  const p0Response=await dispatchP0ApiRequest(request,env);
