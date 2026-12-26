@@ -2201,5 +2201,5 @@ test("owner and personal tool catalog views remain separate and do not invent pr
 
 test("owner global navigation exposes the protected tool catalog page", async () => {
   const source = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
-  assert.match(source, /<a href="\\/owner\\/tools">الأدوات والاتصالات<\\/a>/);
+  assert.ok(source.includes('<a href="/owner/tools">الأدوات والاتصالات</a>'));
 });
