@@ -1,5 +1,3 @@
-import { dispatchP0ApiRequest } from "./src/routes/p0-router.ts";
-import { enforceCentralPolicy, isGlobalKillSwitchActive, P0PolicyError } from "./src/middleware/policy-and-auth.ts";
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
@@ -445,12 +443,17 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
-if(u.pathname.startsWith("/api/")){
- try{await enforceCentralPolicy(env,u.pathname)}catch(policyError){if(policyError instanceof P0PolicyError)return Response.json({error:policyError.code,message:policyError.message},{status:policyError.status,headers:sec});return Response.json({error:"central_policy_unavailable"},{status:503,headers:sec})}
+if(/^\/api\/(?:.*checkout|.*payment-intent|.*subscribe|.*subscription\/activate|.*provider\/(?:enable|activate)|.*fallback|.*billing\/upgrade)/i.test(u.pathname)){
+ const billingLock=env.BILLING_KILL_LOCK!=="false",paidFallback=env.ALLOW_PAID_FALLBACK==="true";
+ let policy={mode:"free-only",paid_services_allowed:false,automatic_upgrades_allowed:false};
+ try{const row=await env.DB.prepare("SELECT value_json FROM system_settings WHERE key='billing_policy'").first();if(row?.value_json)policy=JSON.parse(row.value_json)}catch{return Response.json({error:"billing_policy_unavailable"},{status:503,headers:sec})}
+ if(billingLock||!paidFallback||policy.mode==="free-only"||policy.paid_services_allowed===false||policy.automatic_upgrades_allowed===false)return Response.json({error:"billing_kill_lock_active"},{status:423,headers:sec});
 }
-const p0Response=await dispatchP0ApiRequest(request,env);
-if(p0Response)return p0Response;
-if(/^\/api\/(?:owner|user)\/(?:.*(?:run|execute|dispatch|tool|assistant)|agents\/run)/i.test(u.pathname)&&request.method!=="GET"&&await isGlobalKillSwitchActive(env))return Response.json({error:"global_kill_switch_active",message:"New tool calls and router dispatch are blocked."},{status:423,headers:sec});
+if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
+ const p0Response=await dispatchP0ApiRequest(request,env);
+ if(p0Response)return p0Response;
+}
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
 if(u.pathname==="/sitemap.xml"){const xml=isPublicIndexHost?"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://oqvarento.eu.org/</loc></url><url><loc>https://oqvarento.eu.org/plans</loc></url></urlset>":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>";return new Response(xml,{headers:{...sec,"content-type":"application/xml; charset=utf-8"}});}
 
@@ -868,6 +871,9 @@ if(u.pathname==="/api/owner/runtime-controls"&&request.method==="GET"){const use
 if(u.pathname==="/api/owner/runtime-controls"&&request.method==="POST"){const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});let d;try{d=await readBody(4096)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}const kill=d.kill_switch_enabled,max=Number(d.max_parallel_agents),budget=Number(d.daily_cost_limit_minor||0),currency=String(d.daily_cost_currency||"USD");if(typeof kill!=="boolean"||!Number.isInteger(max)||max<1||max>20||!Number.isSafeInteger(budget)||budget<0||budget>100000000000||!["USD","EGP"].includes(currency)||d.require_approval_for_external_actions===false)return Response.json({error:"invalid_runtime_controls",approval_policy_is_immutable:true},{status:400,headers:sec});const now=new Date().toISOString();try{await env.DB.batch([env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,max_parallel_agents=?,daily_cost_limit_minor=?,daily_cost_currency=?,require_approval_for_external_actions=1,updated_by=?,updated_at=? WHERE tenant_id=?").bind(kill?1:0,max,budget,currency,user.id,now,user.tenant_id),env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'agent_runtime_controls_updated','agent_runtime_controls',?,?)").bind(crypto.randomUUID(),user.tenant_id,user.id,user.tenant_id,JSON.stringify({kill_switch_enabled:kill,max_parallel_agents:max,daily_cost_limit_minor:budget,daily_cost_currency:currency,require_approval_for_external_actions:true,updated_at:now}))])}catch(e){return Response.json({error:"runtime_controls_update_failed",detail:String(e?.message||"unknown").slice(0,100)},{status:409,headers:sec})}return Response.json({ok:true,controls:{kill_switch_enabled:kill?1:0,max_parallel_agents:max,daily_cost_limit_minor:budget,daily_cost_currency:currency,require_approval_for_external_actions:1,updated_at:now},note:"The emergency stop and maximum parallel job count are enforced by the scheduled queue. The monetary budget is stored but is not enforced until provider cost metering is implemented."},{headers:sec})}
 if(u.pathname==="/api/owner/tasks/run-next"&&request.method==="POST"){
  const user=await ownerSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
+ let globalKill;
+ try{globalKill=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first()}catch{return Response.json({error:"global_kill_state_unavailable_fail_closed"},{status:423,headers:sec})}
+ if(Number(globalKill?.active)===1)return Response.json({error:"global_kill_switch_active"},{status:423,headers:sec});
  const runtimeControl=await env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(user.tenant_id).first();
  if(!runtimeControl||Number(runtimeControl.kill_switch_enabled)!==0)return Response.json({error:"agent_emergency_stop_enabled",message:"تم إيقاف تشغيل المهام الجديدة بواسطة مفتاح الإيقاف الطارئ."},{status:423,headers:sec});
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
