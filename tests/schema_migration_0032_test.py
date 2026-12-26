@@ -112,7 +112,7 @@ class Migration0032Tests(unittest.TestCase):
 
     def test_memory_and_assignment_writes_require_the_same_tenant_project_employee(self):
         self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-ok','tenant-a','project-a','employee-a')")
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch"):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_record_triple_scope_mismatch"):
             self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-cross','tenant-a','project-a','employee-b')")
         self.db.execute("INSERT INTO employee_memory_events(id,tenant_id,project_id,employee_agent_id) VALUES('mem-ok','tenant-a','project-a','employee-a')")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch"):
