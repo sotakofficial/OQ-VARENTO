@@ -26,15 +26,15 @@ export function applyPublicSeoHtml(html: string, input: PublicHtmlSeoInput, allo
     allowIndexing
   };
   const withoutConflictingTags = html
-    .replace(/<link\\s+rel=["']canonical["'][^>]*>/gi, "")
-    .replace(/<meta\\s+name=["']robots["'][^>]*>/gi, "")
-    .replace(/<meta\\s+property=["']og:(?:title|description|url|type|image)["'][^>]*>/gi, "")
-    .replace(/<script\\s+type=["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi, "");
+    .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, "")
+    .replace(/<meta\s+name=["']robots["'][^>]*>/gi, "")
+    .replace(/<meta\s+property=["']og:(?:title|description|url|type|image)["'][^>]*>/gi, "")
+    .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, "");
   if (!allowIndexing) {
     return withoutConflictingTags.replace("</head>", '<meta name="robots" content="' + SEO_ROBOTS_DENY + '"><meta property="og:image" content="' + PUBLIC_SEO_ORIGIN + '/og-image.png"></head>');
   }
   const meta = generateMetaTags(page, config);
   const jsonLd = escapeJsonForHtml(generateJsonLd(page, config));
   const schema = '<script type="application/ld+json">' + jsonLd + "</script>";
-  return withoutConflictingTags.replace("</head>", meta + "\\n" + schema + "\\n</head>");
+  return withoutConflictingTags.replace("</head>", meta + "\n" + schema + "\n</head>");
 }
