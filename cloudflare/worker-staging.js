@@ -1,7 +1,13 @@
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
-import { isGlobalKillSwitchActive } from "./src/middleware/policy-and-auth.ts";
-import { dispatchP0ApiRequest } from "./src/routes/p0-router.ts";
+async function globalKillSwitchActive(env){
+ try{
+  if(!env.GLOBAL_STATE)return true;
+  const row=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first();
+  if(Number(row?.active)===1)return true;
+  return await env.GLOBAL_STATE.get("global_kill_switch")==="1";
+ }catch{return true}
+}
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
@@ -271,7 +277,7 @@ export function isReadOnlyRepositoryTask(taskSpec){
 }
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
- if(await isGlobalKillSwitchActive(env))return {skipped:true,reason:"global_kill_switch_active_or_state_unavailable"};
+ if(await globalKillSwitchActive(env))return {skipped:true,reason:"global_kill_switch_active_or_state_unavailable"};
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
  if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
@@ -447,10 +453,11 @@ if(/checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|p
  return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
 }
-if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|assistant|chat|agents?|tasks?|dispatch|router|execute|run|github|project-repositories|workspaces|environments)(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await isGlobalKillSwitchActive(env)){
+if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|assistant|chat|agents?|tasks?|dispatch|router|execute|run|github|project-repositories|workspaces|environments)(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await globalKillSwitchActive(env)){
  return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
 }
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
