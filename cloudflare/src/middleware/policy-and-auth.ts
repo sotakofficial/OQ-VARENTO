@@ -103,11 +103,13 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
 export async function enforceCentralPolicy(env: P0Env, pathname: string): Promise<void> {
   const lockOverride = env.BILLING_KILL_LOCK === "false";
   const fallbackOverride = env.ALLOW_PAID_FALLBACK === "true";
-  let stored: { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean } = {};
   const row = await env.DB.prepare("SELECT value_json FROM system_settings WHERE key='billing_policy'").first<{ value_json: string }>();
-  if (row?.value_json) {
-    try { stored = JSON.parse(row.value_json) as typeof stored; }
-    catch { throw new P0PolicyError("billing_policy_corrupt", "Billing policy is corrupt; paid operations are denied.", 503); }
+  if (!row?.value_json) throw new P0PolicyError("billing_policy_missing", "The durable D1 free-only billing policy is missing; API operations fail closed.", 503);
+  let stored: { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean };
+  try { stored = JSON.parse(row.value_json) as typeof stored; }
+  catch { throw new P0PolicyError("billing_policy_corrupt", "Billing policy is corrupt; paid operations are denied.", 503); }
+  if (stored.mode !== "free-only" || stored.paid_services_allowed !== false || stored.automatic_upgrades_allowed !== false) {
+    throw new P0PolicyError("billing_policy_not_locked", "D1 must explicitly retain free-only mode with paid services and automatic upgrades disabled.", 503);
   }
   if (lockOverride || fallbackOverride) {
     throw new P0PolicyError("billing_policy_override_forbidden", "P0 requires BILLING_KILL_LOCK=true and ALLOW_PAID_FALLBACK=false; runtime overrides are rejected.", 423);
@@ -115,12 +117,6 @@ export async function enforceCentralPolicy(env: P0Env, pathname: string): Promis
   const paidOperation = /checkout|payment|subscribe|subscription|provider|fallback|billing\\/upgrade|paid|purchase/i.test(pathname);
   if (paidOperation) {
     throw new P0PolicyError("billing_kill_lock_active", "Checkout, paid-provider activation and paid fallback are disabled throughout P0.", 423);
-  }
-  if (stored.mode !== "free-only" || stored.paid_services_allowed !== false || stored.automatic_upgrades_allowed !== false) {
-    // The environment lock is authoritative; a missing or permissive database policy is not permission to spend.
-    if (pathname.startsWith("/api/v1/owner/") && pathname !== "/api/v1/owner/policies/billing-lock") {
-      return;
-    }
   }
   if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\\/run/i.test(pathname)) {
     throw new P0PolicyError("global_kill_switch_active", "Tool calls and router dispatch are stopped by the global kill switch.", 423);
