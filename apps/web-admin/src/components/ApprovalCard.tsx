@@ -75,13 +75,13 @@ export default function ApprovalCard({
   }
 
   return (
-    <article className="approval-card" aria-labelledby={\`approval-\${approval.id}\`}>
+    <article className="approval-card" aria-labelledby={`approval-${approval.id}`}>
       <header className="approval-card__header">
         <div>
           <div className="eyebrow">موافقة مرتبطة ببصمة تغيير محددة</div>
-          <h3 id={\`approval-\${approval.id}\`}>{approval.actionType}</h3>
+          <h3 id={`approval-${approval.id}`}>{approval.actionType}</h3>
         </div>
-        <span className={\`risk risk--\${approval.riskLevel.toLowerCase()}\`}>
+        <span className={`risk risk--${approval.riskLevel.toLowerCase()}`}>
           {riskLabels[approval.riskLevel]}
         </span>
       </header>
@@ -90,7 +90,7 @@ export default function ApprovalCard({
         <div><dt>المستودع</dt><dd className="break-all" dir="ltr">{approval.repoUrl}</dd></div>
         <div><dt>الفرع</dt><dd dir="ltr">{approval.branch}</dd></div>
         <div className="approval-grid__wide"><dt>Commit SHA</dt><dd className="mono break-all" dir="ltr">{approval.commitSha}</dd></div>
-        <div><dt>حالة الاختبارات</dt><dd><span className={\`status status--\${approval.testStatus.toLowerCase()}\`}>{approval.testStatus}</span></dd></div>
+        <div><dt>حالة الاختبارات</dt><dd><span className={`status status--${approval.testStatus.toLowerCase()}`}>{approval.testStatus}</span></dd></div>
         <div><dt>انتهاء الصلاحية</dt><dd className={expired ? "danger-text" : ""}>{expiryLabel}</dd></div>
         <div className="approval-grid__wide"><dt>خطة التراجع</dt><dd>{approval.rollbackPlan}</dd></div>
       </dl>
