@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OWNER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
 import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
-import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, verifyTotp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
+import { enforceCentralPolicy, isGlobalKillSwitchActive, P0PolicyError, verifyOwnerStepUp, verifyTotp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
 import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
 import { handleOwnerKillSwitch } from "../../cloudflare/src/routes/owner-kill-switch";
 import { assertProjectEmployeeMembership, assertScopedRecord, assertTripleScope, scopedSql, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
@@ -226,6 +226,14 @@ describe("P0 signed repository approvals", () => {
 });
 
 describe("P0 global kill switch", () => {
+  it("treats a KV kill marker as active even before the D1 update is visible", async () => {
+    const { db } = statementDb((sql) => sql.includes("global_kill_state") ? { active: 0 } : null);
+    const active = await isGlobalKillSwitchActive(fakeEnv(db, { GLOBAL_STATE: {
+      async get() { return "1"; }, async put() {}, async delete() {}
+    } }));
+    expect(active).toBe(true);
+  });
+
   it("writes the D1 global state, sets KV immediately and cancels running and queued work", async () => {
     const seen: string[] = [];
     const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
