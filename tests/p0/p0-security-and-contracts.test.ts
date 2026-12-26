@@ -127,7 +127,6 @@ describe("P0 signed repository approvals", () => {
       branch: "feat/p0",
       commit_sha: "a".repeat(40),
       expires_at: row.expires_at,
-      nonce: row.nonce,
     });
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload)));
     row.payload_sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
