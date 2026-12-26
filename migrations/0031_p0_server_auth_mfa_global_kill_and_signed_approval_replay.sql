@@ -51,7 +51,7 @@ INSERT OR IGNORE INTO auth_trust_policies(id,tenant_id,session_surface,issuer,au
 SELECT 'personal-trust-' || id,id,'personal','oq-user-auth','oq-user-apps','["HS256"]',1 FROM tenants;
 
 CREATE INDEX IF NOT EXISTS idx_owner_mfa_credentials_active
-  ON owner_mfa_credentials(tenant_id,user_id,method,enabled);
+  ON owner_mfa_credentials(tenant_id,user_id,credential_type,enabled);
 
 CREATE TABLE IF NOT EXISTS owner_step_up_challenges (
   id TEXT PRIMARY KEY,
