@@ -1719,3 +1719,20 @@ test('migration 0027 backfills only empty task descriptions from same-tenant man
  assert.match(migration, /description IS NULL OR trim\(description\)=''/);
  assert.match(migration, /version=27/);
 });
+
+
+test('GitHub read-only audit uses public GET-only repository evidence without a token or writes', async () => {
+ const calls=[];const originalFetch=globalThis.fetch;
+ globalThis.fetch=async(url,init)=>{
+  const method=init?.method||"GET";calls.push({url:String(url),method,headers:init?.headers||{}});
+  if(String(url).includes("/commits/main"))return {ok:true,status:200,async text(){return JSON.stringify({sha:"a".repeat(40),commit:{tree:{sha:"b".repeat(40)}}})}};
+  if(String(url).includes("/git/trees/"))return {ok:true,status:200,async text(){return JSON.stringify({tree:[{type:"blob",path:"cloudflare/worker-staging.js",size:80},{type:"blob",path:"tests/worker-runtime.test.mjs",size:100}]})}};
+  return {ok:true,status:200,async text(){return "export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}};
+ };
+ const env={AI:{async run(){return {choices:[{message:{content:JSON.stringify({summary:"Read-only audit",findings:[],acceptance_tests:["Review evidence"],limitations:[]})}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-1",title:"مراجعة محرك الموظفين",description:"مراجعة بنية المحرك"},{name:"مهندس البرمجيات",role:"software_engineering"},"");
+  assert.equal(result.read_only,true);assert.equal(result.source_commit_sha,"a".repeat(40));assert.ok(result.evidence_paths.includes("cloudflare/worker-staging.js"));assert.ok(calls.length>=3);assert.ok(calls.every(call=>call.method==="GET"));assert.ok(calls.every(call=>!Object.keys(call.headers).some(key=>key.toLowerCase()==="authorization")));
+ }finally{globalThis.fetch=originalFetch}
+});
