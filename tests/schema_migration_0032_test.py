@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Compatibility tests for P0 migration 0032 against the already-deployed schema shape."""
+from pathlib import Path
+import json
+import sqlite3
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION_32 = ROOT / "migrations" / "0032_p0_runtime_schema_compatibility_and_kill_state.sql"
+
+
+class Migration0032Tests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript("""
+          CREATE TABLE tenants(id TEXT PRIMARY KEY);
+          CREATE TABLE users(id TEXT PRIMARY KEY);
+          CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL);
+          CREATE TABLE auth_trust_policies(
+            id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, session_surface TEXT NOT NULL,
+            issuer TEXT NOT NULL, audience TEXT NOT NULL, allowed_algorithms_json TEXT NOT NULL,
+            max_token_age_seconds INTEGER NOT NULL DEFAULT 900,
+            clock_skew_seconds INTEGER NOT NULL DEFAULT 60,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(tenant_id,session_surface)
+          );
+          CREATE TABLE repository_signed_approvals(
+            id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, approval_id TEXT NOT NULL,
+            project_id TEXT NOT NULL, employee_agent_id TEXT NOT NULL,
+            repository_owner TEXT NOT NULL, repository_name TEXT NOT NULL,
+            branch_name TEXT NOT NULL, commit_sha TEXT NOT NULL,
+            payload_sha256 TEXT NOT NULL, signature_b64 TEXT NOT NULL,
+            signing_key_version TEXT NOT NULL, expires_at TEXT NOT NULL,
+            consumed_at TEXT, nonce TEXT NOT NULL DEFAULT '', used_at TEXT
+          );
+          CREATE TABLE audit_logs(
+            id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, actor_user_id TEXT NOT NULL,
+            event_type TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT,
+            details_json TEXT NOT NULL DEFAULT '{}'
+          );
+          INSERT INTO tenants VALUES('tenant-a');
+          INSERT INTO users VALUES('owner-a');
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256"]',1);
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('trust-user','tenant-a','personal','oq-user-auth','oq-user-apps','["EdDSA","RS256"]',1);
+        """)
+        self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_existing_auth_trust_policies_keep_enabled_and_add_hs256(self):
+        rows = self.db.execute("SELECT session_surface,allowed_algorithms_json,enabled FROM auth_trust_policies ORDER BY session_surface").fetchall()
+        self.assertEqual(len(rows), 2)
+        for surface, algorithms_json, enabled in rows:
+            self.assertEqual(enabled, 1)
+            self.assertIn("HS256", json.loads(algorithms_json))
+
+    def test_missing_runtime_tables_are_created_and_kill_state_defaults_off(self):
+        self.assertEqual(self.db.execute("SELECT active FROM global_kill_state WHERE id=1").fetchone()[0], 0)
+        names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertIn("owner_step_up_challenges", names)
+
+    def test_replay_and_audit_immutability_triggers_are_installed(self):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_nonce_and_full_commit_required"):
+            self.db.execute("""INSERT INTO repository_signed_approvals
+              (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce)
+              VALUES ('sig1','tenant-a','approval-a','project-a','employee-a','owner','repo','main',?, ?, ?, 'v1','2099-01-01T00:00:00Z','short')""",
+              ("a" * 40, "b" * 64, "A" * 44))
+        self.db.execute("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,details_json) VALUES('log1','tenant-a','owner-a','test','system','{}')")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
+            self.db.execute("UPDATE audit_logs SET details_json='{}' WHERE id='log1'")
+
+    def test_migration_is_safe_to_apply_twice(self):
+        self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM global_kill_state").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=32").fetchone()[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
