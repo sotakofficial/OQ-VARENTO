@@ -72,5 +72,19 @@ class Migration0031Tests(unittest.TestCase):
         self.db.execute("INSERT INTO audit_logs(id,tenant_id,event_type,resource_type,details_json) VALUES('log1','t1','test','system','{}')")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_logs WHERE tenant_id='t1'").fetchone()[0], 1)
 
+    def test_audit_logs_are_append_only(self):
+        self.db.execute("INSERT INTO audit_logs(id,tenant_id,event_type,resource_type,details_json) VALUES('log2','t1','test','system','{}')")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
+            self.db.execute("UPDATE audit_logs SET details_json='{}' WHERE id='log2'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
+            self.db.execute("DELETE FROM audit_logs WHERE id='log2'")
+
+    def test_new_signed_approvals_require_nonce_and_exact_40_character_commit(self):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_nonce_and_full_commit_required"):
+            self.db.execute("""INSERT INTO repository_signed_approvals
+              (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,tests_manifest_sha256,payload_sha256,signature_b64,signing_key_version,expires_at,created_by)
+              VALUES ('sig-no-nonce','t1','ap3','p1','a1','sotakofficial','OQ-VARENTO','feat/p0','0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              'c' || printf('%063d',0),'d' || printf('%063d',0),'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=','v1','2099-01-01T00:00:00Z','u1')""")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
