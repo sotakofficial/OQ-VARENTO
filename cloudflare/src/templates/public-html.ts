@@ -26,7 +26,9 @@ export function applyPublicSeoHtml(html: string, input: PublicHtmlSeoInput, allo
     allowIndexing
   };
   const withoutConflictingTags = html
+    .replace(/<title>[\s\S]*?<\/title>/gi, "")
     .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, "")
+    .replace(/<meta\s+name=["']description["'][^>]*>/gi, "")
     .replace(/<meta\s+name=["']robots["'][^>]*>/gi, "")
     .replace(/<meta\s+property=["']og:(?:title|description|url|type|image)["'][^>]*>/gi, "")
     .replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, "");
