@@ -208,7 +208,7 @@ describe("P0 triple-key isolation", () => {
 
   it("binds all three scope keys into allowlisted employee-memory SQL", () => {
     const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
-    const query = scopedSql("employee_memories", "SELECT id,tenant_id,project_id,employee_id FROM employee_memories WHERE id=?", scope);
+    const query = scopedSql("employee_memories", "SELECT id,tenant_id,project_id,employee_agent_id FROM employee_memories WHERE id=?", scope);
     expect(query.sql).toContain("tenant_id=? AND project_id=? AND employee_id=?");
     expect(query.params).toEqual(["tenant-a", "project-a", "employee-a"]);
   });
