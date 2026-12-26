@@ -1,0 +1,83 @@
+export type ApiMethod = "GET" | "POST" | "PATCH" | "DELETE";
+
+export const USER_API = Object.freeze({
+  conversations: "/api/v1/user/conversations",
+  conversationMessages: (id: string) => "/api/v1/user/conversations/" + encodeURIComponent(assertPathId(id)) + "/messages",
+  channelAudit: "/api/v1/user/channels/audit",
+} as const);
+
+export const OWNER_API = Object.freeze({
+  approvalDecision: "/api/v1/owner/approvals/decision",
+  killSwitch: "/api/v1/owner/kill-switch",
+  billingLock: "/api/v1/owner/policies/billing-lock",
+  securityScan: "/api/v1/owner/security/scan",
+  stepUp: "/api/v1/owner/auth/step-up",
+  stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
+} as const);
+
+export type UserApiPath =
+  | typeof USER_API.conversations
+  | ReturnType<typeof USER_API.conversationMessages>
+  | typeof USER_API.channelAudit;
+
+export type OwnerApiPath =
+  | typeof OWNER_API.approvalDecision
+  | typeof OWNER_API.killSwitch
+  | typeof OWNER_API.billingLock
+  | typeof OWNER_API.securityScan
+  | typeof OWNER_API.stepUp
+  | typeof OWNER_API.stepUpChallenge;
+
+export type MobileApiPath = UserApiPath | OwnerApiPath;
+
+export type TotpStepUpProof = Readonly<{ type: "totp"; code: string }>;
+export type WebAuthnStepUpProof = Readonly<{
+  type: "webauthn";
+  challengeId: string;
+  credentialId: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+  userHandle?: string;
+}>;
+export type StepUpProof = TotpStepUpProof | WebAuthnStepUpProof;
+
+const OWNER_PREFIX = "/api/v1/owner/";
+const USER_PREFIX = "/api/v1/user/";
+
+function assertPathId(value: string): string {
+  const id = String(value || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new TypeError("Invalid API resource identifier.");
+  return id;
+}
+
+export function isOwnerApiPath(path: string): boolean {
+  return path === "/api/v1/owner" || path.startsWith(OWNER_PREFIX);
+}
+
+export function isUserApiPath(path: string): boolean {
+  return path.startsWith(USER_PREFIX);
+}
+
+export function assertApiPathForRole(role: "user" | "owner", path: string): void {
+  if (!path.startsWith("/api/v1/") || path.includes("..") || path.includes("\\") || path.includes("?") || path.includes("#")) {
+    throw new TypeError("Only safe versioned API paths are accepted.");
+  }
+  if (role === "user" && isOwnerApiPath(path)) throw new TypeError("User applications cannot call owner API routes.");
+  if (role === "owner" && !isOwnerApiPath(path)) throw new TypeError("Owner applications are restricted to owner API routes.");
+}
+
+export function isStepUpProtectedOwnerRoute(method: ApiMethod, path: string): boolean {
+  if (method === "GET") return false;
+  return path === OWNER_API.approvalDecision
+    || path === OWNER_API.killSwitch
+    || path === OWNER_API.billingLock
+    || path === OWNER_API.securityScan;
+}
+
+export const API_AUTH_REALMS = Object.freeze({
+  user: Object.freeze({ issuer: "oq-user-auth", audience: "oq-user-apps" }),
+  owner: Object.freeze({ issuer: "oq-owner-auth", audience: "oq-owner-apps" }),
+  billingKillLockDefault: true,
+  allowPaidFallbackDefault: false,
+});
