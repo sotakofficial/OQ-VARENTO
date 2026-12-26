@@ -592,6 +592,9 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     assert.ok(html.includes("manifestResponse=await fetch('/owner-app.webmanifest'"), name + ': install manifest diagnostic');
     assert.ok(html.includes('navigator.serviceWorker.ready'), name + ': service worker readiness diagnostic');
     assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
+    assert.match(html, /beforeinstallprompt/, name + ': install prompt event handling');
+    assert.match(html, /لا يتيح نافذة تثبيت تلقائية/, name + ': browser-aware install fallback');
+    assert.ok(html.includes('href=\"/owner-app.webmanifest\"'), name + ': owner manifest is linked');
     assert.match(html, /توقف تشغيل الصوت قبل اكتمال الرد/, name + ': speech interruption feedback');
     assert.ok(html.includes('queue.push('), name + ': full reply speech chunking');
     assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
@@ -1475,12 +1478,12 @@ test('owner executive manager identity and directive controls are embedded in th
   for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     assert.match(source, /OWNER EXECUTIVE AI MANAGER/);
-    assert.match(source, /الذراع الاستراتيجي للمالك/);
+    assert.match(source, /مساعدك الذكي العام/);
     assert.match(source, /create_task/);
     assert.match(source, /owner_chat_task_dispatched/);
     assert.match(source, /INSERT INTO manager_assignments/);
     assert.match(source, /manager_project_access/);
-    assert.match(source, /أهلاً، أنا المدير التنفيذي للمالك/);
+    assert.match(source, /اتكلم معايا في أي موضوع/);
     assert.doesNotMatch(source, /ownerDirectiveForm/);
     assert.match(source, /api\/owner\/directives/);
     assert.match(source, /\+assistantHtml\+/);
