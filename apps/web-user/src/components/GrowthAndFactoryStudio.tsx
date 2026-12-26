@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { AppFactoryEngine, type BuildVersion } from "../../../../packages/app-factory/src/builder-engine";
 import { IndexingManager, generateMetaTags, generateRobotsTxt, generateSitemap, type SeoPage, type SiteConfig } from "../../../../packages/seo-engine/src/indexing-manager";
-import { ChannelHealthAuditor, type ChannelMetrics, type ChannelPlatform, type ContentDialect } from "../../../../packages/channel-growth/src/auditor-recovery";
+import { ChannelHealthAuditor, parseChannelInput, type ChannelMetrics, type ChannelPlatform, type ContentDialect } from "../../../../packages/channel-growth/src/auditor-recovery";
 import { VideoPipelineAdapter, type VideoBrief, type VideoPipelineResult } from "../../../../packages/video-studio/src/pipeline-adapter";
 
 type Tab = "factory" | "growth" | "schedule";
@@ -74,6 +74,12 @@ export default function GrowthAndFactoryStudio() {
   const [error, setError] = useState("");
 
   const activeVersion = useMemo(() => versions.find((item) => item.id === selectedVersion) ?? versions.at(-1) ?? null, [versions, selectedVersion]);
+  const adaptedSchedule = useMemo(() => selectedPlatforms.map((item) => {
+    const prefix: Record<ChannelPlatform, string> = { YouTube: "وصف الفيديو: ", TikTok: "مقدمة قصيرة: ", Instagram: "كابشن: ", Facebook: "منشور: ", X: "", LinkedIn: "ملخص مهني: " };
+    const limit: Record<ChannelPlatform, number> = { YouTube: 5000, TikTok: 2200, Instagram: 2200, Facebook: 5000, X: 280, LinkedIn: 3000 };
+    const text = prefix[item] + scheduleText.trim();
+    return { platform: item, text: text.slice(0, limit[item]), truncated: text.length > limit[item] };
+  }), [selectedPlatforms, scheduleText]);
 
   async function createProject() {
     setError(""); setMessage(""); setPreviewUrl(""); setSeoOutput("");
@@ -234,7 +240,7 @@ export default function GrowthAndFactoryStudio() {
         <div style={styles.card}>
           <div style={styles.grid}><div><strong>النشر التلقائي الخارجي</strong><p><StatusBadge status="LOCKED" /></p></div><div><strong>معاينة الجدولة</strong><p><StatusBadge status="SANDBOX_MOCK" /></p></div><div><strong>تكامل المنصات</strong><p><StatusBadge status="BETA_STAGING" /></p></div></div>
           <p style={styles.muted}>يتطلب النشر الخارجي OAuth ومفاتيح API موثقة، صلاحيات المنصة، مراجعة حقوق المحتوى، وموافقة المالك. لا يوجد Fallback إلى مزود مدفوع.</p>
-          {scheduleText && <div><strong>معاينة النص</strong><p>{scheduleText}</p><p style={styles.muted}>الأبعاد: {scheduleFormat} · المنصات: {selectedPlatforms.join("، ") || "لم يتم اختيار منصة"}</p></div>}
+          {scheduleText && <div><strong>معاينة النص المكيّف لكل منصة</strong>{adaptedSchedule.map((draft) => <div key={draft.platform} style={styles.card}><strong>{draft.platform}</strong><p>{draft.text}</p><p style={styles.muted}>الأبعاد: {scheduleFormat} {draft.truncated ? "· تم تقصير النص لحدود المعاينة" : ""}</p></div>)}</div>}
         </div>
       </section>}
 
