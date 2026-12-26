@@ -46,7 +46,7 @@ function mockOwnerEnv() {
   };
 }
 
-function mockApprovalEnv(tenantId = 'tenant-alpha') {
+function mockApprovalEnv(tenantId = 'tenant-alpha', actionType = 'external_action') {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -58,7 +58,7 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
         async first() {
           if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, auth_session_id: 'session-owner-1', expires_at: '2099-01-01T00:00:00.000Z' };
           if (sql.includes('FROM owner_step_up_sessions')) return { verified_until: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
+          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: actionType, resource_type: actionType === 'repository_write' ? 'task' : 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
           if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
         },
@@ -452,6 +452,16 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
   assert.equal(audit.params[3], 'approval_approved');
+});
+
+test('legacy repository approval decisions require the signed v1 HMAC route', async () => {
+  const env = mockApprovalEnv('tenant-alpha', 'repository_write');
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', {
+    id: '123e4567-e89b-12d3-a456-426614174000', decision: 'approved', note: 'Reviewed'
+  }), env, {});
+  assert.equal(response.status, 410);
+  assert.equal((await response.json()).error, 'signed_v1_approval_required');
+  assert.equal(env.calls.some(x => x.sql.includes('UPDATE approvals SET status')), false);
 });
 
 test('approval API rejects unauthenticated writes and malformed decisions', async () => {
