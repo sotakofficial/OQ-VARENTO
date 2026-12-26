@@ -486,3 +486,13 @@ This section supersedes earlier Worker-version and audit-status notes above.
 - The version upload and deployment changed Staging only. Production Worker and Production D1 remain unchanged. No paid services, provider credentials, billing, R2, Stream, or external publishing were activated.
 - Main push CI run #539 (`51970538134`) passed syntax/runtime tests and the existing Staging and read-only Production smoke suite before version 164 was deployed. A post-deployment smoke run is required and will be triggered by this status/config update.
 - The browser-based live URL check was unavailable through the current inspection channel; do not treat automated pre-deployment smoke as post-deployment verification.
+
+
+## 2026-12-26 — Phase 4 tool catalog and Staging release
+
+- PR #132 merged as 90af121a632a1ca456bcffda4cd9345698f4e7ae. It adds the ordered catalog API and separate owner/personal tool pages and connection-list APIs. Provider connections are read-only metadata; no OAuth, API-key, credential, or provider action is started.
+- CI run #543 (51971269766) passed TypeScript, Vitest, migration/tenant-isolation validation, Staging/Production syntax, and all Worker runtime tests. PR-only live smoke jobs were skipped.
+- Staging D1 read-only query confirms exactly 46 catalog rows, sort orders 1–46, and all 46 remain unverified, unknown pricing, and globally disabled. No database rows were written during this verification.
+- Staging Worker oq-varento-staging version 165 (6aacd266-d677-4ab2-b085-8dd5974592f5) was deployed at 100% traffic in deployment 001861a8-8f57-41be-8094-8ad33a675e34. Read-back confirms AI, D1, and SOURCE_COMMIT bindings for the merged commit.
+- No Production code/data changed. No provider account, OAuth, secret, billing, paid integration, R2, Stream, or publishing connection was activated.
+- The next main push smoke suite adds live checks for the 46 catalog entries, both catalog pages, and unauthenticated denial on both connection APIs.
