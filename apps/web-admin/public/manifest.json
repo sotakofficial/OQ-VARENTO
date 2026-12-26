@@ -1,11 +1,11 @@
 {
-  "id": "/owner/app",
+  "id": "/owner/",
   "name": "OQ VARENTO — Owner Control",
   "short_name": "OQ Owner",
   "description": "لوحة التحكم التنفيذية الآمنة لمالك OQ VARENTO",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/owner/app",
+  "start_url": "/owner/",
   "scope": "/owner/",
   "display": "standalone",
   "orientation": "any",
