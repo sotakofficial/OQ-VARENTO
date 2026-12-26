@@ -103,6 +103,11 @@ describe("P0 API contracts and mobile boundary", () => {
     await expect(verifyOwnerStepUp(fakeEnv(db), principal, { type: "webauthn", challengeId: "demo" }))
       .rejects.toMatchObject({ code: "webauthn_assertion_incomplete" });
   });
+
+  it("matches the RFC 6238 SHA-1 eight-digit reference vector", async () => {
+    const secret = new TextEncoder().encode("12345678901234567890");
+    await expect(verifyTotp(secret, "94287082", 59_000)).resolves.toBe(1);
+  });
 });
 
 describe("P0 billing deny-by-default", () => {
