@@ -452,6 +452,9 @@ if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
 }
+if(request.method!=="GET"&&request.method!=="HEAD"&&/^\\/api\\/(?:owner|user)\\//i.test(u.pathname)&&/(?:tasks|agents|tools|assistant|chat|execute|dispatch|run|github|project-repositories|workspaces|environments)/i.test(u.pathname)&&await isGlobalKillSwitchActive(env)){
+ return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
+}
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
 if(u.pathname==="/sitemap.xml"){const xml=isPublicIndexHost?"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://oqvarento.eu.org/</loc></url><url><loc>https://oqvarento.eu.org/plans</loc></url></urlset>":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>";return new Response(xml,{headers:{...sec,"content-type":"application/xml; charset=utf-8"}});}
 
