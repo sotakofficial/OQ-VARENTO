@@ -1,11 +1,18 @@
 import React, { useMemo, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager } from "react-native";
-import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
+import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+
+class SecureMobileStore implements MobileKeyValueStore {
+  getItem(key: string) { return SecureStore.getItemAsync(key); }
+  setItem(key: string, value: string) { return SecureStore.setItemAsync(key, value); }
+  removeItem(key: string) { return SecureStore.deleteItemAsync(key); }
+}
 import { PushNotificationService } from "../../packages/sdk/src/push-notifications";
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
+const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore() });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
 const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
