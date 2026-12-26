@@ -65,3 +65,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0026_backfill_legacy_agent_jobs_and_activate_specialists.sql`: restores durable jobs for legacy queued tasks that predate the queue migration and activates only specialist employee roles still marked `planned`. It does not reactivate paused/error employees or promote personal/system directors into employee roles. The scheduler also performs an idempotent tenant-scoped repair so newly discovered legacy tasks cannot remain stranded.
+
+
+- `0027_backfill_task_descriptions_from_assignments.sql`: repairs legacy tasks whose descriptions are empty by copying the latest non-empty manager assignment instructions within the same tenant and project. Existing non-empty descriptions are preserved. Applied to Staging on 2026-12-26 after the queue recovery and manager preflight acceptance run.

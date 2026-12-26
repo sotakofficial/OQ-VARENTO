@@ -1709,3 +1709,13 @@ test('manager treats assignment instructions as the task description when the ta
  assert.match(source, /إذا كان وصف المهمة فارغًا أو مختصرًا لكن تعليمات التكليف\/manager_instructions موجودة، فاعتبرها وصف المهمة المعتمد/);
  assert.match(source, /لا تعتبر غياب الوصف التفصيلي سببًا كافيًا لقرار clarify/);
 });
+
+test('migration 0027 backfills only empty task descriptions from same-tenant manager assignments', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const migration = await readFile(new URL('../migrations/0027_backfill_task_descriptions_from_assignments.sql', import.meta.url), 'utf8');
+ assert.match(migration, /SET description=\(/);
+ assert.match(migration, /ma\.tenant_id=tasks\.tenant_id/);
+ assert.match(migration, /ma\.project_id=tasks\.project_id/);
+ assert.match(migration, /description IS NULL OR trim\(description\)=''/);
+ assert.match(migration, /version=27/);
+});
