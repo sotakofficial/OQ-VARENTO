@@ -30,7 +30,7 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
       env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,next_attempt_at=NULL,last_error_code='global_kill_switch',updated_at=? WHERE status IN ('queued','scheduled','running')").bind(now),
       env.DB.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE status IN ('queued','pending','running')").bind(now),
       env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE status IN ('queued','blocked','running')").bind(now),
-      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'global_kill_switch_activated','system','global',?,?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ reason, queue_action: "cancelled_queued_scheduled_running", billing_kill_lock: true })),
+      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_activated','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, queue_action: "cancelled_queued_scheduled_running", billing_kill_lock: true })),
     ]);
     return Response.json({ ok: true, active: true, reason, queues: "cancelled", dispatchBlocked: true, billingKillLock: true });
   }
@@ -38,7 +38,7 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
   if (Number(current?.active) !== 1) return Response.json({ ok: true, active: false, unchanged: true });
   await env.DB.batch([
     env.DB.prepare("UPDATE global_kill_state SET active=0,reason=?,released_by=?,released_at=?,updated_at=? WHERE id=1 AND active=1").bind(reason, principal.id, now, now),
-    env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,request_id,details_json) VALUES(?,?,?,'global_kill_switch_released','system','global',?,?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ reason, note: "Tenant runtime kill switches remain enabled; cancelled work is not automatically resumed." })),
+    env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_released','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, request.headers.get("CF-Ray"), JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, note: "Tenant runtime kill switches remain enabled; cancelled work is not automatically resumed." })),
   ]);
   await env.GLOBAL_STATE?.delete("global_kill_switch");
   return Response.json({ ok: true, active: false, queues: "remain_cancelled", automaticResume: false, billingKillLock: true });
