@@ -46,6 +46,12 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
 }
 
+async function loadOwnerDirectives(env,tenant,scope){
+ const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND (scope='all_staff' OR ?='all' OR scope=?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope,scope).all();
+ return (q.results||[]).map((x,i)=>(i+1)+". "+String(x.directive_text||"").slice(0,4000)).join("\n");
+}
+
+
 export async function executeGithubPullRequest(env,connection,task,agent,directiveContext){
  if(!env.GITHUB_TOKEN)throw new Error("github_token_not_configured");
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||"");
