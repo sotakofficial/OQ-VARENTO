@@ -35,7 +35,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
- const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون مدعوماً بالمصدر. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
+ const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون اقتباساً حرفياً موجوداً داخل محتوى الملف المرفق. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
  const responseText=value=>{const content=value?.choices?.[0]?.message?.content;if(typeof content==="string")return content;if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:typeof part?.text==="string"?part.text:"").filter(Boolean).join("\n");if(content&&typeof content==="object"&&typeof content.text==="string")return content.text;if(typeof value?.response==="string")return value.response;if(typeof value==="string")return value;return ""};
  const parseJsonObject=value=>{
   const candidate=String(value||"").trim();
@@ -57,7 +57,8 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  };
  const callModel=async(messages,maxTokens)=>responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages,max_tokens:maxTokens,temperature:0,response_format:{type:"json_object"},chat_template_kwargs:{enable_thinking:false,clear_thinking:true}})).trim();
  const validReport=value=>{
-  const paths=new Set(evidence.map(x=>x.path));
+  const evidenceByPath=new Map(evidence.map(x=>[x.path,x.content]));
+  const paths=new Set(evidenceByPath.keys());
   const severities=new Set(["critical","high","medium","low","info"]);
   const statuses=new Set(["confirmed","potential","false_positive"]);
   return !!value&&typeof value.summary==="string"&&value.summary.trim().length>=40&&value.summary.length<=3000
@@ -65,7 +66,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
     &&typeof f.title==="string"&&f.title.trim().length>0&&f.title.length<=200
     &&severities.has(String(f.severity||""))&&statuses.has(String(f.status||""))
     &&paths.has(String(f.evidence_path||""))
-    &&typeof f.evidence_excerpt==="string"&&f.evidence_excerpt.trim().length>=12&&f.evidence_excerpt.length<=500
+    &&typeof f.evidence_excerpt==="string"&&f.evidence_excerpt.trim().length>=12&&f.evidence_excerpt.length<=500&&evidenceByPath.get(f.evidence_path).includes(f.evidence_excerpt)
     &&typeof f.recommendation==="string"&&f.recommendation.trim().length>=12&&f.recommendation.length<=800
     &&Number.isFinite(Number(f.confidence))&&Number(f.confidence)>=0&&Number(f.confidence)<=1)
    &&Array.isArray(value.acceptance_tests)&&value.acceptance_tests.length>=1&&value.acceptance_tests.length<=8&&value.acceptance_tests.every(x=>typeof x==="string"&&x.trim().length>=8&&x.length<=500)
