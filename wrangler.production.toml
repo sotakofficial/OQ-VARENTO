@@ -9,6 +9,10 @@ binding = "DB"
 database_name = "oq-varento-core"
 database_id = "909286da-a8ee-4883-bd5f-8e6db2e02839"
 
+[[kv_namespaces]]
+binding = "GLOBAL_STATE"
+id = "745e22bfd70b4b9492b79d238daf15d8"
+
 [vars]
 SOURCE_COMMIT = "4001ba572686f703ffedf06061271610682a1d49"
 
