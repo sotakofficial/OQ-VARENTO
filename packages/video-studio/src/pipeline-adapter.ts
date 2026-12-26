@@ -8,7 +8,7 @@ export interface TrendSource { discover(topic: string): Promise<{ signals: strin
 export interface PipelineStore { save(result: VideoPipelineResult): Promise<void>; get(id: string): Promise<VideoPipelineResult | null>; }
 export const VIDEO_POLICY = Object.freeze({ billingKillLock: true, paidFallbackAllowed: false, defaultStatus: "SANDBOX_MOCK" as VideoFeatureStatus, realPersonImitationRequiresLicense: true, automaticExternalPublishing: false });
 const stages: VideoStage[] = ["TREND_SCAN", "SCRIPT", "VOICEOVER", "SCENES_AVATAR", "CAPTIONS", "THUMBNAILS", "QUALITY_REVIEW"];
-const newId = (): string => globalThis.crypto?.randomUUID?.() ?? "video-" + Math.random().toString(36).slice(2);
+const newId = (): string => "video-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 const clean = (v: string): string => v.replace(/[<>]/g, "").trim().slice(0, 2000);
 export class VideoPolicyError extends Error { constructor(public readonly code: string, message: string) { super(message); this.name = "VideoPolicyError"; } }
 export class InMemoryVideoStore implements PipelineStore {
