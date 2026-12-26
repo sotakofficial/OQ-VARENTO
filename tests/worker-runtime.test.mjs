@@ -4,6 +4,7 @@ import { createHash, pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
+import { inspectPublicLink, validatePublicUrl } from "../cloudflare/link-reader.js";
 
 const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
@@ -2084,3 +2085,62 @@ test('GitHub read-only audit rejects narrative-only output instead of treating i
 
 ;
 
+
+test("safe link reader accepts only HTTPS public hostnames and rejects private targets", () => {
+  assert.equal(validatePublicUrl("https://example.org/article#section").toString(), "https://example.org/article");
+  for (const url of [
+    "http://example.org",
+    "https://localhost/admin",
+    "https://127.0.0.1/",
+    "https://10.0.0.2/",
+    "https://192.168.1.4/",
+    "https://169.254.169.254/latest/meta-data/",
+    "https://user:pass@example.org/",
+    "https://example.org:8443/",
+    "file:///etc/passwd",
+  ]) assert.throws(() => validatePublicUrl(url));
+});
+
+test("safe link reader extracts title, description, canonical URL and readable page text", async () => {
+  const html = '<html><head><title>Sample Article</title><meta name="description" content="A short summary"><link rel="canonical" href="https://example.org/canonical"></head><body><nav>Menu</nav><h1>Hello world</h1><p>Useful public article text &amp; details.</p><script>ignoreMe()</script></body></html>';
+  const result = await inspectPublicLink("https://example.org/article", async (url, options) => {
+    assert.equal(url, "https://example.org/article");
+    assert.equal(options.redirect, "manual");
+    return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  });
+  assert.equal(result.title, "Sample Article");
+  assert.equal(result.description, "A short summary");
+  assert.equal(result.canonical, "https://example.org/canonical");
+  assert.match(result.text, /Hello world/);
+  assert.match(result.text, /Useful public article text & details/);
+  assert.doesNotMatch(result.text, /ignoreMe|Menu/);
+});
+
+test("safe link reader revalidates every redirect and rejects unsafe destinations", async () => {
+  let calls = 0;
+  await assert.rejects(() => inspectPublicLink("https://example.org/start", async () => {
+    calls++;
+    return new Response(null, { status: 302, headers: { location: "http://127.0.0.1/private" } });
+  }), /unsafe_url/);
+  assert.equal(calls, 1);
+});
+
+test("safe link reader rejects non-HTML and oversized responses", async () => {
+  await assert.rejects(() => inspectPublicLink("https://example.org/file", async () =>
+    new Response("binary", { status: 200, headers: { "content-type": "application/pdf" } })
+  ), /unsupported_content_type/);
+  await assert.rejects(() => inspectPublicLink("https://example.org/large", async () =>
+    new Response("x".repeat(600 * 1024), { status: 200, headers: { "content-type": "text/html" } })
+  ), /link_too_large/);
+});
+
+test("Staging link preview endpoints require the correct authenticated director session", async () => {
+  const ownerUnauth = await stagingWorker.fetch(new Request("https://example.test/api/owner/assistant/link-preview", {
+    method: "POST", headers: { Origin: "https://example.test", "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.org" }),
+  }), mockEnv(), {});
+  assert.equal(ownerUnauth.status, 401);
+  const userUnauth = await stagingWorker.fetch(new Request("https://example.test/api/user/chat/link-preview", {
+    method: "POST", headers: { Origin: "https://example.test", "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.org" }),
+  }), mockEnv(), {});
+  assert.equal(userUnauth.status, 401);
+});
