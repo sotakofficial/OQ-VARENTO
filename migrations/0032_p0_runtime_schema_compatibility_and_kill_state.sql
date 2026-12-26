@@ -123,6 +123,17 @@ BEFORE UPDATE OF tenant_id,project_id ON project_repository_connections
 WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
 BEGIN SELECT RAISE(ABORT,'project_repository_scope_mismatch'); END;
 
+CREATE TRIGGER IF NOT EXISTS trg_task_scope_insert
+BEFORE INSERT ON tasks
+WHEN (NEW.project_id IS NOT NULL AND (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id)
+  OR (NEW.agent_id IS NOT NULL AND (SELECT tenant_id FROM agents WHERE id=NEW.agent_id) IS NOT NEW.tenant_id)
+BEGIN SELECT RAISE(ABORT,'task_tenant_project_employee_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_task_scope_update
+BEFORE UPDATE OF tenant_id,project_id,agent_id ON tasks
+WHEN (NEW.project_id IS NOT NULL AND (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id)
+  OR (NEW.agent_id IS NOT NULL AND (SELECT tenant_id FROM agents WHERE id=NEW.agent_id) IS NOT NEW.tenant_id)
+BEGIN SELECT RAISE(ABORT,'task_tenant_project_employee_mismatch'); END;
+
 CREATE TRIGGER IF NOT EXISTS trg_agent_run_scope_insert
 BEFORE INSERT ON agent_runs
 WHEN (SELECT tenant_id FROM agents WHERE id=NEW.agent_id) IS NOT NEW.tenant_id
@@ -164,10 +175,26 @@ BEGIN SELECT RAISE(ABORT,'agent_job_triple_scope_mismatch'); END;
 CREATE TRIGGER IF NOT EXISTS trg_agent_job_event_scope_insert
 BEFORE INSERT ON agent_job_events
 WHEN (SELECT tenant_id FROM agent_jobs WHERE id=NEW.job_id) IS NOT NEW.tenant_id
+  OR NOT EXISTS (
+    SELECT 1 FROM agent_jobs j JOIN tasks t ON t.id=j.task_id AND t.tenant_id=j.tenant_id
+    WHERE j.id=NEW.job_id AND j.tenant_id=NEW.tenant_id
+      AND (t.agent_id IS NULL OR EXISTS (
+        SELECT 1 FROM manager_assignments ma WHERE ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id
+          AND ma.employee_agent_id=t.agent_id AND ma.status!='cancelled'
+      ))
+  )
 BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 CREATE TRIGGER IF NOT EXISTS trg_agent_job_event_scope_update
 BEFORE UPDATE OF tenant_id,job_id ON agent_job_events
 WHEN (SELECT tenant_id FROM agent_jobs WHERE id=NEW.job_id) IS NOT NEW.tenant_id
+  OR NOT EXISTS (
+    SELECT 1 FROM agent_jobs j JOIN tasks t ON t.id=j.task_id AND t.tenant_id=j.tenant_id
+    WHERE j.id=NEW.job_id AND j.tenant_id=NEW.tenant_id
+      AND (t.agent_id IS NULL OR EXISTS (
+        SELECT 1 FROM manager_assignments ma WHERE ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id
+          AND ma.employee_agent_id=t.agent_id AND ma.status!='cancelled'
+      ))
+  )
 BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 
 -- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
