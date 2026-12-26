@@ -10,7 +10,7 @@ database_name = "oq-varento-core"
 database_id = "909286da-a8ee-4883-bd5f-8e6db2e02839"
 
 [vars]
-SOURCE_COMMIT = "6663af5e32456db8d3b065fe42d62294afe7cd6b"
+SOURCE_COMMIT = "c311eca17f58ba76347de6071bfe858548f9889c"
 
 [ai]
 binding = "AI"
