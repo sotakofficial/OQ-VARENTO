@@ -15,7 +15,7 @@ GLOBAL_KILL_SWITCH=os.environ.get("GLOBAL_KILL_SWITCH","false").lower()=="true"
 
 def require_scope(job):
     values=tuple(str(job.get(k,"")) for k in ("tenant_id","project_id","employee_id"))
-    if not all(1<=len(v)<=128 and re.fullmatch(r"[A-Za-z0-9_.:-]+",v) for v in values):
+    if not all(1<=len(v)<=128 and v not in {".",".."} and re.fullmatch(r"[A-Za-z0-9_.:-]+",v) for v in values):
         raise ValueError("JOB_SCOPE_INVALID")
     return values
 
