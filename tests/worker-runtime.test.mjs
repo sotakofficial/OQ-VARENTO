@@ -551,7 +551,7 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
   assert.match(html, /ownerRenderMarkdown/);
   assert.match(html, /ownerInlineMarkdown/);
   assert.match(html, /speechSynthesis/);
-  assert.match(html, /navigator\\.clipboard/);
+  assert.match(html, /navigator[.]clipboard/);
   assert.match(html, /SpeechRecognition/);
 });
 
