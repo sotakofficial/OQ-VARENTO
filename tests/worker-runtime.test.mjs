@@ -2103,3 +2103,15 @@ test("Staging user workspace includes the modular enhancements without changing 
   assert.match(staging, /userWorkspaceEnhancementsHtml/);
   assert.match(staging, /if\(u\.pathname===\"\/app\"\)content\+=userWorkspaceEnhancementsHtml/);
 });
+
+
+test("personal director separates conversation from explicitly selected task execution", async () => {
+  const staging = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
+  assert.match(userWorkspaceEnhancementsHtml, /نقاش ومحادثة/);
+  assert.match(userWorkspaceEnhancementsHtml, /تنفيذ مهمة شخصية/);
+  assert.match(userWorkspaceEnhancementsHtml, /composer\.dataset\.mode='conversation'/);
+  assert.match(staging, /mode=String\(d\.mode\|\|"conversation"\)/);
+  assert.match(staging, /if\(mode==="conversation"\)action\.type="none"/);
+  assert.match(staging, /mode:form\.dataset\.mode\|\|"conversation"/);
+  assert.match(staging, /mode==="execute"\?/);
+});
