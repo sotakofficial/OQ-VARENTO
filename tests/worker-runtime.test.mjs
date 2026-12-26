@@ -693,8 +693,9 @@ test('Personal Director memories are explicitly saved and isolated by tenant and
   for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
     const env = mockUserMemoryEnv();
     const list = await worker.fetch(userMemoryRequest('/api/user/memories'), env, {});
-    assert.equal(list.status, 200, name);
-    assert.equal((await list.json()).memories.length, 1, name);
+    const listBody = await list.json();
+    assert.equal(list.status, 200, name + ': ' + JSON.stringify(listBody));
+    assert.equal(listBody.memories.length, 1, name);
     const read = env.calls.find(x => x.sql.includes('FROM user_personal_memories WHERE tenant_id=? AND user_id=?'));
     assert.deepEqual(read.params, ['tenant-user-a', 'user-1'], name);
     const create = await worker.fetch(userMemoryRequest('/api/user/memories', 'POST', { memory_text: 'أفضل الشرح بالعربية المصرية' }), env, {});
