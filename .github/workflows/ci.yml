@@ -20,6 +20,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Type-check TypeScript foundation
         run: npm run typecheck
+      - name: Verify committed mobile PNG assets
+        run: npm run verify:mobile-icons
       - name: Generate deterministic mobile PNG assets
         run: npm run generate:mobile-icons
       - name: Verify PNG signatures, dimensions and real file sizes
