@@ -68,3 +68,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0027_backfill_task_descriptions_from_assignments.sql`: repairs legacy tasks whose descriptions are empty by copying the latest non-empty manager assignment instructions within the same tenant and project. Existing non-empty descriptions are preserved. Applied to Staging on 2026-12-26 after the queue recovery and manager preflight acceptance run.
+
+
+- `0028_personal_director_opt_in_memory.sql`: adds user-controlled Personal Director memories, tenant/user-scoped list/create/delete APIs, and metadata-only memory events. Only explicitly saved memories are included in the Personal Director context. Apply to Staging first; Production remains unchanged pending acceptance.

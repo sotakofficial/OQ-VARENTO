@@ -169,7 +169,7 @@ function mockUserExportEnv() {
   return { DB, calls };
 }
 
-function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', conversations = [], conversation = null, messages = [] } = {}) {
+function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', conversations = [], conversation = null, messages = [], memories = [] } = {}) {
   const calls = [];
   const aiInputs = [];
   let aiCalls = 0;
@@ -188,6 +188,7 @@ function mockUserChatEnv({ quotaChanges = 1, aiFails = false, role = 'member', c
         async all() {
           if (sql.includes('FROM conversations WHERE tenant_id=? AND user_id=?')) return { results: conversations };
           if (sql.includes('FROM conversation_messages WHERE conversation_id=?')) return { results: messages };
+          if (sql.includes('FROM user_personal_memories')) return { results: memories };
           return { results: [] };
         },
         async run() { return { meta: { changes: sql.includes('reserved_neurons=reserved_neurons+100') ? quotaChanges : 1 } }; },
@@ -220,6 +221,23 @@ function mockUserTaskEnv({ role = 'member', taskChanges = 1, tasks = [] } = {}) 
     async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); },
   };
   return { DB, calls };
+}
+
+function mockUserMemoryEnv({ role = 'member', memories = [{ id: 'memory-1', memory_text: 'أفضل الشرح بالعربية المصرية', created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z' }] } = {}) {
+  const calls=[];
+  const DB={
+    prepare(sql){const call={sql,params:[]};calls.push(call);const statement={
+      bind(...values){call.params=values;return statement},
+      async first(){if(sql.includes('FROM auth_sessions'))return{id:'user-1',email:'user@example.test',display_name:'User',role,tenant_id:'tenant-user-a',email_verified_at:'2026-12-01T00:00:00.000Z',expires_at:'2099-01-01T00:00:00.000Z'};if(sql.includes('COUNT(*) n FROM user_personal_memories'))return{n:0};if(sql.includes('lower(memory_text)=lower(?)'))return null;return null},
+      async all(){if(sql.includes('FROM user_personal_memories'))return{results:memories};return{results:[]}},
+      async run(){return{meta:{changes:1}}}
+    };return statement},
+    async batch(statements){return statements.map(()=>({meta:{changes:1}}))}
+  };
+  return{DB,calls};
+}
+function userMemoryRequest(path,method='GET',body,origin='https://example.test'){
+ return new Request('https://example.test'+path,{method,headers:{Cookie:'__Host-oqv_user_session='+testUserToken,Origin:origin,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
 }
 
 function userTaskRequest(path, method = 'GET', body) {
@@ -671,6 +689,34 @@ test('user chat GET rejects unauthenticated and foreign conversation reads', asy
   assert.equal(foreign.status, 404);
 });
 
+test('Personal Director memories are explicitly saved and isolated by tenant and user', async () => {
+  for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
+    const env = mockUserMemoryEnv();
+    const list = await worker.fetch(userMemoryRequest('/api/user/memories'), env, {});
+    const listBody = await list.json();
+    assert.equal(list.status, 200, name + ': ' + JSON.stringify(listBody));
+    assert.equal(listBody.memories.length, 1, name);
+    const read = env.calls.find(x => x.sql.includes('FROM user_personal_memories WHERE tenant_id=? AND user_id=?'));
+    assert.deepEqual(read.params, ['tenant-user-a', 'user-1'], name);
+    const create = await worker.fetch(userMemoryRequest('/api/user/memories', 'POST', { memory_text: 'أفضل الشرح بالعربية المصرية' }), env, {});
+    assert.equal(create.status, 201, name);
+    const insert = env.calls.find(x => x.sql.includes('INSERT INTO user_personal_memories'));
+    assert.ok(insert, name);
+    assert.deepEqual(insert.params.slice(1, 3), ['tenant-user-a', 'user-1'], name);
+    const remove = await worker.fetch(userMemoryRequest('/api/user/memories', 'DELETE', { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }), env, {});
+    assert.equal(remove.status, 200, name);
+    const deletion = env.calls.find(x => x.sql.startsWith('DELETE FROM user_personal_memories'));
+    assert.deepEqual(deletion.params, ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'tenant-user-a', 'user-1'], name);
+  }
+});
+
+test('Personal Director memory writes reject viewers and cross-origin requests', async () => {
+  const viewer = await stagingWorker.fetch(userMemoryRequest('/api/user/memories', 'POST', { memory_text: 'معلومة خاصة' }), mockUserMemoryEnv({ role: 'viewer' }), {});
+  assert.equal(viewer.status, 403);
+  const crossOrigin = await stagingWorker.fetch(userMemoryRequest('/api/user/memories', 'POST', { memory_text: 'معلومة خاصة' }, 'https://attacker.test'), mockUserMemoryEnv(), {});
+  assert.equal(crossOrigin.status, 403);
+});
+
 test('personal assistant app renders connected chat history and composer on both Workers', async () => {
   for (const [name, worker] of [['staging', stagingWorker], ['production', productionWorker]]) {
     const response = await worker.fetch(new Request('https://example.test/app'), mockEnv(), {});
@@ -680,6 +726,8 @@ test('personal assistant app renders connected chat history and composer on both
     assert.match(html, /id="userConversationItems"/, name + ': conversation history');
     assert.match(html, /id="userChatForm"/, name + ': message composer');
     assert.match(html, /id="userChatInput"/, name + ': message input');
+    assert.match(html, /ذاكرتي/, name + ': explicit memory toggle');
+    assert.match(html, /userMemoryForm|حفظ المعلومة/, name + ': memory save interface');
     assert.match(html, /id=[\'"]userChatMic[\'"]/, name + ': Arabic speech input');
     assert.match(html, /SpeechRecognition/, name + ': local speech recognition');
     assert.match(html, /speechSynthesis/, name + ': local speech playback');
@@ -697,6 +745,16 @@ test('viewer-only membership cannot create or send user chat messages', async ()
   assert.equal((await response.json()).error, 'read_only_role');
   assert.equal(env.aiCalls, 0);
   assert.ok(!env.calls.some(x => x.sql.startsWith('INSERT INTO conversations')));
+});
+
+test('Personal Director uses only memories explicitly saved by the signed-in user', async () => {
+  const env = mockUserChatEnv({ memories: [{ memory_text: 'يفضل المستخدم الردود المختصرة بالعربية المصرية' }] });
+  const response = await stagingWorker.fetch(userChatRequest('/api/user/chat', { message: 'ساعدني في تنظيم يومي' }), env, {});
+  assert.equal(response.status, 200);
+  const prompt = env.aiInputs[0].messages;
+  assert.ok(prompt.some(item => String(item.content || '').includes('يفضل المستخدم الردود المختصرة بالعربية المصرية')));
+  const memoryQuery = env.calls.find(x => x.sql.includes('FROM user_personal_memories'));
+  assert.deepEqual(memoryQuery.params, ['tenant-user-a', 'user-1']);
 });
 
 test('user chat rejects unauthenticated, cross-origin, and foreign conversation requests', async () => {
