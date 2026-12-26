@@ -1305,7 +1305,7 @@ test('project repository connection APIs are owner-only', async () => {
 test('scheduled tasks require manager preflight before employee execution when a manager is assigned', async () => {
  const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
- assert.match(source, /manager_plan_invalid_json/);
+ assert.match(source, /manager_response_empty/);\n assert.match(source, /manager_json_fallback/);
  assert.match(source, /manager_needs_clarification/);
  assert.match(source, /manager_delegated/);
  assert.match(source, /assigned_manager_unavailable/);
@@ -1681,4 +1681,22 @@ test('manager preflight inspects existing project evidence before asking the own
  assert.match(source, /استخدم clarify فقط إذا كان هناك قرار جوهري لا يمكن استنتاجه/);
  assert.match(source, /بوابة موافقة المالك المنفصلة لكل كتابة خارجية/);
  assert.match(source, /لا تسمح مطلقًا بالنشر إلى Production/);
+});
+
+test('manager JSON formatting errors recover to a bounded delegation while empty responses fail safely', async () => {
+ const { readFile } = await import('node:fs/promises');
+ const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+ assert.match(source, /if\(!managerRaw\)throw new Error\("manager_response_empty"\)/);
+ assert.match(source, /firstBrace=managerRaw\.indexOf\("\{"\),lastBrace=managerRaw\.lastIndexOf\("\}"\)/);
+ assert.match(source, /decision:"delegate",instructions:"افحص المستودع/);
+ assert.match(source, /تعذر تحليل تنسيق رد المدير؛ تم استخدام تفويض احتياطي محدود/);
+});
+test('runtime controls accurately report enforced concurrency and unenforced monetary budget', async () => {
+ const { readFile } = await import('node:fs/promises');
+ for (const path of ['../cloudflare/worker-staging.js','../cloudflare/worker-production.js']) {
+  const source = await readFile(new URL(path, import.meta.url), 'utf8');
+  assert.match(source, /max_parallel_agents:"enforced_by_scheduled_queue"/);
+  assert.match(source, /حد التوازي|maximum parallel job count are enforced/i);
+  assert.match(source, /monetary budget is stored but is not enforced/i);
+ }
 });
