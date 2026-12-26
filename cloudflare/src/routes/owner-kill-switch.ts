@@ -21,9 +21,10 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
   if (!body.active && body.confirmation !== "RELEASE GLOBAL KILL SWITCH") {
     return Response.json({ error: "explicit_release_confirmation_required" }, { status: 400 });
   }
+  if (!env.GLOBAL_STATE) throw new P0PolicyError("global_kill_kv_unconfigured", "The global kill-switch KV binding is required; activation and release fail closed without it.", 503);
   if (body.active) {
     // KV is written first so a D1 failure cannot leave new dispatches enabled.
-    await env.GLOBAL_STATE?.put("global_kill_switch", "1");
+    await env.GLOBAL_STATE.put("global_kill_switch", "1");
     await env.DB.batch([
       env.DB.prepare("UPDATE global_kill_state SET active=1,reason=?,activated_by=?,activated_at=?,released_by=NULL,released_at=NULL,updated_at=? WHERE id=1").bind(reason, principal.id, now, now),
       env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=1,billing_kill_lock_enabled=1,billing_lock_reason='global_kill_switch',updated_by=?,updated_at=? WHERE tenant_id=?").bind(principal.id, now, principal.tenant_id),
@@ -40,6 +41,6 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     env.DB.prepare("UPDATE global_kill_state SET active=0,reason=?,released_by=?,released_at=?,updated_at=? WHERE id=1 AND active=1").bind(reason, principal.id, now, now),
     env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_released','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, note: "Tenant runtime kill switches remain enabled; cancelled work is not automatically resumed." })),
   ]);
-  await env.GLOBAL_STATE?.delete("global_kill_switch");
+  await env.GLOBAL_STATE.delete("global_kill_switch");
   return Response.json({ ok: true, active: false, queues: "remain_cancelled", automaticResume: false, billingKillLock: true });
 }
