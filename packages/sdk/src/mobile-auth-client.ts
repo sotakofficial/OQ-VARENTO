@@ -90,7 +90,7 @@ export class MobileAuthClient {
   async request<T>(method: ApiMethod, path: string, body?: unknown): Promise<{ status: MobileFeatureStatus; data: T }> {
     try { assertApiPathForRole(this.scope.role, path); }
     catch (error) {
-      const code = this.scope.role === "user" && path.startsWith("/api/v1/owner/") ? "USER_OWNER_ROUTE_FORBIDDEN" : "INVALID_API_PATH";
+      const code = this.scope.role === "user" && path.startsWith("/api/v1/owner/") ? "USER_OWNER_ROUTE_FORBIDDEN" : this.scope.role === "owner" && path.startsWith("/api/v1/user/") ? "OWNER_USER_ROUTE_FORBIDDEN" : "INVALID_API_PATH";
       throw new MobileAuthError(code, error instanceof Error ? error.message : "API route rejected.");
     }
     const session = await this.requireSession();
