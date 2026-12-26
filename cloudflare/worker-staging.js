@@ -1,6 +1,7 @@
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
 import { isGlobalKillSwitchActive } from "./src/middleware/policy-and-auth.ts";
+import { dispatchP0ApiRequest } from "./src/routes/p0-router.ts";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
  const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
  if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
@@ -449,7 +450,6 @@ if(/^\/api\/(?:.*checkout|.*payment-intent|.*subscribe|.*subscription\/activate|
  if(billingLock||!paidFallback||policy.mode==="free-only"||policy.paid_services_allowed===false||policy.automatic_upgrades_allowed===false)return Response.json({error:"billing_kill_lock_active"},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
- const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
 }
