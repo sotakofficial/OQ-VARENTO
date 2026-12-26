@@ -36,7 +36,6 @@
       "backgroundColor": "#070A12"
     },
     "extra": {
-      "eas": { "projectId": "00000000-0000-4000-8000-000000000024" },
       "brand": { "background": "#070A12", "accent": "#D4AF37" },
       "auth": { "issuer": "oq-user-auth", "audience": "oq-user-apps", "storageNamespace": "oq:user:" },
       "billing": { "killLock": true, "paidFallbackAllowed": false }
