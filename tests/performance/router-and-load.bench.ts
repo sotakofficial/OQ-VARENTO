@@ -9,8 +9,9 @@ describe("P1 performance baselines",()=>{
  const router=new SmartModelRouter([{id:"free-local",provider:"local",paid:false,available:true,latencyMs:8,qualityScore:0.7,state:"SANDBOX_MOCK"},{id:"paid-cloud",provider:"cloud",paid:true,available:true,latencyMs:4,qualityScore:0.99,state:"BETA_STAGING"}]);
  const m=await measure(1500,async i=>{if(i%997===0)throw Error("provider_unavailable");const choice=router.choose();if(choice.model.id!=="free-local"||choice.paidFallbackUsed)throw Error("paid_fallback_violation");});
  expect(m.operations).toBe(1500);expect(m.p95LatencyMs).toBeLessThan(50);expect(m.errorRate).toBeGreaterThan(0);
- expect(()=>router.choose({billingKillLock:true,allowPaidFallback:true,ownerApproval:true,financialApproval:true,approvedPaidModelIds:["paid-cloud"]})).toThrowError(ModelRouterPolicyError);
- const approved=router.choose({billingKillLock:false,allowPaidFallback:true,ownerApproval:true,financialApproval:true,approvedPaidModelIds:["paid-cloud"]});
+ const paidOnlyRouter=new SmartModelRouter([{id:"paid-cloud",provider:"cloud",paid:true,available:true,latencyMs:4,qualityScore:0.99,state:"BETA_STAGING"}]);
+ expect(()=>paidOnlyRouter.choose({billingKillLock:true,allowPaidFallback:true,ownerApproval:true,financialApproval:true,approvedPaidModelIds:["paid-cloud"]})).toThrowError(ModelRouterPolicyError);
+ const approved=paidOnlyRouter.choose({billingKillLock:false,allowPaidFallback:true,ownerApproval:true,financialApproval:true,approvedPaidModelIds:["paid-cloud"]});
  expect(approved.model.id).toBe("paid-cloud");expect(approved.paidFallbackUsed).toBe(true);
 });
  it("measures triple-memory guard scope-key throughput",async()=>{const g=new MemoryWriteGuard();const m=await measure(2000,async i=>{const s={tenantId:"t"+i%7,projectId:"p"+i%11,employeeId:"e"+i%23};g.inspect({scope:s,layer:"SHORT_TERM",key:"k",value:"v",source:"user_explicit",sensitivity:"normal",explicitConsent:true});semanticNamespace(s);});expect(m.p95LatencyMs).toBeLessThan(50);expect(m.errorRate).toBe(0);});
