@@ -1784,7 +1784,7 @@ test('Staging and Production Wrangler audit source pins are full 40-character co
  const production=await readFile(new URL("../wrangler.production.toml",import.meta.url),"utf8");
  const getPin=text=>text.match(/SOURCE_COMMIT\s*=\s*"([a-f0-9]{40})"/)?.[1]||null;
  assert.equal(getPin(staging),"c311eca17f58ba76347de6071bfe858548f9889c");
- assert.equal(getPin(production),"6663af5e32456db8d3b065fe42d62294afe7cd6b");
+ assert.equal(getPin(production),"c311eca17f58ba76347de6071bfe858548f9889c");
 });
 
 test('all GLM manager, employee, and chat calls disable hidden reasoning output', async () => {
