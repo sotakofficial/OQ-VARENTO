@@ -1,6 +1,6 @@
 # OQ VARENTO — Phase 2 Data Model and API Contract
 
-**Status:** Implemented as an additive D1 migration and versioned API contract proposal on a feature branch. Not yet applied to Staging; no live database was modified by this change.
+**Status:** PR #129 merged; migration 0029 applied to Staging and read-back verified. Production remains unchanged.
 
 ## 1. Database strategy and compatibility decision
 
@@ -117,4 +117,4 @@ Automated tests added:
 6. Update the schema snapshot and migration runbook from the verified Staging database.
 7. Do not apply to Production until the Staging release is accepted and separately authorized.
 
-**Current status:** code and contracts are on a feature branch; the migration has not been applied to either live database; no Worker deployment, provider registration, paid service, or Production change was performed.
+**Verified Staging status (2026-12-26):** migration version 29 is applied; Staging has 91 tables, 104 triggers and 46 ordered unverified provider entries. The migration has not been applied to Production. No Worker deployment, provider registration, paid service, or Production change was performed.
