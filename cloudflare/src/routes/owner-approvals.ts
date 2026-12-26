@@ -28,13 +28,14 @@ const sha256Hex = async (value: string): Promise<string> => {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
-const canonicalPayload = (value: { project_id: string; repo_url: string; branch: string; commit_sha: string; expires_at: string }): string =>
+const canonicalPayload = (value: { project_id: string; repo_url: string; branch: string; commit_sha: string; expires_at: string; nonce: string }): string =>
   JSON.stringify({
     project_id: value.project_id,
     repo_url: value.repo_url,
     branch: value.branch,
     commit_sha: value.commit_sha,
     expires_at: value.expires_at,
+    nonce: value.nonce,
   });
 
 async function auditApprovalAttempt(env: P0Env, principal: AuthenticatedPrincipal, request: Request, approvalId: string | null, eventType: string, details: Record<string, unknown>): Promise<void> {
@@ -103,7 +104,7 @@ export async function handleOwnerApprovalDecision(request: Request, env: P0Env, 
     await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_binding_changed", project_id: projectId, repo_url: repoUrl, branch, commit_sha: commitSha });
     return Response.json({ error: "signed_approval_binding_changed" }, { status: 409 });
   }
-  const payload = canonicalPayload({ project_id: projectId, repo_url: expectedRepoUrl, branch, commit_sha: commitSha, expires_at: row.expires_at });
+  const payload = canonicalPayload({ project_id: projectId, repo_url: expectedRepoUrl, branch, commit_sha: commitSha, expires_at: row.expires_at, nonce: row.nonce });
   if (!(await verifySignedApproval(env, row, payload))) {
     await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_signature_invalid", signed_approval_id: row.id, commit_sha: commitSha });
     return Response.json({ error: "signed_approval_signature_invalid" }, { status: 401 });
