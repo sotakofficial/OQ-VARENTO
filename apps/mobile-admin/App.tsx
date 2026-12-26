@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
-import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
+import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+
+class SecureMobileStore implements MobileKeyValueStore {
+  getItem(key: string) { return SecureStore.getItemAsync(key); }
+  setItem(key: string, value: string) { return SecureStore.setItemAsync(key, value); }
+  removeItem(key: string) { return SecureStore.deleteItemAsync(key); }
+}
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore() });
+const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision; };
@@ -83,7 +90,7 @@ export default function App() {
         <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={triggerKillSwitch}><Text style={styles.killText}>{killActive ? "Kill Switch مفعّل (محاكاة)" : "إيقاف الطوابير والموظفين — طوارئ"}</Text></Pressable>
       </View>}
       {tab === "approvals" && <View style={styles.panel}>
-        <Text style={styles.heading}>الموافقات الموقّعة</Text><Text style={styles.muted}>كل قرار مرتبط بـ commit_sha وexpires_at. لا يُقبل الاعتماد بعد انتهاء الصلاحية.</Text>
+        <Text style={styles.heading}>الموافقات — بيانات SANDBOX_MOCK</Text><Text style={styles.muted}>التحقق من توقيع الخادم الحقيقي: BETA_STAGING. المعروض هنا أمثلة مرتبطة بـ commit_sha وexpires_at وليست موافقات إنتاجية.</Text><Text style={styles.muted}>كل قرار مرتبط بـ commit_sha وexpires_at. لا يُقبل الاعتماد بعد انتهاء الصلاحية.</Text>
         {approvals.map((item) => <View key={item.id} style={styles.card}>
           <Text style={styles.itemTitle}>{item.id} · {item.title}</Text><Text style={styles.muted}>commit_sha: {item.commit_sha}</Text><Text style={styles.muted}>expires_at: {item.expires_at}</Text><Text style={styles.status}>الحالة: {item.status}</Text>
           <View style={styles.actions}><Pressable onPress={() => decide(item.id, "APPROVED")} style={styles.smallButton}><Text style={styles.buttonText}>Approve</Text></Pressable><Pressable onPress={() => decide(item.id, "REJECTED")} style={styles.smallSecondary}><Text style={styles.secondaryText}>Reject</Text></Pressable><Pressable onPress={() => decide(item.id, "MODIFIED")} style={styles.smallSecondary}><Text style={styles.secondaryText}>Modify</Text></Pressable></View>
