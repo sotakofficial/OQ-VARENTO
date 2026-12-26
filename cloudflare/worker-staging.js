@@ -1,3 +1,50 @@
+export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
+ const owner=String(connection.repository_owner||""),repo=String(connection.repository_name||""),branch=String(connection.base_branch||"main");
+ if(!/^[A-Za-z0-9_.-]{1,100}$/.test(owner)||!/^[A-Za-z0-9_.-]{1,100}$/.test(repo))throw new Error("invalid_github_repository");
+ const api=async path=>{
+  const response=await fetch("https://api.github.com"+path,{headers:{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{data={message:raw.slice(0,200)}}
+  if(!response.ok)throw new Error("github_read_api_"+response.status+":"+String(data.message||"request_failed").slice(0,100));
+  return data;
+ };
+ const commit=await api("/repos/"+owner+"/"+repo+"/commits/"+encodeURIComponent(branch));
+ const commitSha=String(commit.sha||"");
+ if(!/^[a-f0-9]{40}$/i.test(commitSha))throw new Error("github_read_commit_sha_missing");
+ const tree=await api("/repos/"+owner+"/"+repo+"/git/trees/"+String(commit.commit?.tree?.sha||"")+"?recursive=1");
+ if(!Array.isArray(tree.tree))throw new Error("github_read_tree_unavailable");
+ const spec=[String(task.title||""),String(task.description||""),String(directiveContext||"")].join("\n").toLowerCase();
+ const topic=/wallet|treasury|payment|ledger|محفظة|مالية|تسوية/.test(spec)?"wallet":/trend|hashtag|ترند|وسم|انتشار|محتوى/.test(spec)?"trends":/auth|login|session|security|tenant|تسجيل الدخول|أمان|صلاحيات|عزل/.test(spec)?"security":/workspace|dashboard|مساحة المستخدم|لوحة المالك|واجهة المستخدم/.test(spec)?"workspace":"agents";
+ const pathPattern={wallet:/treasury|wallet|payment|ledger|finance|migration|worker-staging|test/i,trends:/trend|hashtag|content|discovery|worker-staging|test/i,security:/auth|login|session|security|tenant|permission|migration|worker-staging|test/i,workspace:/workspace|dashboard|user|owner|worker-staging|test/i,agents:/agent|manager|task|worker-staging|migration|test/i}[topic];
+ const candidates=tree.tree.filter(x=>x.type==="blob"&&Number(x.size||0)<=500000&&/\.(?:mjs|js|ts|tsx|sql|json|md|yml)$/.test(x.path||""));
+ const score=path=>{let n=path==="cloudflare/worker-staging.js"?100:path==="tests/worker-runtime.test.mjs"?70:path==="README.md"?10:0;if(pathPattern.test(path))n+=35;if(/migrations\/.*\.sql$/i.test(path))n+=12;if(/\.github\/workflows\/.*\.yml$/i.test(path))n+=8;return n};
+ const selected=candidates.sort((a,b)=>score(b.path)-score(a.path)||a.path.localeCompare(b.path)).slice(0,10);
+ const evidence=[];let total=0;
+ for(const file of selected){
+  if(total>=72000)break;
+  const response=await fetch("https://raw.githubusercontent.com/"+owner+"/"+repo+"/"+encodeURIComponent(branch)+"/"+file.path);
+  if(!response.ok)continue;
+  let content=await response.text();
+  if(file.path==="cloudflare/worker-staging.js"){
+   const terms=topic==="security"?["ownerSession","userSession","/api/auth","/api/user","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
+   const lower=content.toLowerCase(),snippets=[];
+   for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-1100),Math.min(content.length,at+2300)));}
+   content=snippets.join("\n\n--- source excerpt ---\n\n")||content.slice(0,12000);
+  }else if(content.length>14000)content=content.slice(0,14000);
+  content=content.slice(0,72000-total);
+  if(content){evidence.push({path:file.path,content});total+=content.length;}
+ }
+ if(!evidence.length)throw new Error("github_read_evidence_unavailable");
+ const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
+ const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
+  {role:"system",content:"أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. لا تخترع أدلة أو مسارات."},
+  {role:"user",content:JSON.stringify(prompt)}
+ ],max_tokens:2400,temperature:0.1});
+ let raw=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
+ const tick=String.fromCharCode(96);if(raw.startsWith(tick+tick+tick))raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+tick+tick+tick+"$"),"");
+ let report;try{report=JSON.parse(raw)}catch{report={summary:raw||"تعذر تكوين تقرير من النموذج.",findings:[],acceptance_tests:[],limitations:["رد النموذج لم يكن JSON صالحاً؛ لم يتم تنفيذ أي كتابة."]}};
+ return {repository:owner+"/"+repo,branch,source_commit_sha:commitSha,topic,evidence_paths:evidence.map(x=>x.path),evidence_characters:total,read_only:true,report};
+}
+
 
 async function loadOwnerDirectives(env,tenant,scope){
  const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND (scope='all_staff' OR ?='all' OR scope=?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope,scope).all();
@@ -235,6 +282,23 @@ async function runScheduledJobs(env,tenant){
     ]);
    }
    if(c.manager_id&&approvedRepositoryApproval){await env.DB.prepare("UPDATE manager_assignments SET status='running',updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('queued','blocked')").bind(new Date().toISOString(),c.task_id,tenant).run();}
+   const taskSpec=[c.title,c.description,c.manager_instructions].filter(Boolean).join("\n");
+   const readOnlyRepositoryTask=!!repository&&(/قدم التقرير فقط|لا تقم بتعديل الكود|دون أي حركة مالية حقيقية|مراجعة بنية الترندات|مراجعة دفتر المحفظة|تدقيق تدفق تسجيل الدخول|مراجعة أمنية شاملة|ربط وظائفها الحالية بواجهات API/i.test(taskSpec))&&!/قم بتنفيذ التعديلات|تعديل الكود|إضافة الميزات|نفّذ التعديل|نفذ التعديل/i.test(taskSpec);
+   if(readOnlyRepositoryTask){
+    const report=await executeGithubReadOnlyAudit(env,repository,{id:c.task_id,title:c.title,description:[c.description||"",managerBrief].filter(Boolean).join("\n\n")},agent,directiveContext);
+    const liveValidationRequired=/sandbox|عزل الشبكة|سيناريوهات الفشل/i.test(taskSpec);
+    const end=new Date().toISOString(),taskStatus=liveValidationRequired?"blocked":"done",jobError=liveValidationRequired?"live_sandbox_validation_required":null;
+    await env.DB.batch([
+     env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"github_read_only_audit",report,live_validation_required:liveValidationRequired}),end,runId),
+     env.DB.prepare("UPDATE tasks SET status=?,updated_at=? WHERE id=? AND tenant_id=?").bind(taskStatus,end,c.task_id,tenant),
+     env.DB.prepare("UPDATE agent_jobs SET status='succeeded',worker_id=NULL,lease_expires_at=NULL,last_error_code=?,updated_at=? WHERE id=? AND status='running'").bind(jobError,end,c.job_id),
+     env.DB.prepare("UPDATE manager_assignments SET status=?,updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('running','queued','blocked')").bind(liveValidationRequired?"blocked":"done",end,c.task_id,tenant),
+     env.DB.prepare("UPDATE approvals SET status='cancelled',decision_note='Read-only audit scope; no repository write was requested.',decided_at=? WHERE tenant_id=? AND resource_type='task' AND resource_id=? AND action_type='repository_write' AND status='pending'").bind(end,tenant,c.task_id),
+     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),tenant,c.job_id,liveValidationRequired?"read_only_audit_blocked_for_live_validation":"read_only_audit_completed",JSON.stringify({run_id:runId,source_commit_sha:report.source_commit_sha,evidence_paths:report.evidence_paths,read_only:true,live_validation_required:liveValidationRequired})),
+     env.DB.prepare("INSERT INTO audit_events(id,tenant_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(crypto.randomUUID(),tenant,"agent_github_read_only_audit_completed","task",c.task_id,JSON.stringify({run_id:runId,source_commit_sha:report.source_commit_sha,evidence_paths:report.evidence_paths,task_status:taskStatus}),end)
+    ]);
+    processed++;continue;
+   }
    if(repository){
     const approvalPayload={task_id:c.task_id,project_id:String(c.project_id||""),task_title:String(c.title||""),task_description:String(c.description||""),repository_owner:String(repository.repository_owner||""),repository_name:String(repository.repository_name||""),base_branch:String(repository.base_branch||"main"),manager_id:String(c.manager_id||""),employee_agent_id:agent.id,manager_instructions:String(managerBrief||"")};
     const approvalPayloadJson=JSON.stringify(approvalPayload);
