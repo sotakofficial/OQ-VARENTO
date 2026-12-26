@@ -38,7 +38,7 @@ jobs:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
         run: docker compose -f infra/docker/docker-compose.yml build
-      - name: Start and health-check the isolated local stack
+      - name: Bootstrap reference D1 and start/health-check the isolated local stack
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
