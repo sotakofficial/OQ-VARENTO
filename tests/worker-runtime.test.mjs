@@ -523,6 +523,10 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
   assert.match(html, /oq-chat/);
   assert.match(html, /api\/owner\/summary/);
   assert.match(html, /api\/owner\/assistant/);
+  assert.match(html, /newOwnerConversation/);
+  assert.match(html, /يفكر الآن/);
+  assert.match(html, /رسالتك ما زالت محفوظة/);
+  assert.match(html, /e\.key==='Enter'&&!e\.shiftKey/);
 });
 
 test('production source includes the owner app route and integrated assistant', async () => {
@@ -1396,6 +1400,9 @@ test('Personal Director offers browser speech-to-text without uploading audio', 
  assert.ok(source.includes('window.SpeechRecognition||window.webkitSpeechRecognition'));
  assert.ok(source.includes('rec.lang=\\\"ar-EG\\\"'));
  assert.ok(source.includes('راجع الرسالة قبل الإرسال'));
+ assert.ok(source.includes('e.key===\\\"Enter\\\"&&!e.shiftKey'));
+ assert.ok(source.includes('user-chat-typing'));
+ assert.ok(source.includes('رسالتك ما زالت في مربع الكتابة.'));
 });
 
 
