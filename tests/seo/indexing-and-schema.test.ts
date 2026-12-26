@@ -66,6 +66,30 @@ describe("OQ VARENTO indexing policy", () => {
     expect(xml.match(/<url>/g)?.length).toBe(3);
   });
 
+  it("serves only database-published public pages with SEO metadata", async () => {
+    const env = {
+      DB: {
+        prepare: (_query: string) => ({
+          bind: (path: string) => ({
+            first: async () => path === "/public/news"
+              ? { path, title: "Public News", description: "A safe public page description.", modified_at: "2026-12-25T12:00:00.000Z" }
+              : null
+          }),
+          all: async () => ({ results: [] })
+        })
+      }
+    };
+    const response = await import("../../cloudflare/src/routes/seo-routes.js").then(({ handlePublishedPageRoute }) =>
+      handlePublishedPageRoute(new Request("https://oqvarento.eu.org/public/news"), env)
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("x-robots-tag")).toBe("index, follow");
+    const html = await response?.text() ?? "";
+    expect(html).toContain('<link rel="canonical" href="https://oqvarento.eu.org/public/news">');
+    expect(html).toContain('property="og:image"');
+    expect(html).not.toContain("<script>alert");
+  });
+
   it("renders canonical, complete OpenGraph, valid Organization and SoftwareApplication JSON-LD", () => {
     const html = applyPublicSeoHtml("<!doctype html><html><head><title>old</title></head><body>public</body></html>", {
       path: "/", title: "OQ VARENTO — Intelligence Without Limits", description: "منصة ذكاء اصطناعي تجمع الإبداع وإدارة المشاريع والمساعد الذكي في تجربة واحدة آمنة."
