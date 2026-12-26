@@ -1,5 +1,6 @@
 import { generateRobotsTxt, generateSitemap, type SeoPage, type SiteConfig } from "../../../packages/seo-engine/src/indexing-manager.js";
 import { PUBLIC_SEO_ORIGIN, PUBLIC_SITEMAP_URL, resolveIndexingPolicy } from "../seo/indexing-policy.js";
+import { applyPublicSeoHtml } from "../templates/public-html.js";
 
 interface PublishedSeoRow {
   path?: string;
@@ -8,11 +9,14 @@ interface PublishedSeoRow {
   modified_at?: string | null;
 }
 
+interface SeoStatement {
+  all(): Promise<{ results?: PublishedSeoRow[] }>;
+  bind?(...values: unknown[]): { first(): Promise<PublishedSeoRow | null> };
+}
+
 interface SeoEnvironment {
   DB?: {
-    prepare(query: string): {
-      all(): Promise<{ results?: PublishedSeoRow[] }>;
-    };
+    prepare(query: string): SeoStatement;
   };
 }
 
@@ -95,4 +99,46 @@ export async function handleSeoRoute(request: Request, env: SeoEnvironment): Pro
   const pages = await publishedPages(env);
   const xml = generateSitemap(SITE_CONFIG, pages);
   return textResponse(xml, 200, "application/xml; charset=utf-8", "index, follow");
+}
+
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+}
+
+export async function handlePublishedPageRoute(request: Request, env: SeoEnvironment): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (request.method !== "GET" || !url.pathname.startsWith("/public/")) return null;
+  const policy = resolveIndexingPolicy(request);
+  if (!policy.approvedHost || !policy.allowIndexing) {
+    return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+  }
+  if (!env.DB) return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+  const path = safePublishedPath(url.pathname);
+  if (!path) return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+  try {
+    const statement = env.DB.prepare(
+      "SELECT path, title, description, modified_at FROM public_seo_pages WHERE path=? AND publication_status='published' AND visibility='public' AND indexable=1 LIMIT 1"
+    );
+    if (!statement.bind) return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+    const row = await statement.bind(path).first();
+    if (!row) return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+    const title = typeof row.title === "string" && row.title.trim() ? row.title.trim().slice(0, 70) : "OQ VARENTO";
+    const description = typeof row.description === "string" && row.description.trim() ? row.description.trim().slice(0, 300) : "صفحة عامة منشورة من OQ VARENTO.";
+    const shell = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main><h1>' + escapeHtml(title) + '</h1><p>' + escapeHtml(description) + '</p></main></body></html>';
+    const html = applyPublicSeoHtml(shell, { path, title, description, modifiedAt: row.modified_at ?? undefined }, true);
+    return new Response(html, {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "x-robots-tag": "index, follow",
+        "cache-control": "public, max-age=300, s-maxage=900",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  } catch {
+    return new Response("Not found", { status: 404, headers: { "x-robots-tag": "noindex, nofollow, noarchive" } });
+  }
 }
