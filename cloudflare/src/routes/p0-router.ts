@@ -182,8 +182,8 @@ export async function dispatchP0ApiRequest(request: Request, env: P0Env): Promis
   const isUser = pathname.startsWith(USER_PREFIX);
   if (!isOwner && !isUser) return null;
   try {
-    await enforceCentralPolicy(env, pathname);
     const principal = await verifyJwtSession(request, env, isOwner ? "owner" : "user");
+    await enforceCentralPolicy(env, pathname);
     if (isOwner) return await handleOwnerRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
     return await handleUserRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
   } catch (error) {
