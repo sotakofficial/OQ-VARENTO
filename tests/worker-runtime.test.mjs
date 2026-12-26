@@ -703,10 +703,10 @@ test('Personal Director memories are explicitly saved and isolated by tenant and
     const insert = env.calls.find(x => x.sql.includes('INSERT INTO user_personal_memories'));
     assert.ok(insert, name);
     assert.deepEqual(insert.params.slice(1, 3), ['tenant-user-a', 'user-1'], name);
-    const remove = await worker.fetch(userMemoryRequest('/api/user/memories', 'DELETE', { id: 'memory-1' }), env, {});
+    const remove = await worker.fetch(userMemoryRequest('/api/user/memories', 'DELETE', { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }), env, {});
     assert.equal(remove.status, 200, name);
     const deletion = env.calls.find(x => x.sql.startsWith('DELETE FROM user_personal_memories'));
-    assert.deepEqual(deletion.params, ['memory-1', 'tenant-user-a', 'user-1'], name);
+    assert.deepEqual(deletion.params, ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'tenant-user-a', 'user-1'], name);
   }
 });
 
