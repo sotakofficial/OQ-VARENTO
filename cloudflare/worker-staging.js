@@ -914,7 +914,7 @@ if(u.pathname==="/api/owner/tasks"&&request.method==="POST"){
  if(!project)return Response.json({error:"active_project_not_found"},{status:404,headers:sec});
  const agent=await env.DB.prepare("SELECT id FROM agents WHERE tenant_id=? AND role=? AND status='active' LIMIT 1").bind(user.tenant_id,role).first();
  if(!agent)return Response.json({error:"active_employee_for_role_not_found"},{status:409,headers:sec});
- const manager=await env.DB.prepare("SELECT id FROM ai_managers WHERE tenant_id=? AND status='active' ORDER BY created_at ASC LIMIT 1").bind(user.tenant_id).first();
+ const manager=await env.DB.prepare("SELECT m.id FROM ai_managers m JOIN manager_project_access access ON access.manager_id=m.id AND access.tenant_id=m.tenant_id WHERE m.tenant_id=? AND m.status='active' AND access.project_id=? AND access.revoked_at IS NULL AND access.access_level IN ('work','manage') ORDER BY m.created_at ASC LIMIT 1").bind(user.tenant_id,projectId).first();
  if(!manager)return Response.json({error:"active_project_manager_not_found"},{status:409,headers:sec});
  const id=crypto.randomUUID(),assignmentId=crypto.randomUUID(),jobId=crypto.randomUUID(),now=new Date().toISOString();
  await env.DB.batch([
