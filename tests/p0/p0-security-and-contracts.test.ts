@@ -236,6 +236,30 @@ describe("P0 global kill switch", () => {
     expect(active).toBe(true);
   });
 
+  it("requires owner step-up and the exact confirmation phrase to release the global kill switch", async () => {
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { expires_at: future }
+      : sql.includes("global_kill_state") ? { active: 1 } : null);
+    let kvValue = "1";
+    const env = fakeEnv(db, { GLOBAL_STATE: {
+      async put(_key: string, value: string) { kvValue = value; },
+      async get() { return kvValue; },
+      async delete() { kvValue = "0"; },
+    } });
+    const denied = await handleOwnerKillSwitch(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ active: false, confirmation: "yes" }),
+    }), env, principal);
+    expect(denied?.status).toBe(400);
+    expect(kvValue).toBe("1");
+    const released = await handleOwnerKillSwitch(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ active: false, confirmation: "RELEASE GLOBAL KILL SWITCH", reason: "owner-authorized-release" }),
+    }), env, principal);
+    expect(released?.status).toBe(200);
+    expect(await released?.json()).toMatchObject({ active: false, automaticResume: false, queues: "remain_cancelled" });
+    expect(kvValue).toBe("0");
+  });
+
   it("writes the D1 global state, sets KV immediately and cancels running and queued work", async () => {
     const seen: string[] = [];
     const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
