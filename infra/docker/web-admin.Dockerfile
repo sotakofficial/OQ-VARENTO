@@ -10,5 +10,6 @@ WORKDIR /app/apps/mobile-admin
 RUN npx expo export --platform web --output-dir /out
 FROM nginx:1.27-alpine
 COPY --from=build /out /usr/share/nginx/html
-RUN sed -i 's/listen 80;/listen 3001;/' /etc/nginx/conf.d/default.conf && printf 'ok' > /usr/share/nginx/html/health
+COPY infra/nginx/web-admin.conf /etc/nginx/conf.d/default.conf
+RUN nginx -t
 EXPOSE 3001
