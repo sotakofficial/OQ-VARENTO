@@ -231,10 +231,24 @@ class WorkforceEngine:
                     raise asyncio.CancelledError("WORKFORCE_KILL_SWITCH_ACTIVE")
                 attempts += 1
                 try:
-                    result = await asyncio.wait_for(
-                        self.sandbox.execute(task, model, scope),
+                    execution = asyncio.create_task(self.sandbox.execute(task, model, scope))
+                    kill_wait = asyncio.create_task(self.kill_switch.wait())
+                    done, pending = await asyncio.wait(
+                        {execution, kill_wait},
                         timeout=task.timeout_seconds,
+                        return_when=asyncio.FIRST_COMPLETED,
                     )
+                    if kill_wait in done and self.kill_switch.is_set():
+                        execution.cancel()
+                        await asyncio.gather(execution, return_exceptions=True)
+                        raise asyncio.CancelledError("WORKFORCE_KILL_SWITCH_ACTIVE")
+                    if execution not in done:
+                        execution.cancel()
+                        await asyncio.gather(execution, return_exceptions=True)
+                        raise TimeoutError("SANDBOX_TASK_TIMEOUT")
+                    kill_wait.cancel()
+                    await asyncio.gather(kill_wait, return_exceptions=True)
+                    result = execution.result()
                     evaluation = await self.evaluator.evaluate(task, result, scope)
                     if not evaluation.get("passed"):
                         raise RuntimeError("INDEPENDENT_EVALUATION_FAILED")
