@@ -79,15 +79,15 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
     const channelId = String(url.searchParams.get("channelId") || "");
     if (channelId && !validId(channelId)) return safeJson({ error: "channel_id_invalid" }, 400);
     if (channelId) {
-      const channel = await env.DB.prepare("SELECT id,platform_key,channel_name,channel_state FROM social_channels WHERE id=? AND tenant_id=? LIMIT 1")
-        .bind(channelId, principal.tenant_id).first();
+      const channel = await env.DB.prepare("SELECT c.id,c.platform_key,c.channel_name,c.channel_state FROM social_channels c JOIN tenant_tool_connections tc ON tc.id=c.connection_id AND tc.tenant_id=c.tenant_id WHERE c.id=? AND c.tenant_id=? AND tc.owner_user_id=? LIMIT 1")
+        .bind(channelId, principal.tenant_id, principal.id).first();
       if (!channel) return safeJson({ error: "channel_not_found" }, 404);
-      const audits = await env.DB.prepare("SELECT id,social_channel_id,audit_kind,findings_json,metrics_json,created_at FROM channel_audits WHERE tenant_id=? AND social_channel_id=? ORDER BY created_at DESC LIMIT 50")
-        .bind(principal.tenant_id, channelId).all();
+      const audits = await env.DB.prepare("SELECT a.id,a.social_channel_id,a.audit_kind,a.findings_json,a.metrics_json,a.created_at FROM channel_audits a JOIN social_channels c ON c.id=a.social_channel_id AND c.tenant_id=a.tenant_id JOIN tenant_tool_connections tc ON tc.id=c.connection_id AND tc.tenant_id=c.tenant_id WHERE a.tenant_id=? AND a.social_channel_id=? AND tc.owner_user_id=? ORDER BY a.created_at DESC LIMIT 50")
+        .bind(principal.tenant_id, channelId, principal.id).all();
       return safeJson({ channel, audits: audits.results || [] });
     }
-    const audits = await env.DB.prepare("SELECT a.id,a.social_channel_id,a.audit_kind,a.findings_json,a.metrics_json,a.created_at,c.platform_key,c.channel_name FROM channel_audits a JOIN social_channels c ON c.id=a.social_channel_id AND c.tenant_id=a.tenant_id WHERE a.tenant_id=? ORDER BY a.created_at DESC LIMIT 50")
-      .bind(principal.tenant_id).all();
+    const audits = await env.DB.prepare("SELECT a.id,a.social_channel_id,a.audit_kind,a.findings_json,a.metrics_json,a.created_at,c.platform_key,c.channel_name FROM channel_audits a JOIN social_channels c ON c.id=a.social_channel_id AND c.tenant_id=a.tenant_id JOIN tenant_tool_connections tc ON tc.id=c.connection_id AND tc.tenant_id=c.tenant_id WHERE a.tenant_id=? AND tc.owner_user_id=? ORDER BY a.created_at DESC LIMIT 50")
+      .bind(principal.tenant_id, principal.id).all();
     return safeJson({ audits: audits.results || [] });
   }
   return null;
