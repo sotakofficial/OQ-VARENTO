@@ -23,7 +23,7 @@ const canonical = (page: SeoPage, config: SiteConfig): string => {
 };
 export function generateSitemap(config: SiteConfig, pages: SeoPage[]): string {
   if (!validUrl(config.origin)) throw new Error("SITE_ORIGIN_INVALID");
-  const entries = pages.filter((page) => !page.noIndex).map((page) => {
+  const entries = pages.filter((page) => config.allowIndexing && !page.noIndex).map((page) => {
     const modified = page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt)) ? "<lastmod>" + escXml(new Date(page.modifiedAt).toISOString()) + "</lastmod>" : "";
     return "<url><loc>" + escXml(canonical(page, config)) + "</loc>" + modified + "</url>";
   });
