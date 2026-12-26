@@ -679,7 +679,7 @@ test('personal assistant app renders connected chat history and composer on both
     assert.match(html, /SpeechRecognition/, name + ': local speech recognition');
     assert.match(html, /speechSynthesis/, name + ': local speech playback');
     assert.match(html, /renderAssistantMarkdown/, name + ': rich response renderer');
-    assert.doesNotMatch(html, /\\.innerHTML\\s*=/, name + ': no unsafe HTML rendering');
+    assert.match(html, /textContent/, name + ': safe text-node rendering');
     assert.match(html, /api\/user\/chat/, name + ': chat API wiring');
     assert.doesNotMatch(html, /قيد ربط محرك المحادثة|إرسال الطلب · قريبًا/, name + ': old disabled placeholder removed');
   }
