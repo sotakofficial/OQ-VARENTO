@@ -2133,3 +2133,14 @@ test("safe link reader rejects non-HTML and oversized responses", async () => {
     new Response("x".repeat(600 * 1024), { status: 200, headers: { "content-type": "text/html" } })
   ), /link_too_large/);
 });
+
+test("Staging link preview endpoints require the correct authenticated director session", async () => {
+  const ownerUnauth = await stagingWorker.fetch(new Request("https://example.test/api/owner/assistant/link-preview", {
+    method: "POST", headers: { Origin: "https://example.test", "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.org" }),
+  }), mockEnv(), {});
+  assert.equal(ownerUnauth.status, 401);
+  const userUnauth = await stagingWorker.fetch(new Request("https://example.test/api/user/chat/link-preview", {
+    method: "POST", headers: { Origin: "https://example.test", "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.org" }),
+  }), mockEnv(), {});
+  assert.equal(userUnauth.status, 401);
+});
