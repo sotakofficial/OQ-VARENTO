@@ -74,3 +74,13 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - `0028_personal_director_opt_in_memory.sql`: applied to Staging D1 on 2026-12-26 and verified at schema version 28. It has not been applied to Production.
+
+
+## 2026-12-26 — Phase 2 additive platform domain schema
+
+- `0029_unified_platform_domain_schema.sql` adds the employee memory/evaluation model, teams/workflows, role grants, brand kits, tool catalog/connections/capability grants, model-provider references, voice sessions, app versions/deployments/SEO jobs, video/channel publishing records, CRM/invoices/expenses, automation/browser tasks, marketplace/referrals, usage metering, manager action events, and system alerts.
+- The migration reuses the existing tenant, user, membership, subscription, wallet, treasury, task, agent, approval, conversation, and audit tables. It does not create duplicate sources of truth.
+- The exact 46 provider catalog entries are seeded in the requested order, all as `unverified`, pricing `unknown`, and globally disabled. No provider is connected or represented as free.
+- Secret values are never stored in D1; only opaque secret-manager references are modeled.
+- The migration has automated SQLite execution and cross-tenant negative tests in `tests/schema_migration_0029_test.py`; TypeScript API request parsers have Vitest coverage.
+- **Not yet applied to Staging or Production.** Apply to Staging only after the Phase 2 PR CI passes and a migration review confirms compatibility with the live schema. Production remains unchanged.
