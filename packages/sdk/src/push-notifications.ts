@@ -57,6 +57,7 @@ export class PushNotificationService {
   private async deliver(device: PushDevice, message: PushMessage): Promise<PushDeliveryResult> {
     if (!device.token.trim()) throw new PushPolicyError("PUSH_TOKEN_REQUIRED", "A device token is required.");
     if (device.role !== message.role) throw new PushPolicyError("PUSH_ROLE_MISMATCH", "Notification channel isolation failed.");
+    if (device.provider !== this.adapter.provider) throw new PushPolicyError("PUSH_PROVIDER_MISMATCH", "The selected push adapter does not match the device provider.");
     const result = await this.adapter.send(device, message);
     return { status: this.adapter.status, accepted: result.accepted, channelId: message.channelId, provider: this.adapter.provider };
   }
