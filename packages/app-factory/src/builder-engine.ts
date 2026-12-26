@@ -14,15 +14,11 @@ export interface ApprovalVerifier { verify(approval: OwnerApproval): Promise<boo
 export interface PreviewScan { safe: boolean; findings: Array<{ code: string; path: string; detail: string }>; }
 export class BuildPolicyError extends Error { constructor(public readonly code: string, message: string) { super(message); this.name = "BuildPolicyError"; } }
 
-const makeId = (): string => globalThis.crypto?.randomUUID?.() ?? "build-" + Math.random().toString(36).slice(2);
+const makeId = (): string => "build-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 const safeName = (value: string): string => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "new-project";
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 const hashText = async (value: string): Promise<string> => {
   const bytes = new TextEncoder().encode(value);
-  if (globalThis.crypto?.subtle) {
-    const result = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(result), (b) => b.toString(16).padStart(2, "0")).join("");
-  }
   let hash = 2166136261;
   for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
   return (hash >>> 0).toString(16);
@@ -86,7 +82,7 @@ export class InMemoryVersionStore implements VersionStore {
 export class AppFactoryEngine {
   constructor(
     private readonly store: VersionStore = new InMemoryVersionStore(),
-    private readonly preview: PreviewAdapter = { async publish(input) { return { previewUrl: "sandbox://preview/" + encodeURIComponent(input.projectId) + "/" + encodeURIComponent(input.versionId), status: "SANDBOX_MOCK" }; } },
+    private readonly previewAdapter: PreviewAdapter = { async publish(input) { return { previewUrl: "sandbox://preview/" + encodeURIComponent(input.projectId) + "/" + encodeURIComponent(input.versionId), status: "SANDBOX_MOCK" }; } },
     private readonly deployment: DeploymentAdapter = { async deploy(input) { return { deploymentId: "mock-" + input.stage.toLowerCase() + "-" + input.versionId, status: "SANDBOX_MOCK" }; } },
     private readonly verifier?: ApprovalVerifier
   ) {}
@@ -105,7 +101,7 @@ export class AppFactoryEngine {
     const version = await this.requireVersion(projectId, versionId);
     const scan = scanGeneratedFiles(version.files);
     if (!scan.safe) throw new BuildPolicyError("PREVIEW_SECURITY_SCAN_FAILED", JSON.stringify(scan.findings));
-    return { ...(await this.preview.publish({ projectId, versionId, files: version.files, isolated: true })), scan };
+    return { ...(await this.previewAdapter.publish({ projectId, versionId, files: version.files, isolated: true })), scan };
   }
   async advance(projectId: string, versionId: string, target: "SANDBOX" | "STAGING"): Promise<BuildVersion> {
     const version = await this.requireVersion(projectId, versionId);
