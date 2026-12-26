@@ -68,6 +68,7 @@ jobs:
           python3 tests/schema_migration_0030_test.py
           python3 tests/schema_migration_0031_test.py
           python3 tests/schema_migration_0032_test.py
+          python3 tests/schema_migration_0033_test.py
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
