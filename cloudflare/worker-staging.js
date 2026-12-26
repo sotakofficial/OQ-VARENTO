@@ -452,7 +452,7 @@ if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
 }
-if(request.method!=="GET"&&request.method!=="HEAD"&&/^\\/api\\/(?:owner|user)\\//i.test(u.pathname)&&/(?:tasks|agents|tools|assistant|chat|execute|dispatch|run|github|project-repositories|workspaces|environments)/i.test(u.pathname)&&await isGlobalKillSwitchActive(env)){
+if(request.method!=="GET"&&request.method!=="HEAD"&&/^\/api\/(?:owner|user)\//i.test(u.pathname)&&/(?:tasks|agents|tools|assistant|chat|execute|dispatch|run|github|project-repositories|workspaces|environments)/i.test(u.pathname)&&await isGlobalKillSwitchActive(env)){
  return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
 }
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
@@ -473,7 +473,7 @@ const issueMobileAccessToken=async(env,userId,tenantId,sessionId,surface)=>{
  const issuer=surface==="owner"?"oq-owner-auth":"oq-user-auth",audience=surface==="owner"?"oq-owner-apps":"oq-user-apps";
  const secret=surface==="owner"?env.OWNER_JWT_HS256_SECRET:env.USER_JWT_HS256_SECRET;
  if(typeof secret!=="string"||secret.length<32)return null;
- const encode=value=>{const bytes=new TextEncoder().encode(typeof value==="string"?value:JSON.stringify(value));let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_")};
+ const encode=value=>{const bytes=new TextEncoder().encode(typeof value==="string"?value:JSON.stringify(value));let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_")};
  const now=Math.floor(Date.now()/1000),header=encode({alg:"HS256",typ:"JWT"}),payload=encode({iss:issuer,aud:audience,sub:userId,tenant_id:tenantId,sid:sessionId,iat:now,exp:now+900});
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const signature=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(header+"."+payload)));
