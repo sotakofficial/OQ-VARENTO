@@ -57,7 +57,7 @@ class Migration0031Tests(unittest.TestCase):
               VALUES ('sig2','t1','ap3','p1','a1','sotakofficial','OQ-VARENTO','feat/p0','1123456789abcdef0123456789abcdef01234567',
               'c' || printf('%063d',0),'d' || printf('%063d',0),'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=','v1','2099-01-01T00:00:00Z','u1',?)""", row)
 
-    def test_owner_trust_policy_is_seeded_but_disabled(self):
+    def test_owner_trust_policy_is_seeded_and_enabled_for_exact_issuer_audience(self):
         rows = self.db.execute("SELECT tenant_id,issuer,audience,allowed_algorithms_json,enabled FROM auth_trust_policies WHERE session_surface='owner' ORDER BY tenant_id").fetchall()
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0][1:4], ("oq-owner-auth","oq-owner-apps",'["HS256"]'))
