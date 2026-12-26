@@ -19,10 +19,11 @@ def require_scope(job):
         raise ValueError("JOB_SCOPE_INVALID")
     return values
 
-def safe_media_path(value):
-    path=(MEDIA_ROOT/value).resolve()
-    if MEDIA_ROOT not in path.parents or path==MEDIA_ROOT:
-        raise ValueError("MEDIA_PATH_OUTSIDE_TENANT_ROOT")
+def safe_media_path(value,scope):
+    base=(MEDIA_ROOT/scope[0]/scope[1]/scope[2]).resolve()
+    path=(base/value).resolve()
+    if base not in path.parents or path==base:
+        raise ValueError("MEDIA_PATH_OUTSIDE_TENANT_PROJECT_EMPLOYEE_ROOT")
     return path
 
 def public_addresses(host):
@@ -64,17 +65,17 @@ async def audit_channel(job):
     title=re.sub(r"\s+"," ",match.group(1)).strip()[:240] if match else ""
     return {"state":"BETA_STAGING","http_status":status,"title":title,"host":host,"resolved_public_addresses":addresses,"bytes_read":total}
 
-def transcode_video(job):
-    source=safe_media_path(str(job.get("source_path","")))
+def transcode_video(job,scope):
+    source=safe_media_path(str(job.get("source_path","")).replace(chr(92),"/"),scope)
     if not source.is_file(): raise ValueError("VIDEO_SOURCE_NOT_FOUND")
-    output=safe_media_path(str(job.get("output_path") or (uuid.uuid4().hex+".mp4")))
+    output=safe_media_path(str(job.get("output_path") or (uuid.uuid4().hex+".mp4")).replace(chr(92),"/"),scope)
     output.parent.mkdir(parents=True,exist_ok=True)
     command=["ffmpeg","-nostdin","-v","error","-i",str(source),"-map_metadata","-1","-c:v","libx264","-preset","veryfast","-crf","23","-c:a","aac","-movflags","+faststart","-y",str(output)]
     result=subprocess.run(command,capture_output=True,text=True,timeout=900,check=False)
     if result.returncode:
         output.unlink(missing_ok=True)
         raise RuntimeError("VIDEO_TRANSCODE_FAILED:"+result.stderr[-500:])
-    return {"state":"BETA_STAGING","output_path":str(output.relative_to(MEDIA_ROOT)),"bytes":output.stat().st_size}
+    return {"state":"BETA_STAGING","output_path":str(output.relative_to((MEDIA_ROOT/scope[0]/scope[1]/scope[2]).resolve())),"bytes":output.stat().st_size}
 
 async def run():
     if BILLING_KILL_LOCK is not True or ALLOW_PAID_FALLBACK is not False:
@@ -97,10 +98,10 @@ async def run():
         try:
             job=json.loads(payload); tenant,project,employee=require_scope(job)
             if job.get("billing_kill_lock") is not True: raise ValueError("JOB_BILLING_LOCK_REQUIRED")
-            result=await asyncio.to_thread(transcode_video,job) if queue.endswith(":video") else await audit_channel(job)
-            await redis.hset("oqv:job-results:"+str(job.get("job_id","")),mapping={"status":"completed","tenant_id":tenant,"project_id":project,"employee_id":employee,"result":json.dumps(result)})
+            result=await asyncio.to_thread(transcode_video,job,(tenant,project,employee)) if queue.endswith(":video") else await audit_channel(job)
+            await redis.hset("oqv:job-results:"+tenant+":"+project+":"+employee+":"+str(job.get("job_id","")),mapping={"status":"completed","tenant_id":tenant,"project_id":project,"employee_id":employee,"result":json.dumps(result)})
         except Exception as exc:
-            await redis.hset("oqv:job-results:"+str(job.get("job_id","unknown")),mapping={"status":"failed","error":str(exc)[:600]})
+            await redis.hset("oqv:job-results:"+str(job.get("tenant_id","unknown"))+":"+str(job.get("project_id","unknown"))+":"+str(job.get("employee_id","unknown"))+":"+str(job.get("job_id","unknown")),mapping={"status":"failed","error":str(exc)[:600]})
 
 async def main():
     redis=Redis.from_url(REDIS_URL,decode_responses=True)
