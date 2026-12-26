@@ -1626,3 +1626,38 @@ test('GitHub PR monitor rotates pending items fairly and refreshes check timesta
  const originalFetch=globalThis.fetch;globalThis.fetch=async url=>({ok:true,status:200,async text(){return String(url).includes('/pulls/82')?JSON.stringify({state:'open',merged:false,head:{sha:'1'.repeat(40),ref:'task-branch',repo:{full_name:'sotakofficial/OQ-VARENTO'}},base:{ref:'main'}}):JSON.stringify({total_count:1,check_runs:[{status:'in_progress',conclusion:null}]})}});
  try{const {pollGithubPullRequestChecks}=await import('../cloudflare/worker-staging.js');const result=await pollGithubPullRequestChecks(env,'tenant-a');assert.equal(result.processed,0);assert.ok(calls.some(x=>x.sql?.includes("COALESCE(json_extract(r.output_json,'$.ci_monitoring.checked_at'),r.finished_at) ASC")));assert.ok(calls.some(x=>x.sql?.startsWith('UPDATE agent_runs SET output_json=')));assert.ok(!calls.some(x=>x.sql?.includes('INSERT INTO agent_job_events')))}finally{globalThis.fetch=originalFetch}
 });
+
+
+test('GitHub task executor rejects an existing PR whose head differs from its recorded commit', async () => {
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify([{
+  number:94,state:'open',merged:false,html_url:'https://github.com/sotakofficial/OQ-VARENTO/pull/94',
+  head:{ref:'oqv-ai/task-task-789',sha:'b'.repeat(40),repo:{full_name:'sotakofficial/OQ-VARENTO'}},
+  base:{ref:'main',repo:{full_name:'sotakofficial/OQ-VARENTO'}},
+  body:'- Commit SHA: '+'a'.repeat(40)
+ }])}});
+ try {
+  const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');
+  await assert.rejects(
+   ()=>executeGithubPullRequest({GITHUB_TOKEN:'test-token'},{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-789',title:'Retry task'},{name:'Engineer',role:'software_engineering'},''),
+   /github_existing_pull_request_commit_unverifiable/
+  );
+ } finally {globalThis.fetch=originalFetch}
+});
+
+test('GitHub task executor rejects an existing PR targeting a different base repository or branch', async () => {
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>({ok:true,status:200,async text(){return JSON.stringify([{
+  number:95,state:'open',merged:false,html_url:'https://github.com/somewhere-else/OQ-VARENTO/pull/95',
+  head:{ref:'oqv-ai/task-task-790',sha:'c'.repeat(40),repo:{full_name:'sotakofficial/OQ-VARENTO'}},
+  base:{ref:'release',repo:{full_name:'somewhere-else/OQ-VARENTO'}},
+  body:'- Commit SHA: '+'c'.repeat(40)
+ }])}});
+ try {
+  const {executeGithubPullRequest}=await import('../cloudflare/worker-staging.js');
+  await assert.rejects(
+   ()=>executeGithubPullRequest({GITHUB_TOKEN:'test-token'},{repository_owner:'sotakofficial',repository_name:'OQ-VARENTO',base_branch:'main'},{id:'task-790',title:'Retry task'},{name:'Engineer',role:'software_engineering'},''),
+   /github_existing_pull_request_scope_mismatch/
+  );
+ } finally {globalThis.fetch=originalFetch}
+});
