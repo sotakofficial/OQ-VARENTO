@@ -395,3 +395,18 @@ A successful build is not a completed product. A deployed Worker is not proof ev
 - Production Worker and Production D1 were not modified by these changes. Payment providers, R2 media storage, Brevo email, video generation, live audio/video, and production promotion remain blocked or incomplete.
 
 - Follow-up correction: the first source-pin update omitted the final SHA character. Both Wrangler values are being corrected to the full 40-character commit SHA before the next Staging deployment; no new Worker version was uploaded from the malformed pin.
+
+
+## 2026-12-26 — Staging v153 and authentication-audit hardening
+
+This section supersedes earlier Worker-version and audit-status notes above.
+
+- **Repository main:** a219607bb16beb0cd95532d9d492da9d1886c1b2 (PRs #101–#105 merged).
+- **Staging Worker:** oq-varento-staging version **153**, deployed at 100% traffic. Current code includes hidden-reasoning disabled on all six GLM call sites (personal chat, owner chat, manager/employee planning, and audit); final-content-only extraction; structured JSON audit reports with schema validation, exact allowed evidence paths, and verbatim evidence excerpts; mandatory live-validation propagation; and GitHub Contents API fallback with required Worker/auth-schema evidence.
+- **Staging source pin:** c311eca17f58ba76347de6071bfe858548f9889c (full 40-character commit SHA). D1 and AI bindings are present; scheduled runner remains */5 * * * *.
+- **Validation:** PR #105 CI passed TypeScript, Vitest, Worker syntax, and Worker runtime tests. Main CI run #440 passed its Staging and Production smoke jobs. The Staging smoke began at 01:35:27Z, six seconds before version 153 was uploaded; therefore a post-v153 smoke run is still required and will be triggered by the next documentation commit.
+- **Production:** no Worker deployment, D1 migration, or production data mutation was performed. Production smoke checks were read-only.
+- **Audit data hygiene:** earlier invalid audit outputs were invalidated and replaced with sanitized error records. A D1 read-back found zero reasoning or reasoning_content keys across the 38 current agent_runs records.
+- **Authentication audit:** task stage-task-auth is queued for attempt 5 of 5 after earlier attempts were rejected for missing final content, unstructured output, incorrect live-validation state, or incomplete source evidence. No findings from those rejected runs are accepted. The current run must include the Worker source and current D1 schema; the task must remain blocked for live validation even after a valid static report is produced.
+- **Remaining integration blockers:** no Worker secrets are currently configured. GitHub write/private-repository integration still needs a securely provisioned GITHUB_TOKEN or GitHub App credential; email verification needs Brevo credentials; media storage needs an R2 bucket/binding; payment and live video/audio services still need provider configuration. These are not represented as completed features.
+
