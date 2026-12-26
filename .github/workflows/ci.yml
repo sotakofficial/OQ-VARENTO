@@ -68,8 +68,10 @@ jobs:
           node -e "const c=require('./tool-catalog.json'); if(!Array.isArray(c.items) || c.items.length!==46 || c.items.some((x,i)=>x.sort_order!==i+1 || x.integration_kind!=='unverified' || x.pricing_state!=='unknown' || x.enabled_globally!==0)) { console.error(c); process.exit(1); } console.log('46 catalog entries returned in order; all remain unverified and disabled.');"
           curl --fail --silent --show-error "$BASE_URL/app/tools" -o personal-tools.html
           grep -q 'أدواتك واتصالاتك' personal-tools.html
-          curl --fail --silent --show-error "$BASE_URL/owner/tools" -o owner-tools.html
-          grep -q 'كتالوج الأدوات والاتصالات' owner-tools.html
+          echo "Personal tools page renders."
+          owner_page_status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/owner/tools")
+          test "$owner_page_status" = "302"
+          echo "Owner tools page correctly requires an owner session."
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/user/tools/connections")
           test "$status" = "401"
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$BASE_URL/api/owner/tools/connections")
