@@ -93,6 +93,7 @@ export default function OwnerAdminPage() {
   const [killSwitchBusy, setKillSwitchBusy] = useState(false);
   const [killSwitchMessage, setKillSwitchMessage] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState("راجع ثغرات الأمان في المشروع وجهّز خطة رقع على Staging فقط.");
   const [dispatchLog, setDispatchLog] = useState<Array<{ time: string; task: string; assignees: string[]; state: string }>>([]);
   const [auditFilter, setAuditFilter] = useState("");
@@ -128,15 +129,27 @@ export default function OwnerAdminPage() {
     setDraft("");
     setChatBusy(true);
     try {
-      const result = await postOwnerAction("/api/v1/conversations", {
-        directorKind: "owner",
-        title: "Owner Executive Director",
-      }) as { id?: string };
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await postOwnerAction("/api/v1/conversations", {
+          directorKind: "owner",
+          title: "Owner Executive Director",
+        }) as { id?: string };
+        if (typeof created.id !== "string" || !created.id) {
+          throw new Error("استجابة إنشاء محادثة المالك لا تحتوي على معرف صالح.");
+        }
+        activeConversationId = created.id;
+        setConversationId(activeConversationId);
+      }
+      const accepted = await postOwnerAction(
+        `/api/v1/conversations/${encodeURIComponent(activeConversationId)}/messages`,
+        { content, mode: "conversation", locale: "ar-EG" },
+      ) as { status?: string; taskId?: string | null };
       setMessages((current) => [...current, {
         from: "director",
-        text: result.id
-          ? "تم إنشاء محادثة مالك. إرسال الرسالة وتوزيع المهام يحتاجان إلى نقطة API موثقة ومتصلة؛ لم أوزّع أي مهمة تلقائياً."
-          : "لم أستطع إنشاء محادثة موثقة. لم يتم إنشاء مهام أو تغيير حالة الموظفين.",
+        text: accepted.status === "accepted" || accepted.status === "completed"
+          ? "وصلت رسالتك إلى محادثة المدير التنفيذي. تم إرسالها بوضع المناقشة فقط؛ لم يتم إنشاء مهمة أو توزيع عمل أو تغيير صلاحيات."
+          : "تم استلام رد من الخدمة، لكن حالته غير معروفة. لم أعتبر أي مهمة منفذة.",
       }]);
     } catch (error) {
       setMessages((current) => [...current, {
