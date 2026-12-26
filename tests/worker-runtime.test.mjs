@@ -1743,28 +1743,12 @@ test('GitHub read-only audit reads pinned public source files without GitHub API
  }finally{globalThis.fetch=originalFetch}
 });
 
-test('GitHub read-only audit rejects malformed AI output instead of returning a completion report', async () => {
- const originalFetch=globalThis.fetch;
- globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
- const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){return {choices:[{message:{content:"not valid JSON"}}]}}}};
+test('GitHub read-only audit rejects empty or unusably short model output', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){return {response:"no"}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
- }finally{globalThis.fetch=originalFetch}
-});
-
-
-test('GitHub read-only audit extracts one fenced JSON report despite trailing diagnostic braces', async () => {
- const originalFetch=globalThis.fetch;
- globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
- let calls=0;
- const report={summary:"The parser must preserve this closing brace } inside text",findings:[],acceptance_tests:["Verify the parsed report"],limitations:[]};
- const env={SOURCE_COMMIT:"f".repeat(40),AI:{async run(){calls++;return {choices:[{message:{content:"Audit report:\n\`\`\`json\n"+JSON.stringify(report)+"\n\`\`\`\nDiagnostic footer {not JSON}"}}]}}}};
- try{
-  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-fenced",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
-  assert.equal(calls,1);
-  assert.equal(result.report.summary,report.summary);
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-invalid",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_report_too_short/);
  }finally{globalThis.fetch=originalFetch}
 });
 
@@ -1776,13 +1760,14 @@ test('read-only task classifier honors no-code-change instructions without block
 });
 
 
-test('GitHub read-only audit repairs one malformed AI response before failing closed', async () => {
+test('GitHub read-only audit preserves a useful narrative report when the model does not return JSON', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
- let calls=0;
- const env={SOURCE_COMMIT:"e".repeat(40),AI:{async run(){calls++;return {response:calls===1?"Audit summary: no JSON yet":JSON.stringify({summary:"Repaired audit report",findings:[],acceptance_tests:["Verify report"],limitations:[]})}}}};
+ let calls=0;const narrative="# الملخص التنفيذي\nالمراجعة النصية تتضمن أدلة ومسارات وتوصيات قابلة للمراجعة. ".repeat(8);
+ const env={SOURCE_COMMIT:"e".repeat(40),AI:{async run(){calls++;return {response:narrative}}}};
  try{
   const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
-  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-repair",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
-  assert.equal(calls,2);assert.equal(result.report.summary,"Repaired audit report");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-markdown",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},"");
+  assert.equal(calls,1);assert.equal(result.report.format,"markdown");assert.ok(result.report.summary.includes("الملخص التنفيذي"));assert.ok(result.report.limitations.length>0);
  }finally{globalThis.fetch=originalFetch}
 });
+
