@@ -10,15 +10,6 @@
 
 -- Used only to initialize disposable local D1 for PR #147 CI.
 
-PRAGMA foreign_keys=OFF;
-
-
-
--- table: _cf_KV
-CREATE TABLE _cf_KV (
-        key TEXT PRIMARY KEY,
-        value BLOB
-      ) WITHOUT ROWID;
 
 -- table: agent_job_events
 CREATE TABLE agent_job_events (
