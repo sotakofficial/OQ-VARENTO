@@ -1,6 +1,6 @@
 import { userWorkspaceEnhancementsHtml } from "./user-workspace-enhancements.js";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui.js";
-import { handleSeoRoute } from "./src/routes/seo-routes.js";
+import { handleSeoRoute, handlePublishedPageRoute } from "./src/routes/seo-routes.js";
 import { resolveIndexingPolicy } from "./src/seo/indexing-policy.js";
 import { applyPublicSeoHtml } from "./src/templates/public-html.js";
 export async function executeGithubReadOnlyAudit(env,connection,task,agent,directiveContext=""){
@@ -446,6 +446,8 @@ const u=new URL(request.url),indexingPolicy=resolveIndexingPolicy(request),isPub
 try{
 const seoResponse=await handleSeoRoute(request,env);
 if(seoResponse)return seoResponse;
+const publishedPageResponse=await handlePublishedPageRoute(request,env);
+if(publishedPageResponse)return publishedPageResponse;
 if(u.pathname==="/og-image.png"&&env.ASSETS?.fetch)return env.ASSETS.fetch(request);
 
 if(/^\/api\/(?:.*checkout|.*payment-intent|.*subscribe|.*subscription\/activate|.*provider\/(?:enable|activate)|.*fallback|.*billing\/upgrade)/i.test(u.pathname)){
