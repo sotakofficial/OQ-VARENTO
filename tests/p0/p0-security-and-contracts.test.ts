@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
+import { OWNER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
+import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
+import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
+import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
+import { handleOwnerKillSwitch } from "../../cloudflare/src/routes/owner-kill-switch";
+import { assertScopedRecord, assertTripleScope, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
+
+const future = new Date(Date.now() + 300_000).toISOString();
+const principal: AuthenticatedPrincipal = {
+  id: "owner-user", tenant_id: "tenant-a", role: "owner", email: "owner@example.test",
+  issuer: "oq-owner-auth", audience: "oq-owner-apps", auth_session_id: "session-a",
+  token_iat: Math.floor(Date.now() / 1000),
+};
+function statementDb(handler: (sql: string, params: unknown[]) => unknown = () => null, seen: string[] = []) {
+  const db = {
+    prepare(sql: string) {
+      let params: unknown[] = [];
+      const statement = {
+        bind(...values: unknown[]) { params = values; return statement; },
+        async first<T>() { return handler(sql, params) as T | null; },
+        async all<T>() { return { results: (handler(sql, params) as T[] | null) || [] }; },
+        async run() { seen.push(sql); return { success: true, meta: { changes: 1 } }; },
+      };
+      return statement;
+    },
+    async batch(statements: Array<{ run(): Promise<unknown> }>) {
+      const results = [];
+      for (const item of statements) results.push(await item.run());
+      return results;
+    },
+  };
+  return { db, seen };
+}
+const fakeEnv = (db: unknown, extras: Record<string, unknown> = {}) => ({ DB: db, ...extras }) as P0Env;
+const baseSignedRow = (overrides: Record<string, unknown> = {}) => ({
+  id: "signed-approval-a", approval_id: "approval-a", project_id: "project-a",
+  repository_owner: "sotakofficial", repository_name: "OQ-VARENTO", branch_name: "feat/p0",
+  commit_sha: "a".repeat(40), expires_at: future, signature_b64: btoa("x".repeat(32)),
+  signing_key_version: "v1", nonce: "nonce_012345678901234567890123456789",
+  used_at: null, consumed_at: null, payload_sha256: "0".repeat(64), ...overrides,
+});
+const approvalRequest = (overrides: Record<string, unknown> = {}) => new Request("https://oqvarento.test/api/v1/owner/approvals/decision", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    approvalId: "approval-a", decision: "approved", projectId: "project-a",
+    repoUrl: "https://github.com/sotakofficial/OQ-VARENTO", branch: "feat/p0",
+    commitSha: "a".repeat(40), nonce: "nonce_012345678901234567890123456789", ...overrides,
+  }),
+});
+
+describe("P0 API contracts and mobile boundary", () => {
+  it("rejects every owner route from the user SDK before transport", async () => {
+    const client = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
+    await client.establishSandboxSession("user-a");
+    await expect(client.request("POST", OWNER_API.killSwitch, { active: true }))
+      .rejects.toMatchObject({ code: "USER_OWNER_ROUTE_FORBIDDEN" });
+    expect(() => assertApiPathForRole("user", "/api/v1/owner/security/scan")).toThrow();
+  });
+
+  it("rejects a user-realm JWT on an owner route before touching D1", async () => {
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const token = [encode({ alg: "HS256", typ: "JWT" }), encode({
+      iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
+      sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
+    }), "AA"].join(".");
+    const { db } = statementDb(() => { throw new Error("D1 must not be queried for a wrong issuer"); });
+    const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
+      method: "GET", headers: { Authorization: "Bearer " + token },
+    }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
+    expect(response?.status).toBe(401);
+    expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
+  });
+
+  it("rejects mock or non-numeric TOTP text rather than granting local step-up", async () => {
+    const { db } = statementDb();
+    await expect(verifyOwnerStepUp(fakeEnv(db), principal, { type: "totp", code: "mock-2fa" }))
+      .rejects.toMatchObject({ code: "totp_proof_invalid" });
+  });
+});
+
+describe("P0 billing deny-by-default", () => {
+  it("blocks checkout and paid fallback while the billing kill lock is default-on", async () => {
+    const { db } = statementDb((sql) => sql.includes("system_settings")
+      ? { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) }
+      : null);
+    await expect(enforceCentralPolicy(fakeEnv(db), "/api/v1/billing/checkout"))
+      .rejects.toMatchObject({ code: "billing_kill_lock_active", status: 423 });
+    await expect(enforceCentralPolicy(fakeEnv(db, { BILLING_KILL_LOCK: "true", ALLOW_PAID_FALLBACK: "true" }), "/api/v1/provider/fallback"))
+      .rejects.toBeInstanceOf(P0PolicyError);
+  });
+});
+
+describe("P0 signed repository approvals", () => {
+  it("rejects an invalid HMAC signature", async () => {
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
+      : sql.includes("repository_signed_approvals") ? baseSignedRow() : null);
+    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(401);
+    expect(await response?.json()).toMatchObject({ error: "signed_approval_signature_invalid" });
+  });
+
+  it("rejects an expired signed approval", async () => {
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
+      : sql.includes("repository_signed_approvals") ? baseSignedRow({ expires_at: "2020-01-01T00:00:00.000Z" }) : null);
+    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(410);
+  });
+
+  it("rejects a previously consumed approval before checking its signature", async () => {
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
+      : sql.includes("repository_signed_approvals") ? baseSignedRow({ used_at: future }) : null);
+    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({ error: "signed_approval_replayed" });
+  });
+
+  it("rejects a commit SHA that differs from the signed binding", async () => {
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
+      : sql.includes("repository_signed_approvals") ? baseSignedRow() : null);
+    const response = await handleOwnerApprovalDecision(approvalRequest({ commitSha: "b".repeat(40) }), fakeEnv(db, {
+      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
+    }), principal);
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({ error: "signed_approval_binding_changed" });
+  });
+});
+
+describe("P0 global kill switch", () => {
+  it("writes the D1 global state, sets KV immediately and cancels running and queued work", async () => {
+    const seen: string[] = [];
+    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
+      : sql.includes("global_kill_state") ? { active: 0 } : null, seen);
+    let kvValue = "0";
+    const env = fakeEnv(db, { GLOBAL_STATE: {
+      async put(_key: string, value: string) { kvValue = value; },
+      async get() { return kvValue; },
+      async delete() { kvValue = "0"; },
+    } });
+    const request = new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ active: true, reason: "p0-test" }),
+    });
+    const response = await handleOwnerKillSwitch(request, env, principal);
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ active: true, dispatchBlocked: true, billingKillLock: true });
+    expect(kvValue).toBe("1");
+    expect(seen.some((sql) => sql.includes("UPDATE agent_jobs SET status='cancelled'") && sql.includes("status IN ('queued','scheduled','running')"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("UPDATE tasks SET status='cancelled'"))).toBe(true);
+    expect(seen.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
+  });
+});
+
+describe("P0 triple-key isolation", () => {
+  it("requires tenant, project and employee identifiers", () => {
+    expect(assertTripleScope({ tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" }).tenant_id).toBe("tenant-a");
+    expect(() => assertTripleScope({ tenant_id: "tenant-a", project_id: "", employee_id: "employee-a" })).toThrow(IsolationViolation);
+  });
+
+  it("rejects a record with any cross-tenant, cross-project or cross-employee key", () => {
+    const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
+    expect(() => assertScopedRecord({ ...scope, value: "private" }, scope)).not.toThrow();
+    expect(() => assertScopedRecord({ ...scope, project_id: "project-b" }, scope)).toThrow(IsolationViolation);
+  });
+});
