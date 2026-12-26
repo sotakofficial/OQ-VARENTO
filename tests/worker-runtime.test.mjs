@@ -569,7 +569,16 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     assert.equal(manifest.display, 'standalone', name + ': standalone display');
     assert.equal(manifest.lang, 'ar', name + ': Arabic language');
     assert.equal(manifest.dir, 'rtl', name + ': RTL direction');
-    assert.ok(manifest.icons.some(icon => icon.src === '/icon.svg' && icon.purpose.includes('maskable')), name + ': install icon');
+    assert.ok(manifest.icons.some(icon => icon.src === '/owner/icon-192.png' && icon.sizes === '192x192' && icon.type === 'image/png'), name + ': 192px install icon');
+    assert.ok(manifest.icons.some(icon => icon.src === '/owner/icon-512.png' && icon.sizes === '512x512' && icon.purpose.includes('maskable')), name + ': 512px maskable install icon');
+    for (const iconPath of ['/owner/icon-192.png', '/owner/icon-512.png']) {
+      const iconResponse = await worker.fetch(ownerRequest(iconPath, 'GET', undefined, cookie), mockOwnerEnv(), {});
+      assert.equal(iconResponse.status, 200, name + ': ' + iconPath);
+      assert.match(iconResponse.headers.get('content-type') || '', /image\\/png/, name + ': PNG content type');
+      assert.ok(Number(iconResponse.headers.get('content-length') || 0) >= 0, name + ': icon response');
+      const bytes = new Uint8Array(await iconResponse.arrayBuffer());
+      assert.deepEqual([...bytes.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], name + ': valid PNG signature');
+    }
 
     const appResponse = await worker.fetch(ownerRequest('/owner/app', 'GET', undefined, cookie), mockOwnerEnv(), {});
     assert.equal(appResponse.status, 200, name + ': owner app');
