@@ -39,6 +39,17 @@ class Migration0032Tests(unittest.TestCase):
             event_type TEXT NOT NULL, resource_type TEXT NOT NULL, resource_id TEXT,
             details_json TEXT NOT NULL DEFAULT '{}'
           );
+          CREATE TABLE projects(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
+          CREATE TABLE agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
+          CREATE TABLE manager_assignments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL,employee_agent_id TEXT,status TEXT NOT NULL);
+          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
+          CREATE TABLE project_workspaces(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
+          CREATE TABLE project_environments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
+          CREATE TABLE project_repository_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
+          CREATE TABLE tasks(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,agent_id TEXT);
+          CREATE TABLE agent_runs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,agent_id TEXT NOT NULL,task_id TEXT);
+          CREATE TABLE agent_jobs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,task_id TEXT NOT NULL);
+          CREATE TABLE agent_job_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,job_id TEXT NOT NULL);
           INSERT INTO tenants VALUES('tenant-a');
           INSERT INTO users VALUES('owner-a');
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
