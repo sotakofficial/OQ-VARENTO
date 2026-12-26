@@ -70,7 +70,9 @@ describe("OQ VARENTO indexing policy", () => {
     const xml = await sitemap?.text() ?? "";
     expect(sitemap?.status).toBe(200);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
-    expect(xml).toMatch(/<urlset xmlns="https:\/\/www\\.sitemaps\\.org\\/schemas\\/sitemap\\/0\\.9">[\\s\\S]*<\\/urlset>$/);
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    expect(xml.endsWith("</urlset>")).toBe(true);
+    expect(xml.match(/<url>/g)?.length).toBe(xml.match(/<\\/url>/g)?.length);
     expect(xml).toContain("<lastmod>2026-12-25T10:00:00.000Z</lastmod>");
     expect(xml).toContain("https://oqvarento.eu.org/public/news");
     expect(xml).not.toContain("/owner/secret");
