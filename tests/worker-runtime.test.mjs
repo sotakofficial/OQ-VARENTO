@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 
@@ -1761,7 +1762,7 @@ test('read-only task classifier honors no-code-change instructions without block
 
 
 test('all GLM manager, employee, and chat calls disable hidden reasoning output', async () => {
- const {content:source}=await import("node:fs/promises").then(fs=>fs.readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8"));
+ const source=await readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8");
  const calls=(source.match(/\\.AI\\.run\\("@cf\\/zai-org\\/glm-4\\.7-flash"/g)||[]).length;
  const disabled=(source.match(/chat_template_kwargs:\\{enable_thinking:false,clear_thinking:true\\}/g)||[]).length;
  assert.ok(calls>=6);
