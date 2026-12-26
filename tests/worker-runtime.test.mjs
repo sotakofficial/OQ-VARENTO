@@ -709,7 +709,7 @@ test('authenticated users can export their own profile, memberships, conversatio
     assert.equal(data.personal_tasks[0].title, 'My personal task');
     assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
     assert.ok(!JSON.stringify(data).includes('password_hash'));
-    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages|FROM user_personal_tasks|FROM user_personal_task_events|FROM user_personal_memories|FROM user_personal_memory_events/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
+    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages|FROM user_personal_tasks|FROM user_personal_task_events|FROM user_personal_memories|FROM user_personal_memory_events/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1' || value === 'tenant-user-a'), name + ': export query escaped authenticated tenant/user scope');
   }
 });
 
