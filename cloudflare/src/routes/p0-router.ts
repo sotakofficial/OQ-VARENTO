@@ -158,14 +158,17 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
   if (url.pathname === "/api/v1/owner/security/scan") {
     if (request.method !== "GET" && request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
     if (request.method === "POST") await assertFreshOwnerStepUp(env, principal);
-    const [jobScope, assignmentScope, enabledUnverified, policy, userPolicy, kill] = await Promise.all([
+    const [jobScope, assignmentScope, enabledUnverified, policy, userPolicy, billingPolicy, kill] = await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS count FROM agent_jobs j JOIN tasks t ON t.id=j.task_id WHERE j.tenant_id<>t.tenant_id").first<{ count: number }>(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM manager_assignments ma JOIN projects p ON p.id=ma.project_id WHERE ma.tenant_id<>p.tenant_id").first<{ count: number }>(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM tool_catalog WHERE enabled_globally=1 AND (verified_at IS NULL OR verification_source IS NULL OR pricing_state='unknown')").first<{ count: number }>(),
       env.DB.prepare("SELECT enabled,issuer,audience,allowed_algorithms_json FROM auth_trust_policies WHERE tenant_id=? AND session_surface='owner' LIMIT 1").bind(principal.tenant_id).first<{ enabled: number; issuer: string; audience: string; allowed_algorithms_json: string }>(),
       env.DB.prepare("SELECT enabled,issuer,audience,allowed_algorithms_json FROM auth_trust_policies WHERE tenant_id=? AND session_surface='personal' LIMIT 1").bind(principal.tenant_id).first<{ enabled: number; issuer: string; audience: string; allowed_algorithms_json: string }>(),
+      env.DB.prepare("SELECT value_json FROM system_settings WHERE key='billing_policy'").first<{ value_json: string }>(),
       env.DB.prepare("SELECT active,reason,updated_at FROM global_kill_state WHERE id=1").first<{ active: number; reason: string; updated_at: string }>(),
     ]);
+    let billing: { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean } | null = null;
+    try { billing = billingPolicy?.value_json ? JSON.parse(billingPolicy.value_json) as typeof billing : null; } catch { billing = null; }
     const findings = [
       { code: "AGENT_JOB_TENANT_SCOPE", severity: Number(jobScope?.count || 0) ? "critical" : "pass", count: Number(jobScope?.count || 0) },
       { code: "MANAGER_PROJECT_TENANT_SCOPE", severity: Number(assignmentScope?.count || 0) ? "critical" : "pass", count: Number(assignmentScope?.count || 0) },
@@ -173,7 +176,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       { code: "OWNER_AUTH_TRUST_POLICY", severity: policy?.enabled === 1 && policy.issuer === "oq-owner-auth" && policy.audience === "oq-owner-apps" && JSON.parse(policy.allowed_algorithms_json).includes("HS256") ? "pass" : "critical", enabled: Number(policy?.enabled || 0) },
       { code: "USER_AUTH_TRUST_POLICY", severity: userPolicy?.enabled === 1 && userPolicy.issuer === "oq-user-auth" && userPolicy.audience === "oq-user-apps" && JSON.parse(userPolicy.allowed_algorithms_json).includes("HS256") ? "pass" : "critical", enabled: Number(userPolicy?.enabled || 0) },
       { code: "GLOBAL_KILL_SWITCH", severity: Number(kill?.active || 0) ? "warning" : "pass", active: Number(kill?.active || 0) },
-      { code: "BILLING_KILL_LOCK", severity: "pass", billingKillLock: true, allowPaidFallback: false },
+      { code: "BILLING_KILL_LOCK", severity: billing?.mode === "free-only" && billing.paid_services_allowed === false && billing.automatic_upgrades_allowed === false ? "pass" : "critical", billingKillLock: true, allowPaidFallback: false },
     ];
     if (request.method === "POST") {
       await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_security_scan_completed','security_scan','p0',?)")
