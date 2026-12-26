@@ -464,3 +464,15 @@ This section supersedes earlier Worker-version and audit-status notes above.
 4. Complete the AI Live Studio transport decision under the free-only constraint; signaling alone is not media delivery and no multi-viewer live broadcast has passed.
 5. Finish the owner dashboard/employee-engine approval-bound work, Sandbox live validation, and a successful security audit with source-backed findings.
 6. Complete real authenticated Android and desktop browser acceptance before calling the owner PWA or whole product production-ready.
+
+
+## 2026-12-26 — Master architecture and Phase 2 schema delivery
+
+- PR #127 merged as `6b4b8ecf5cc735d7e441411d587463bb97a5570b`: master requirements MR-001–MR-084, system architecture, memory flows, target Monorepo layout, and the approved 46-provider catalog/conversational specifications are now on `main`. These are requirements/design artifacts, not feature-completion claims.
+- PR #129 merged as `d0d93c0003a29f9efe72b0616f85e56ed73548cd`. It adds migration 0029, OpenAPI 3.1 API contracts, TypeScript request parsers, and automated migration/tenant-isolation tests.
+- CI for the final Phase 2 branch commit `56aace1c38a9da17c03ed12a0cca7c159dd17050` passed: TypeScript, Vitest, SQLite execution of migration 0029, Worker syntax, production Worker preparation/syntax, and Worker runtime tests. PR-only Staging/Production smoke jobs were skipped by workflow conditions.
+- **Staging D1 migration 0029 applied successfully** to `oq-varento-staging` (`18e957dd-af51-4500-a2e0-e7c6571abc7b`) using the Cloudflare D1 query API. Read-back confirms schema version 29 / `unified_platform_domain_schema`, 91 tables, 104 triggers, and 46 provider catalog entries with sort order 1–46. All 46 start `unverified`, pricing `unknown`, and globally disabled.
+- Updated `schema/current-d1-schema.sql` with the migration 0029 DDL for the verified Staging schema snapshot.
+- The OpenAPI document specifies versioned REST/SSE/realtime contracts; only shared TypeScript request parsers are implemented so far. The new endpoints themselves are not all live handlers.
+- No Worker code deployment occurred as part of migration 0029. Production D1 and Production Worker remain unchanged. No provider credentials, accounts, payments, paid services, R2, or Stream billing were activated.
+- Next: build the shared conversation/runtime and actual endpoint handlers on top of the accepted schema; continue to keep safe public link reader PR #128 separate until DNS-rebinding/network-egress hardening is resolved.
