@@ -30,8 +30,6 @@ jobs:
         run: npm run generate:og-image
       - name: Run isolated P2 SEO regression suite
         run: npx vitest run tests/seo/indexing-and-schema.test.ts
-      - name: Run full Vitest unit and performance regression suite
-        run: npm test
       - name: Validate isolated Docker Compose topology
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
@@ -83,6 +81,8 @@ jobs:
         run: npx wrangler deploy --dry-run --config wrangler.production.toml
       - name: Run Worker runtime tests
         run: node --test tests/worker-runtime.test.mjs
+      - name: Run full Vitest unit and performance regression suite
+        run: npm test
 
 
   mobile-apps:
