@@ -42,7 +42,8 @@ describe("Phase 6 SEO engine", () => {
   const config = { origin: "https://example.test", siteName: "Example", defaultLanguage: "ar", allowIndexing: false };
   const page = { url: "/", title: "Example home page title", description: "A detailed description of the example home page for users and search engines.", language: "ar" };
   it("generates sitemap, robots, metadata and JSON-LD safely", () => {
-    expect(generateSitemap(config, [page])).toContain("<loc>https://example.test/</loc>");
+    expect(generateSitemap(config, [page])).not.toContain("<loc>https://example.test/</loc>");
+    expect(generateSitemap({ ...config, allowIndexing: true }, [page])).toContain("<loc>https://example.test/</loc>");
     expect(generateRobotsTxt(config)).toContain("Disallow: /");
     expect(generateMetaTags(page, config)).toContain("noindex,nofollow");
     expect(JSON.parse(generateJsonLd(page, config))["@type"]).toBe("WebSite");
