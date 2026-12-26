@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS owner_mfa_credentials (
   public_key_spki_b64 TEXT,
   algorithm TEXT CHECK(algorithm IS NULL OR algorithm IN ('ES256','RS256')),
   sign_count INTEGER NOT NULL DEFAULT 0 CHECK(sign_count >= 0),
+  last_totp_step INTEGER,
   enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
