@@ -9,6 +9,10 @@ binding = "DB"
 database_name = "oq-varento-staging"
 database_id = "18e957dd-af51-4500-a2e0-e7c6571abc7b"
 
+[[kv_namespaces]]
+binding = "GLOBAL_STATE"
+id = "17d967e01f224eb78af381d504e30360"
+
 [vars]
 SOURCE_COMMIT = "a7ebd03b1cc9fc9debaa4ea13105b1e667b1b421"
 BILLING_KILL_LOCK = "true"
