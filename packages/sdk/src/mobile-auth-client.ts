@@ -39,7 +39,6 @@ export class MobileAuthError extends Error {
 const USER_SCOPE: UserScope = Object.freeze({ role: "user", issuer: "oq-user-auth", audience: "oq-user-apps", storageNamespace: "oq:user:" });
 const OWNER_SCOPE: OwnerScope = Object.freeze({ role: "owner", issuer: "oq-owner-auth", audience: "oq-owner-apps", storageNamespace: "oq:owner:" });
 const OWNER_PREFIX = "/api/v1/owner/";
-const OWNER_STEP_UP_ACTIONS = new Set(["approval", "kill-switch", "policy"]);
 const isOwnerPath = (path: string): boolean => path === "/api/v1/owner" || path.startsWith(OWNER_PREFIX);
 const safePath = (path: string): boolean => path.startsWith("/api/v1/") && !path.includes("..") && !path.includes("\\") && !path.includes("?") && !path.includes("#");
 const parseSession = (raw: string | null): MobileSession | null => {
@@ -82,8 +81,7 @@ export class MobileAuthClient {
       audience: this.scope.audience,
       subject: subject.trim(),
       expiresAt: new Date(this.now() + 60 * 60 * 1000).toISOString(),
-      mfaVerified: this.scope.role === "owner",
-      ...(this.scope.role === "owner" ? { stepUpVerifiedUntil: new Date(this.now() + 5 * 60 * 1000).toISOString() } : {})
+      mfaVerified: false
     };
     this.session = session;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
