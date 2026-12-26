@@ -1400,6 +1400,9 @@ test('Personal Director offers browser speech-to-text without uploading audio', 
  assert.ok(source.includes('window.SpeechRecognition||window.webkitSpeechRecognition'));
  assert.ok(source.includes('rec.lang=\\\"ar-EG\\\"'));
  assert.ok(source.includes('راجع الرسالة قبل الإرسال'));
+ assert.ok(source.includes('e.key===\\\"Enter\\\"&&!e.shiftKey'));
+ assert.ok(source.includes('user-chat-typing'));
+ assert.ok(source.includes('رسالتك ما زالت في مربع الكتابة.'));
 });
 
 
