@@ -346,17 +346,21 @@ if(u.pathname==="/api/user/conversations"&&request.method==="GET"){const user=aw
 if(u.pathname==="/api/user/data-export"&&request.method==="GET"){
  const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});
  try{
- const [profile,memberships,conversations,messages,personalTasks,personalTaskEvents,personalMemories,personalMemoryEvents]=await Promise.all([
+ const [profile,memberships,conversations,messages,tableRows]=await Promise.all([
   env.DB.prepare("SELECT id,email,display_name,created_at,email_verified_at FROM users WHERE id=? AND status='active'").bind(user.id).first(),
   env.DB.prepare("SELECT tenant_id,role,created_at FROM tenant_memberships WHERE user_id=? ORDER BY created_at ASC").bind(user.id).all(),
   env.DB.prepare("SELECT id,tenant_id,title,status,created_at,updated_at FROM conversations WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all(),
   env.DB.prepare("SELECT id,conversation_id,role,content_text,modality,created_at FROM conversation_messages WHERE conversation_id IN (SELECT id FROM conversations WHERE user_id=?) ORDER BY created_at ASC,rowid ASC LIMIT 10000").bind(user.id).all(),
-  env.DB.prepare("SELECT id,tenant_id,conversation_id,title,description,status,priority,due_at,created_at,updated_at FROM user_personal_tasks WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all(),
-  env.DB.prepare("SELECT id,tenant_id,task_id,event_type,payload_json,created_at FROM user_personal_task_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all(),
-  env.DB.prepare("SELECT id,tenant_id,memory_text,created_at,updated_at FROM user_personal_memories WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all(),
-  env.DB.prepare("SELECT id,tenant_id,memory_id,event_type,payload_json,created_at FROM user_personal_memory_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all()
+  env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('user_personal_tasks','user_personal_task_events','user_personal_memories','user_personal_memory_events')").all()
  ]);
  if(!profile)return Response.json({error:"user_not_found"},{status:404,headers:sec});
+ const available=new Set((tableRows.results||[]).map(x=>x.name));
+ const [personalTasks,personalTaskEvents,personalMemories,personalMemoryEvents]=await Promise.all([
+  available.has("user_personal_tasks")?env.DB.prepare("SELECT id,tenant_id,conversation_id,title,description,status,priority,due_at,created_at,updated_at FROM user_personal_tasks WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_task_events")?env.DB.prepare("SELECT id,tenant_id,task_id,event_type,payload_json,created_at FROM user_personal_task_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_memories")?env.DB.prepare("SELECT id,tenant_id,memory_text,created_at,updated_at FROM user_personal_memories WHERE user_id=? ORDER BY created_at ASC LIMIT 1000").bind(user.id).all():Promise.resolve({results:[]}),
+  available.has("user_personal_memory_events")?env.DB.prepare("SELECT id,tenant_id,memory_id,event_type,payload_json,created_at FROM user_personal_memory_events WHERE user_id=? ORDER BY created_at ASC LIMIT 5000").bind(user.id).all():Promise.resolve({results:[]})
+ ]);
  const data={exported_at:new Date().toISOString(),format_version:2,account:{id:profile.id,email:profile.email,display_name:profile.display_name,created_at:profile.created_at,email_verified_at:profile.email_verified_at},memberships:memberships.results||[],conversations:conversations.results||[],messages:messages.results||[],personal_tasks:personalTasks.results||[],personal_task_events:personalTaskEvents.results||[],personal_memories:personalMemories.results||[],personal_memory_events:personalMemoryEvents.results||[],limits:{conversations_truncated:(conversations.results||[]).length>=1000,messages_truncated:(messages.results||[]).length>=10000,personal_tasks_truncated:(personalTasks.results||[]).length>=1000,personal_memories_truncated:(personalMemories.results||[]).length>=1000},excluded:["password hashes","authentication sessions","verification tokens","provider secrets"]};
  return new Response(JSON.stringify(data,null,2),{status:200,headers:{...sec,"content-type":"application/json; charset=utf-8","content-disposition":'attachment; filename="oq-varento-data-export.json"',"cache-control":"no-store"}});
  }catch(e){console.error("user data export failed",String(e?.message||"unknown").slice(0,100));return Response.json({error:"data_export_unavailable"},{status:503,headers:sec})}
