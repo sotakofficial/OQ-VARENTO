@@ -46,19 +46,45 @@ export function generateJsonLd(page: SeoPage, config: SiteConfig): string {
   const pageUrl = canonical(page, config);
   const organizationId = origin + "/#organization";
   const softwareId = origin + "/#software";
-  const graph = [
-    { "@type": "Organization", "@id": organizationId, name: config.siteName, url: origin, logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png" },
-    { "@type": "SoftwareApplication", "@id": softwareId, name: config.siteName, applicationCategory: "BusinessApplication", operatingSystem: "Web", url: origin, description: page.description, image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png", publisher: { "@id": organizationId } },
-    { "@type": "WebPage", "@id": pageUrl + "#webpage", name: page.title, description: page.description, url: pageUrl, inLanguage: page.language ?? config.defaultLanguage, isPartOf: { "@id": origin + "/#website" }, about: { "@id": softwareId }, dateModified: page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt)) ? new Date(page.modifiedAt).toISOString() : undefined }
-  ];
+  const websiteId = origin + "/#website";
+  const organization = {
+    "@type": "Organization",
+    "@id": organizationId,
+    name: config.siteName,
+    url: origin,
+    logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png"
+  };
+  const software = {
+    "@type": "SoftwareApplication",
+    "@id": softwareId,
+    name: config.siteName,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: origin,
+    description: page.description,
+    image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png",
+    publisher: { "@id": organizationId }
+  };
+  const webPage = {
+    "@type": "WebPage",
+    "@id": pageUrl + "#webpage",
+    name: page.title,
+    description: page.description,
+    url: pageUrl,
+    inLanguage: page.language ?? config.defaultLanguage,
+    isPartOf: { "@id": websiteId },
+    about: { "@id": softwareId },
+    dateModified: page.modifiedAt && !Number.isNaN(Date.parse(page.modifiedAt)) ? new Date(page.modifiedAt).toISOString() : undefined
+  };
   return JSON.stringify({
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "@id": origin + "/#website",
+    "@id": websiteId,
     name: config.siteName,
     url: origin,
-    publisher: { "@id": organizationId },
-    "@graph": graph
+    publisher: organization,
+    about: software,
+    hasPart: webPage
   });
 }
 export class MockSearchConsoleAdapter implements GoogleSearchConsoleAdapter {
