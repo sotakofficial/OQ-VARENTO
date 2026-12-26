@@ -37,13 +37,13 @@ echo "Importing clean reference snapshot into isolated local D1."
 npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --file "$SNAPSHOT" --yes
 
 # Prove the reference objects are present before attempting migration 0032.
-REFERENCE_CHECK="$(npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=99 AND (SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=76 AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=116 AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE substr(lower(name),1,4)='_cf_') THEN 'REFERENCE_IMPORT_OK' ELSE 'REFERENCE_IMPORT_FAILED' END AS result;" --yes)"
+REFERENCE_CHECK="$(npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=99 AND (SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=76 AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_')=116 THEN 'REFERENCE_IMPORT_OK' ELSE 'REFERENCE_IMPORT_FAILED' END AS result, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_') AS user_tables, (SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_') AS user_indexes, (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND substr(lower(name),1,7)!='sqlite_' AND substr(lower(name),1,4)!='_cf_') AS user_triggers, (SELECT COUNT(*) FROM sqlite_master WHERE substr(lower(name),1,4)='_cf_') AS runtime_cf_objects;" --yes)"
 printf '%s\n' "$REFERENCE_CHECK"
 printf '%s' "$REFERENCE_CHECK" | grep -q "REFERENCE_IMPORT_OK" || {
   echo "ERROR: clean Staging reference snapshot import verification failed." >&2
   exit 1
 }
-echo "Verified local reference import: 99 user tables, 76 indexes, 116 triggers; no _cf_* objects."
+echo "Verified local reference import: 99 user tables, 76 indexes, 116 triggers. Runtime-owned _cf_* objects, if any, are reported separately and are not treated as imported snapshot objects; the committed snapshot validator rejects any _cf_ or sqlite_ object definition."
 
 # Record the verified reference point, not a fabricated historical baseline.
 npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "INSERT OR IGNORE INTO schema_migrations(version,name) VALUES (31,'p0_security_closure');" --yes
