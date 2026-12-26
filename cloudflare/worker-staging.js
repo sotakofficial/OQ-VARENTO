@@ -46,9 +46,9 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   try{return JSON.parse(candidate.slice(first,last+1))}catch{return null}
  };
  const raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:2600,temperature:0.1})).trim();
- if(raw.length<180)throw new Error("github_read_audit_report_too_short");
  let report=parseJsonObject(raw);
  if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations)){
+  if(raw.length<180)throw new Error("github_read_audit_report_too_short");
   report={summary:raw,findings:[],acceptance_tests:[],limitations:["تم حفظ المراجعة كتقرير نصي؛ لم تُستخرج النتائج في حقول آلية منفصلة. راجع الملخص النصي والأدلة قبل اعتماد أي إصلاح."],format:"markdown"};
  }else{
   report.findings=report.findings.slice(0,6);
