@@ -42,7 +42,7 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE projects(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
           CREATE TABLE agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
           CREATE TABLE manager_assignments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL,employee_agent_id TEXT,status TEXT NOT NULL);
-          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
+          CREATE TABLE employee_memories(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);\n          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,employee_agent_id TEXT);
           CREATE TABLE project_workspaces(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
           CREATE TABLE project_environments(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
           CREATE TABLE project_repository_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
@@ -98,6 +98,11 @@ class Migration0032Tests(unittest.TestCase):
             self.db.execute("INSERT INTO employee_memory_events(id,tenant_id,project_id,employee_agent_id) VALUES('mem-cross','tenant-a','project-a','employee-b')")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "manager_assignment_scope_mismatch"):
             self.db.execute("INSERT INTO manager_assignments(id,tenant_id,project_id,employee_agent_id,status) VALUES('assignment-cross','tenant-a','project-b','employee-a','queued')")
+
+    def test_memory_and_assignment_writes_require_the_same_tenant_project_employee(self):
+        self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-ok','tenant-a','project-a','employee-a')")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_record_triple_scope_mismatch"):
+            self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-cross','tenant-a','project-a','employee-b')")
 
     def test_project_resources_cannot_cross_tenant_project_bindings(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "project_workspace_scope_mismatch"):
