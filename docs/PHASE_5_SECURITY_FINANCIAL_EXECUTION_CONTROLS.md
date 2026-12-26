@@ -42,3 +42,10 @@ All writes require bounded payloads, Idempotency-Key, request correlation, audit
 3. Add runtime enforcement and endpoint handlers in a separately tested slice. The schema alone does not make an endpoint live.
 4. Keep Production schema, Worker, billing, provider connections, and publishing unchanged until Staging E2E and separate owner-signed approval.
 5. PostgreSQL/pgvector adoption requires a separate dual-write, backfill, consistency, rollback, and cutover plan; do not silently create a parallel database.
+
+
+## Staging application and read-back — 2026-12-26
+
+Migration 0030 was applied to the Staging D1 database after CI run #51989053886 passed. Read-back confirms schema version 30, all existing tenant runtime-control rows have billing_kill_lock_enabled=1, EMP-023 is seeded with the documented least-privilege policy, and the trust-policy/signed-approval tables and guards exist. Production was not changed.
+
+This confirms the database layer only. JWT claim validation, billing control endpoints/enforcement, HMAC signing and approval consumption, and live WebSocket ticket handling are not represented as complete by this migration.
