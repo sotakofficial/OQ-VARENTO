@@ -592,6 +592,9 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     assert.ok(html.includes("manifestResponse=await fetch('/owner-app.webmanifest'"), name + ': install manifest diagnostic');
     assert.ok(html.includes('navigator.serviceWorker.ready'), name + ': service worker readiness diagnostic');
     assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
+    assert.match(html, /beforeinstallprompt/, name + ': install prompt event handling');
+    assert.match(html, /Chrome لم يرسل نافذة التثبيت التلقائي/, name + ': actionable install fallback');
+    assert.match(html, /href=\"\\/owner-app\\.webmanifest\"/, name + ': owner manifest is linked');
     assert.match(html, /توقف تشغيل الصوت قبل اكتمال الرد/, name + ': speech interruption feedback');
     assert.ok(html.includes('queue.push('), name + ': full reply speech chunking');
     assert.ok(html.includes('window.oqvInstallPrompt'), name + ': deferred install prompt');
