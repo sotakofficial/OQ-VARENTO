@@ -8,7 +8,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  const filesByTopic={
   wallet:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0025_repository_write_approval_consumption.sql","README.md"],
   trends:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","README.md"],
-  security:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0016_tenant_bound_auth_sessions.sql","migrations/0017_tenant_scoped_manager_and_ai_budget_triggers.sql"],
+  security:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","schema/current-d1-schema.sql","migrations/0016_tenant_bound_auth_sessions.sql","migrations/0017_tenant_scoped_manager_and_ai_budget_triggers.sql"],
   workspace:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","README.md"],
   agents:["cloudflare/worker-staging.js","tests/worker-runtime.test.mjs","migrations/0020_durable_agent_runtime_control_plane.sql","migrations/0022_owner_directives_for_managers_and_agents.sql","migrations/0026_backfill_legacy_agent_jobs_and_activate_specialists.sql","migrations/0027_backfill_task_descriptions_from_manager_assignments.sql"]
  };
@@ -20,12 +20,12 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
   if(!response.ok)continue;
   let content=await response.text();
   if(path==="cloudflare/worker-staging.js"){
-   const terms=topic==="security"?["ownerSession","userSession","/api/auth","/api/user","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
+   const terms=topic==="security"?["ownerSession","userSession","login_attempts","/api/auth/login","/api/user/auth/login","password_reset_codes","originAllowed","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
    const lower=content.toLowerCase(),snippets=[];
    for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-1100),Math.min(content.length,at+2300)));}
    content=snippets.join("\n\n--- source excerpt ---\n\n")||content.slice(0,12000);
   }else if(path==="tests/worker-runtime.test.mjs"&&content.length>18000){
-   const terms=topic==="security"?["auth","session","tenant","security"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
+   const terms=topic==="security"?["auth","session","tenant","security","login_attempts","password","rate limit","origin","401"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
    const lower=content.toLowerCase(),snippets=[];
    for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
    content=snippets.join("\n\n--- test excerpt ---\n\n")||content.slice(0,12000);
@@ -35,7 +35,7 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
- const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون اقتباساً حرفياً موجوداً داخل محتوى الملف المرفق. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
+ const systemPrompt="أنت مدقق أمني وهندسي دقيق داخل OQ VARENTO. راجع الأدلة المرفقة فقط مراجعة قراءة فقط، وأخرج كائن JSON صالحاً فقط دون Markdown أو نص قبله أو بعده، بالحقول: summary (ملخص عربي)، findings (مصفوفة حتى 6 عناصر)، acceptance_tests (مصفوفة نصوص)، limitations (مصفوفة نصوص). كل finding يجب أن يحتوي title وseverity (critical/high/medium/low/info) وstatus (confirmed/potential/false_positive) وevidence_path وevidence_excerpt وrecommendation وconfidence من 0 إلى 1. evidence_path يجب أن يطابق حرفياً أحد مسارات الأدلة المرفقة، والمقتطف يجب أن يكون اقتباساً حرفياً موجوداً داخل محتوى الملف المرفق. لا تعتبر اختباراً يثبت رفض 401 أو عزل tenant دليلاً على ثغرة؛ الاختبار الذي يثبت وجود حماية هو دليل على وجود الحماية. لا تستنتج غياب ميزة من عدم وجود اختبار لها. استخدم confirmed فقط إذا أثبت الكود مساراً خطراً مباشرة، وpotential فقط إذا كان هناك دليل مباشر على فجوة محتملة، وإلا ضع findings فارغة. لا تخترع مسارات أو أرقام أسطر أو سلوكاً لم تره. اختبارات القبول المقترحة توصيات مستقبلية وليست اختبارات تم تشغيلها؛ لا تخترع مسارات API غير موجودة ولا تقل إن الاختبار نجح. لا تدّع تشغيل اختبارات أو فحص سجلات حية. اذكر صراحة أن المراجعة ساكنة وأن التحقق الحي مطلوب.";
  const responseText=value=>{const content=value?.choices?.[0]?.message?.content;if(typeof content==="string")return content;if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:typeof part?.text==="string"?part.text:"").filter(Boolean).join("\n");if(content&&typeof content==="object"&&typeof content.text==="string")return content.text;if(typeof value?.response==="string")return value.response;if(typeof value==="string")return value;return ""};
  const parseJsonObject=value=>{
   const candidate=String(value||"").trim();
@@ -339,7 +339,7 @@ async function runScheduledJobs(env,tenant){
    const readOnlyRepositoryTask=!!repository&&isReadOnlyRepositoryTask(taskSpec);
    if(readOnlyRepositoryTask){
     const report=await executeGithubReadOnlyAudit(env,repository,{id:c.task_id,title:c.title,description:[c.description||"",managerBrief].filter(Boolean).join("\n\n")},agent,directiveContext);
-    const liveValidationRequired=/sandbox|عزل الشبكة|سيناريوهات الفشل/i.test(taskSpec);
+    const liveValidationRequired=report.live_validation_required===true||/sandbox|عزل الشبكة|سيناريوهات الفشل/i.test(taskSpec);
     const end=new Date().toISOString(),taskStatus=liveValidationRequired?"blocked":"done",jobError=liveValidationRequired?"live_sandbox_validation_required":null;
     await env.DB.batch([
      env.DB.prepare("UPDATE agent_runs SET status='succeeded',output_json=?,finished_at=? WHERE id=?").bind(JSON.stringify({execution_scope:"github_read_only_audit",report,live_validation_required:liveValidationRequired}),end,runId),
