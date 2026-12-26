@@ -50,8 +50,11 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE agent_runs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,agent_id TEXT NOT NULL,task_id TEXT);
           CREATE TABLE agent_jobs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,task_id TEXT NOT NULL);
           CREATE TABLE agent_job_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,job_id TEXT NOT NULL);
-          INSERT INTO tenants VALUES('tenant-a');
+          INSERT INTO tenants VALUES('tenant-a'),('tenant-b');
           INSERT INTO users VALUES('owner-a');
+          INSERT INTO projects VALUES('project-a','tenant-a'),('project-b','tenant-b');
+          INSERT INTO agents VALUES('employee-a','tenant-a'),('employee-b','tenant-b');
+          INSERT INTO manager_assignments VALUES('assignment-a','tenant-a','project-a','employee-a','queued');
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
             VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256"]',1);
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
@@ -88,6 +91,17 @@ class Migration0032Tests(unittest.TestCase):
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM global_kill_state").fetchone()[0], 1)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=32").fetchone()[0], 1)
+
+    def test_memory_and_assignment_writes_require_the_same_tenant_project_employee(self):
+        self.db.execute("INSERT INTO employee_memory_events(id,tenant_id,project_id,employee_agent_id) VALUES('mem-ok','tenant-a','project-a','employee-a')")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch"):
+            self.db.execute("INSERT INTO employee_memory_events(id,tenant_id,project_id,employee_agent_id) VALUES('mem-cross','tenant-a','project-a','employee-b')")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "manager_assignment_scope_mismatch"):
+            self.db.execute("INSERT INTO manager_assignments(id,tenant_id,project_id,employee_agent_id,status) VALUES('assignment-cross','tenant-a','project-b','employee-a','queued')")
+
+    def test_project_resources_cannot_cross_tenant_project_bindings(self):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "project_workspace_scope_mismatch"):
+            self.db.execute("INSERT INTO project_workspaces(id,tenant_id,project_id) VALUES('workspace-cross','tenant-a','project-b')")
 
 
 if __name__ == "__main__":
