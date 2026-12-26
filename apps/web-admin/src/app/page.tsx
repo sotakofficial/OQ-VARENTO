@@ -61,7 +61,7 @@ const featureStates: Array<{ name: string; state: FeatureState; detail: string }
 ];
 
 function StateBadge({ state }: { state: FeatureState }) {
-  return <span className={\`state-pill state-pill--\${state.toLowerCase()}\`}>{state}</span>;
+  return <span className={`state-pill state-pill--${state.toLowerCase()}`}>{state}</span>;
 }
 
 async function postOwnerAction(path: string, body: unknown): Promise<unknown> {
@@ -73,7 +73,7 @@ async function postOwnerAction(path: string, body: unknown): Promise<unknown> {
   });
   const payload = await response.json().catch(() => ({})) as { message?: string; error?: string };
   if (!response.ok) {
-    throw new Error(payload.message || payload.error || \`تعذر تنفيذ الطلب (HTTP \${response.status}).\`);
+    throw new Error(payload.message || payload.error || `تعذر تنفيذ الطلب (HTTP ${response.status}).`);
   }
   return payload;
 }
@@ -112,7 +112,7 @@ export default function OwnerAdminPage() {
 
   function appendAudit(actor: string, action: string, result: string) {
     setAudit((current) => [{
-      id: \`AUD-\${String(current.length + 1).padStart(4, "0")}\`,
+      id: `AUD-${String(current.length + 1).padStart(4, "0")}`,
       time: new Date().toISOString(),
       actor,
       action,
@@ -175,14 +175,14 @@ export default function OwnerAdminPage() {
       throw new Error("الاعتماد محظور: الموافقة منتهية أو الاختبارات لم تنجح.");
     }
     const endpoint = action === "approve" ? "approve" : action === "reject" ? "reject" : "modify";
-    await postOwnerAction(\`/api/v1/owner/approvals/\${encodeURIComponent(approval.id)}/\${endpoint}\`, {
+    await postOwnerAction(`/api/v1/owner/approvals/${encodeURIComponent(approval.id)}/${endpoint}`, {
       projectId: approval.projectId,
       repoUrl: approval.repoUrl,
       branch: approval.branch,
       commitSha: approval.commitSha,
       signature: approval.signature,
     });
-    appendAudit("OWNER", \`Approval \${action}\`, approval.id);
+    appendAudit("OWNER", `Approval ${action}`, approval.id);
     if (action !== "modify") setApprovals((current) => current.filter((item) => item.id !== approval.id));
   }
 
@@ -266,7 +266,7 @@ export default function OwnerAdminPage() {
           </div>
           <div className="chat-window" aria-live="polite">
             {messages.map((message, index) => (
-              <div className={\`chat-message chat-message--\${message.from}\`} key={index}>
+              <div className={`chat-message chat-message--${message.from}`} key={index}>
                 <span>{message.from === "director" ? "المدير التنفيذي" : "المالك"}</span>
                 <p>{message.text}</p>
               </div>
@@ -304,9 +304,9 @@ export default function OwnerAdminPage() {
           <div className="employee-list">
             {employees.map((employee) => (
               <div className="employee-row" key={employee.id}>
-                <span className={\`employee-dot employee-dot--\${employee.status.toLowerCase()}\`} />
+                <span className={`employee-dot employee-dot--${employee.status.toLowerCase()}`} />
                 <div><strong>{employee.id}</strong><small>{employee.role}</small></div>
-                <span className={\`employee-status employee-status--\${employee.status.toLowerCase()}\`}>{employee.status}</span>
+                <span className={`employee-status employee-status--${employee.status.toLowerCase()}`}>{employee.status}</span>
               </div>
             ))}
           </div>
