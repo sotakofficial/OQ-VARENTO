@@ -157,6 +157,8 @@ function mockUserExportEnv() {
         async all() {
           if (sql.includes('FROM tenant_memberships')) return { results: [{ tenant_id: 'tenant-user-a', role: 'member', created_at: '2026-12-01T00:00:00.000Z' }] };
           if (sql.includes('FROM conversation_messages')) return { results: [{ id: 'message-1', conversation_id: 'conversation-1', role: 'user', content_text: 'hello', modality: 'text' }] };
+          if (sql.includes('FROM user_personal_memories')) return { results: [{ id: 'memory-1', tenant_id: 'tenant-user-a', memory_text: 'أفضل الشرح بالعربية المصرية' }] };
+          if (sql.includes('FROM user_personal_tasks')) return { results: [{ id: 'task-1', tenant_id: 'tenant-user-a', title: 'My personal task' }] };
           if (sql.includes('FROM conversations')) return { results: [{ id: 'conversation-1', tenant_id: 'tenant-user-a', title: 'My conversation', status: 'active' }] };
           return { results: [] };
         },
@@ -622,9 +624,11 @@ test('authenticated users can export their own profile, memberships, conversatio
     assert.equal(data.memberships[0].tenant_id, 'tenant-user-a');
     assert.equal(data.conversations[0].id, 'conversation-1');
     assert.equal(data.messages[0].content_text, 'hello');
+    assert.equal(data.personal_memories[0].memory_text, 'أفضل الشرح بالعربية المصرية');
+    assert.equal(data.personal_tasks[0].title, 'My personal task');
     assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
     assert.ok(!JSON.stringify(data).includes('password_hash'));
-    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
+    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages|FROM user_personal_tasks|FROM user_personal_task_events|FROM user_personal_memories|FROM user_personal_memory_events/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
   }
 });
 
