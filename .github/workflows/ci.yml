@@ -51,7 +51,23 @@ jobs:
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
-        run: docker compose -f infra/docker/docker-compose.yml logs --no-color --tail=100 || true
+        run: |
+          docker compose -f infra/docker/docker-compose.yml logs --no-color --tail=100 || true
+          for service in web-user web-admin; do
+            container_id="$(docker compose -f infra/docker/docker-compose.yml ps -aq "$service" | head -n 1)"
+            if [ -n "$container_id" ]; then
+              echo "=== $service Docker health state ==="
+              docker inspect --format '{{json .State.Health}}' "$container_id" || true
+              echo "=== $service active Nginx listeners and routes ==="
+              docker compose -f infra/docker/docker-compose.yml exec -T "$service" nginx -T 2>&1 | grep -E 'listen|server_name|root|location' || true
+              echo "=== $service direct health endpoint probe ==="
+              case "$service" in
+                web-user) port=3000 ;;
+                web-admin) port=3001 ;;
+              esac
+              docker compose -f infra/docker/docker-compose.yml exec -T "$service" wget -S -O /dev/null "http://127.0.0.1:$port/health" 2>&1 || true
+            fi
+          done
       - name: Stop isolated local stack
         if: always()
         env:
