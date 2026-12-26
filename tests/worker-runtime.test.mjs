@@ -1760,6 +1760,17 @@ test('read-only task classifier honors no-code-change instructions without block
 });
 
 
+test('GitHub read-only audit never treats reasoning-only model metadata as report content', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ let input;
+ const env={SOURCE_COMMIT:"d".repeat(40),AI:{async run(model,request){input=request;return {choices:[{message:{content:null,reasoning:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED",reasoning_content:"PRIVATE_INTERNAL_REASONING_MUST_NOT_BE_STORED"}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-reasoning-only",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_report_too_short/);
+  assert.deepEqual(input.chat_template_kwargs,{enable_thinking:false,clear_thinking:true});
+ }finally{globalThis.fetch=originalFetch}
+});
+
 test('GitHub read-only audit preserves a useful narrative report when the model does not return JSON', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
  let calls=0;const narrative="# الملخص التنفيذي\nالمراجعة النصية تتضمن أدلة ومسارات وتوصيات قابلة للمراجعة. ".repeat(8);
