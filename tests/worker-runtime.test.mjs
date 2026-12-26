@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 
-const auditWorkerFixture=Array.from({length:30},()=>'export async function runScheduledJobs(){ const ownerSession="ownerSession"; const userSession="userSession"; const login_attempts="login_attempts"; const authRoute="/api/auth/login"; const userRoute="/api/user/auth/login"; const reset="password_reset_codes"; const originAllowed="originAllowed"; const tenant_id="tenant_id"; const permission="permission"; }').join("\n");
+const auditWorkerFixture=Array.from({length:300},()=>'export async function runScheduledJobs(){ const ownerSession="ownerSession"; const userSession="userSession"; const login_attempts="login_attempts"; const authRoute="/api/auth/login"; const userRoute="/api/user/auth/login"; const reset="password_reset_codes"; const originAllowed="originAllowed"; const tenant_id="tenant_id"; const permission="permission"; }').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
 async function mockAuditFetch(url){
  const value=String(url).includes("schema/current-d1-schema.sql")?auditSchemaFixture:String(url).includes("cloudflare/worker-staging.js")?auditWorkerFixture:"export const worker = true;";
