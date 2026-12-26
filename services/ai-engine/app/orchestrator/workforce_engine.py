@@ -244,7 +244,8 @@ class WorkforceEngine:
                         raise asyncio.CancelledError("WORKFORCE_KILL_SWITCH_ACTIVE")
                     if execution not in done:
                         execution.cancel()
-                        await asyncio.gather(execution, return_exceptions=True)
+                        kill_wait.cancel()
+                        await asyncio.gather(execution, kill_wait, return_exceptions=True)
                         raise TimeoutError("SANDBOX_TASK_TIMEOUT")
                     kill_wait.cancel()
                     await asyncio.gather(kill_wait, return_exceptions=True)
