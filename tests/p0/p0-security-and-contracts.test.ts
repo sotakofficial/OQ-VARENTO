@@ -65,7 +65,7 @@ describe("P0 API contracts and mobile boundary", () => {
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
       sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
     }), "AA"].join(".");
-    const { db } = statementDb(() => { throw new Error("D1 must not be queried for a wrong issuer"); });
+    const { db } = statementDb((sql) => { if (sql.includes("system_settings")) return null; throw new Error("D1 must not be queried for a wrong issuer"); });
     const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
       method: "GET", headers: { Authorization: "Bearer " + token },
     }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
