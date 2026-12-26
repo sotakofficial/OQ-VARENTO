@@ -37,7 +37,7 @@ const canonicalPayload = (value: { project_id: string; repo_url: string; branch:
 
 async function verifySignedApproval(env: P0Env, row: SignedApprovalRow, payload: string): Promise<boolean> {
   const secret = env.APPROVAL_HMAC_SECRET;
-  if (!secret || secret.length < 32 || row.signing_key_version.length < 1) {
+  if (!secret || secret.length < 32 || !env.APPROVAL_HMAC_KEY_VERSION || row.signing_key_version !== env.APPROVAL_HMAC_KEY_VERSION) {
     throw new P0PolicyError("approval_signing_key_unavailable", "The server approval-signing key is not configured.", 503);
   }
   if (row.signature_b64.length < 40 || row.signature_b64.length > 512) return false;
