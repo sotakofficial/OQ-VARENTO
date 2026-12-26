@@ -17,6 +17,7 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE tenants(id TEXT PRIMARY KEY);
           CREATE TABLE users(id TEXT PRIMARY KEY);
           CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL);
+          CREATE TABLE system_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
           CREATE TABLE auth_trust_policies(
             id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, session_surface TEXT NOT NULL,
             issuer TEXT NOT NULL, audience TEXT NOT NULL, allowed_algorithms_json TEXT NOT NULL,
@@ -78,6 +79,13 @@ class Migration0032Tests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT active FROM global_kill_state WHERE id=1").fetchone()[0], 0)
         names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertIn("owner_step_up_challenges", names)
+
+    def test_free_only_billing_policy_is_seeded_and_overwrites_permissive_values(self):
+        row = self.db.execute("SELECT value_json FROM system_settings WHERE key='billing_policy'").fetchone()
+        policy = json.loads(row[0])
+        self.assertEqual(policy["mode"], "free-only")
+        self.assertIs(policy["paid_services_allowed"], False)
+        self.assertIs(policy["automatic_upgrades_allowed"], False)
 
     def test_replay_and_audit_immutability_triggers_are_installed(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_nonce_and_full_commit_required"):
