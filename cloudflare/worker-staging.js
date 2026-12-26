@@ -269,9 +269,7 @@ export function isReadOnlyRepositoryTask(taskSpec){
 }
 async function runScheduledJobs(env,tenant){
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
- let globalKill;
- try{globalKill=await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first()}catch{return {skipped:true,reason:"global_kill_state_unavailable_fail_closed"}}
- if(Number(globalKill?.active)===1)return {skipped:true,reason:"global_kill_switch_active"};
+ if(await isGlobalKillSwitchActive(env))return {skipped:true,reason:"global_kill_switch_active_or_state_unavailable"};
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents,require_approval_for_external_actions FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
  if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
