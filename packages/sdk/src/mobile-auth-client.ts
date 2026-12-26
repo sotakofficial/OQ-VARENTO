@@ -1,3 +1,5 @@
+import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, type ApiMethod, type StepUpProof } from "./api-contracts";
+
 export type MobileFeatureStatus = "LIVE" | "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
 export type MobileRole = "user" | "owner";
 export type MobileEnvironment = "LIVE" | "SANDBOX_MOCK";
@@ -20,7 +22,7 @@ export interface MobileKeyValueStore {
   removeItem(key: string): Promise<void>;
 }
 export interface MobileHttpRequest {
-  method: "GET" | "POST" | "PATCH" | "DELETE";
+  method: ApiMethod;
   path: string;
   headers: Readonly<Record<string, string>>;
   body?: string;
@@ -38,9 +40,6 @@ export class MobileAuthError extends Error {
 }
 const USER_SCOPE: UserScope = Object.freeze({ role: "user", issuer: "oq-user-auth", audience: "oq-user-apps", storageNamespace: "oq:user:" });
 const OWNER_SCOPE: OwnerScope = Object.freeze({ role: "owner", issuer: "oq-owner-auth", audience: "oq-owner-apps", storageNamespace: "oq:owner:" });
-const OWNER_PREFIX = "/api/v1/owner/";
-const isOwnerPath = (path: string): boolean => path === "/api/v1/owner" || path.startsWith(OWNER_PREFIX);
-const safePath = (path: string): boolean => path.startsWith("/api/v1/") && !path.includes("..") && !path.includes("\\") && !path.includes("?") && !path.includes("#");
 const parseSession = (raw: string | null): MobileSession | null => {
   if (!raw) return null;
   try {
@@ -65,23 +64,17 @@ export class MobileAuthClient {
     const candidate = parseSession(await this.options.storage.getItem(this.sessionKey));
     if (!candidate) { this.session = null; return null; }
     this.assertSessionScope(candidate);
-    if (Date.parse(candidate.expiresAt) <= this.now()) {
-      await this.clearSession();
-      return null;
-    }
+    if (Date.parse(candidate.expiresAt) <= this.now()) { await this.clearSession(); return null; }
     this.session = candidate;
     return candidate;
   }
   async establishSandboxSession(subject: string): Promise<MobileSession> {
-    if (this.options.transport) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are available only when no backend transport is configured.");
+    if (this.options.transport) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are available only without a backend transport.");
     if (!subject.trim()) throw new MobileAuthError("SUBJECT_REQUIRED", "A non-empty subject is required.");
     const session: MobileSession = {
       accessToken: "sandbox." + this.scope.role + "." + subject.trim(),
-      issuer: this.scope.issuer,
-      audience: this.scope.audience,
-      subject: subject.trim(),
-      expiresAt: new Date(this.now() + 60 * 60 * 1000).toISOString(),
-      mfaVerified: false
+      issuer: this.scope.issuer, audience: this.scope.audience, subject: subject.trim(),
+      expiresAt: new Date(this.now() + 60 * 60 * 1000).toISOString(), mfaVerified: false
     };
     this.session = session;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
@@ -93,18 +86,16 @@ export class MobileAuthClient {
     this.session = session;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
   }
-  async clearSession(): Promise<void> {
-    this.session = null;
-    await this.options.storage.removeItem(this.sessionKey);
-  }
-  async request<T>(method: MobileHttpRequest["method"], path: string, body?: unknown): Promise<{ status: MobileFeatureStatus; data: T }> {
-    this.assertRoute(path);
-    if (!safePath(path)) throw new MobileAuthError("INVALID_API_PATH", "Only safe versioned API paths are accepted.");
-    const session = await this.requireSession();
-    if (this.scope.role === "owner" && this.requiresStepUp(path, method)) this.assertStepUp(session);
-    if (!this.options.transport) {
-      return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };
+  async clearSession(): Promise<void> { this.session = null; await this.options.storage.removeItem(this.sessionKey); }
+  async request<T>(method: ApiMethod, path: string, body?: unknown): Promise<{ status: MobileFeatureStatus; data: T }> {
+    try { assertApiPathForRole(this.scope.role, path); }
+    catch (error) {
+      const code = this.scope.role === "user" && path.startsWith("/api/v1/owner/") ? "USER_OWNER_ROUTE_FORBIDDEN" : "INVALID_API_PATH";
+      throw new MobileAuthError(code, error instanceof Error ? error.message : "API route rejected.");
     }
+    const session = await this.requireSession();
+    if (this.scope.role === "owner" && isStepUpProtectedOwnerRoute(method, path)) this.assertStepUp(session);
+    if (!this.options.transport) return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };
     const response = await this.options.transport({
       method, path,
       headers: { Authorization: "Bearer " + session.accessToken, "X-Auth-Issuer": this.scope.issuer, "X-Auth-Audience": this.scope.audience, "X-Client-Role": this.scope.role, "Content-Type": "application/json" },
@@ -113,39 +104,35 @@ export class MobileAuthClient {
     if (response.status < 200 || response.status >= 300) throw new MobileAuthError("API_REQUEST_FAILED", "The API request failed with status " + response.status + ".");
     return { status: "LIVE", data: response.body as T };
   }
-  async verifyStepUp(twoFactorProof: string): Promise<void> {
+  async verifyStepUp(proof: StepUpProof): Promise<void> {
     if (this.scope.role !== "owner") throw new MobileAuthError("OWNER_ONLY", "Step-up authentication is restricted to the owner application.");
-    if (!twoFactorProof.trim()) throw new MobileAuthError("STEP_UP_REQUIRED", "A valid second-factor proof is required.");
+    if (!this.options.transport) throw new MobileAuthError("LIVE_STEP_UP_REQUIRED", "A local or sample proof cannot verify owner 2FA. Configure the live server transport.");
+    this.validateStepUpProof(proof);
     const session = await this.requireSession();
-    if (!this.options.transport) {
-      const updated: MobileSession = { ...session, mfaVerified: true, stepUpVerifiedUntil: new Date(this.now() + 5 * 60 * 1000).toISOString() };
-      this.session = updated;
-      await this.options.storage.setItem(this.sessionKey, JSON.stringify(updated));
-      return;
-    }
     const response = await this.options.transport({
-      method: "POST", path: "/api/v1/owner/auth/step-up",
+      method: "POST", path: OWNER_API.stepUp,
       headers: { Authorization: "Bearer " + session.accessToken, "X-Auth-Issuer": this.scope.issuer, "X-Auth-Audience": this.scope.audience, "X-Client-Role": "owner", "Content-Type": "application/json" },
-      body: JSON.stringify({ proof: twoFactorProof })
+      body: JSON.stringify(proof)
     });
     if (response.status < 200 || response.status >= 300) throw new MobileAuthError("STEP_UP_REJECTED", "The server rejected the second-factor verification.");
     const result = response.body as { stepUpVerifiedUntil?: string };
-    const updated: MobileSession = { ...session, mfaVerified: true, ...(result.stepUpVerifiedUntil ? { stepUpVerifiedUntil: result.stepUpVerifiedUntil } : { stepUpVerifiedUntil: new Date(this.now() + 5 * 60 * 1000).toISOString() }) };
+    if (!result.stepUpVerifiedUntil || Date.parse(result.stepUpVerifiedUntil) <= this.now()) throw new MobileAuthError("STEP_UP_RESPONSE_INVALID", "The server did not return a valid step-up expiry.");
+    const updated: MobileSession = { ...session, mfaVerified: true, stepUpVerifiedUntil: result.stepUpVerifiedUntil };
     this.session = updated;
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(updated));
   }
-  private assertRoute(path: string): void {
-    if (this.scope.role === "user" && isOwnerPath(path)) throw new MobileAuthError("USER_OWNER_ROUTE_FORBIDDEN", "The user application cannot call owner API routes.");
-    if (this.scope.role === "owner" && path.startsWith("/api/v1/user/")) throw new MobileAuthError("OWNER_USER_ROUTE_FORBIDDEN", "The owner application cannot call user API routes.");
-    if (this.scope.role === "owner" && !isOwnerPath(path)) throw new MobileAuthError("OWNER_ROUTE_REQUIRED", "The owner application is restricted to owner API routes.");
-  }
-  private requiresStepUp(path: string, method: MobileHttpRequest["method"]): boolean {
-    if (method === "GET") return false;
-    return /\/approvals?(\/|$)|\/kill-switch(\/|$)|\/polic(y|ies)(\/|$)/i.test(path);
+  private validateStepUpProof(proof: StepUpProof): void {
+    if (proof.type === "totp") {
+      if (!/^\d{6,8}$/.test(proof.code)) throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A numeric TOTP code is required.");
+      return;
+    }
+    if (!proof.challengeId || !proof.credentialId || !proof.clientDataJSON || !proof.authenticatorData || !proof.signature) {
+      throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A complete WebAuthn assertion is required.");
+    }
   }
   private assertStepUp(session: MobileSession): void {
     if (!session.mfaVerified || !session.stepUpVerifiedUntil || Date.parse(session.stepUpVerifiedUntil) <= this.now()) {
-      throw new MobileAuthError("STEP_UP_REQUIRED", "A fresh owner Step-up 2FA verification is required for this action.");
+      throw new MobileAuthError("STEP_UP_REQUIRED", "A fresh server-verified owner Step-up 2FA verification is required.");
     }
   }
   private assertSessionScope(session: MobileSession): void {
