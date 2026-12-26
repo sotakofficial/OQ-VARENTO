@@ -78,3 +78,13 @@ Status labels are evidence-based: **partial** means some behavior exists but acc
 
 
 - **Memory schema compatibility:** PR #116 ensures chat remains functional before migration 0028 is installed, while memory CRUD reports a clear unavailable state instead of failing the chat. The 1,000-character UI limit is backed by a 4 KiB request-body limit.
+
+
+## LIVE-AI-01 — AI Live Studio (approved project scope)
+
+- Incorporate the user's AI livestream project as a first-class OQ VARENTO module, separate from Sotak.
+- Scope includes real-time creator sessions, AI presenter/co-host or digital character, live audience interaction, moderation/reporting, creator controls, and owner administration.
+- The module is **not implemented end-to-end** and must remain disabled until a genuine real-time media path passes device, reconnect, access-control, and multi-viewer acceptance.
+- Free-first is mandatory: do not enable Cloudflare Stream or any paid media/API provider without explicit approval. Document the limits of any peer-to-peer prototype; signaling alone is not media delivery.
+- Recordings/replays remain disabled until R2 or another approved storage path, retention, deletion, and access controls are operational.
+- Detailed scope and acceptance criteria: `docs/AI_LIVE_STUDIO.md`.
