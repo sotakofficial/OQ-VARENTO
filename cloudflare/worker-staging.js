@@ -35,21 +35,33 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
  }
  if(!evidence.length)throw new Error("github_read_evidence_unavailable");
  const prompt={task:{id:task.id,title:task.title,description:task.description||""},employee:{name:agent.name,role:agent.role},topic,repository:owner+"/"+repo,branch,commit_sha:commitSha,owner_directives:directiveContext||"",evidence};
- const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. اجعل الملخص مختصراً، ولا تتجاوز 6 نتائج. لا تخترع أدلة أو مسارات.";
- const responseText=value=>{const content=value?.choices?.[0]?.message?.content??value?.response??value;return typeof content==="string"?content:JSON.stringify(content??"")};
+ const systemPrompt="أنت مدقق هندسي داخل OQ VARENTO. نفّذ مراجعة قراءة فقط للأدلة المرفقة من مستودع عام ومثبت على commit محدد. لا تعدّل ملفات ولا تنشئ Pull Request ولا تدّع تشغيل اختبارات أو طلبات تشغيلية لم تُنفذ فعلياً. ميّز بوضوح بين ما يثبته المصدر وما يحتاج اختباراً حياً. أخرج JSON فقط بالشكل: {\"summary\":\"...\",\"findings\":[{\"severity\":\"critical|high|medium|low|info\",\"finding\":\"...\",\"evidence_path\":\"...\",\"evidence_excerpt\":\"...\",\"recommendation\":\"...\"}],\"acceptance_tests\":[\"...\"],\"limitations\":[\"...\"]}. اجعل الملخص مختصراً، ولا تتجاوز 4 نتائج. اجعل evidence_excerpt لكل نتيجة أقل من 240 حرفًا، وacceptance_tests وlimitations بحد أقصى 5 عناصر لكل قائمة. لا تخترع أدلة أو مسارات.";
+ const responseText=value=>{const content=value?.choices?.[0]?.message?.content??value?.response??value;if(typeof content==="string")return content;if(Array.isArray(content))return content.map(part=>typeof part==="string"?part:String(part?.text||"")).filter(Boolean).join("\n");return JSON.stringify(content??"")};
  const parseJsonObject=value=>{
   let candidate=String(value||"").trim();
   const tick=String.fromCharCode(96);
-  candidate=candidate.replace(new RegExp("^"+tick+tick+tick+"(?:json)?\\s*","i"),"").replace(new RegExp("\\s*"+tick+tick+tick+"\\s*$"),"");
-  const first=candidate.indexOf("{"),last=candidate.lastIndexOf("}");
-  if(first<0||last<first)return null;
-  try{return JSON.parse(candidate.slice(first,last+1))}catch{return null}
+  candidate=candidate.replace(new RegExp("^"+tick+tick+tick+"(?:json)?\\s*","i"),"").replace(new RegExp("\\s*"+tick+tick+tick+"\\s*$"),"").trim();
+  for(let start=0;start<candidate.length;start++){
+   if(candidate[start]!=="{")continue;
+   let depth=0,inString=false,escaped=false;
+   for(let i=start;i<candidate.length;i++){
+    const ch=candidate[i];
+    if(inString){if(escaped)escaped=false;else if(ch==="\\")escaped=true;else if(ch==='"')inString=false;continue}
+    if(ch==='"'){inString=true;continue}
+    if(ch==="{")depth++;
+    else if(ch==="}"){
+     depth--;
+     if(depth===0){try{const parsed=JSON.parse(candidate.slice(start,i+1));if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))return parsed}catch{}break}
+    }
+   }
+  }
+  return null
  };
- let raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:3200,temperature:0.1}));
+ let raw=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(prompt)}],max_tokens:4200,temperature:0.1}));
  let report=parseJsonObject(raw);
  if(!report){
-  const repairPrompt="حوّل النص التالي إلى كائن JSON صالح فقط، دون إضافة نتائج أو أدلة جديدة. حافظ على المفاتيح summary وfindings وacceptance_tests وlimitations.\\n\\n"+raw.slice(0,14000);
-  const repaired=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:"أنت مصلح JSON. أعد كائن JSON صالحاً فقط ولا تضف أي حقائق."},{role:"user",content:repairPrompt}],max_tokens:1800,temperature:0}));
+  const repairPrompt="استخرج تقريرًا واحدًا ككائن JSON صالح فقط من النص التالي، دون إضافة نتائج أو أدلة جديدة. لا تستخدم Markdown. حافظ على المفاتيح summary وfindings وacceptance_tests وlimitations، واجعل التقرير موجزًا: 4 نتائج كحد أقصى و5 اختبارات و5 قيود كحد أقصى.\\n\\n"+raw.slice(0,14000);
+  const repaired=responseText(await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:"أنت مصلح JSON. أعد كائن JSON صالحاً فقط ولا تضف أي حقائق."},{role:"user",content:repairPrompt}],max_tokens:2800,temperature:0}));
   report=parseJsonObject(repaired);
  }
  if(!report||typeof report.summary!=="string"||!Array.isArray(report.findings)||!Array.isArray(report.acceptance_tests)||!Array.isArray(report.limitations))throw new Error("github_read_audit_invalid_ai_report");
