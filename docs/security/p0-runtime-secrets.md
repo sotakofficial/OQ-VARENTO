@@ -43,7 +43,7 @@ npx wrangler secret put TOTP_ENCRYPTION_KEY --config wrangler.production.toml
 npx wrangler secret put APPROVAL_HMAC_SECRET --config wrangler.production.toml
 ```
 
-The approval-signing service must use the same environment-specific `APPROVAL_HMAC_SECRET` and key version. Never reuse the staging HMAC key in production.
+The approval-signing service must use the same environment-specific `APPROVAL_HMAC_SECRET` and key version. Never reuse the staging HMAC key in production. The JWT and HMAC secrets generated with `openssl rand -hex 32` are used as their literal UTF-8 hex strings; do not hex-decode them before signing or verification.
 
 ## Signed approval canonical payload
 
