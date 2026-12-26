@@ -34,17 +34,17 @@ export async function executeGithubReadOnlyAudit(env,connection,task,agent,direc
    continue;
   }
   if(path==="cloudflare/worker-staging.js"&&content.length<1000)throw new Error("github_read_source_truncated");
-  if(topic==="security"&&path==="cloudflare/worker-staging.js"&&(!/login_attempts/i.test(content)||!/ownerSession/i.test(content)||!/userSession/i.test(content)))throw new Error("github_read_auth_source_incomplete");
+  if(topic==="security"&&path==="cloudflare/worker-staging.js"&&(!/login_attempts/i.test(content)||!/ownerSession/i.test(content)||!/userSession/i.test(content)||!content.includes('if(u.pathname==="/api/auth/login"')||!content.includes('if(u.pathname==="/api/user/auth/login"')||!content.includes("SELECT COUNT(*) n FROM login_attempts")))throw new Error("github_read_auth_source_incomplete");
   if(topic==="security"&&path==="schema/current-d1-schema.sql"&&(!/login_attempts/i.test(content)||!/auth_sessions/i.test(content)))throw new Error("github_read_auth_schema_incomplete");
   if(path==="cloudflare/worker-staging.js"){
-   const terms=topic==="security"?["ownerSession","userSession","login_attempts","/api/auth/login","/api/user/auth/login","password_reset_codes","originAllowed","tenant_id","permission"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
+   const terms=topic==="security"?["const ownerSession=","const userSession=","if(u.pathname===\"/api/auth/login\"","if(u.pathname===\"/api/user/auth/login\"","if(u.pathname===\"/api/user/auth/register\"","if(u.pathname===\"/api/user/auth/verify-registration\"","SELECT COUNT(*) n FROM login_attempts","password_reset_codes","originAllowed()"]:topic==="wallet"?["treasury","wallet","payout","journal","payment"]:topic==="trends"?["trend","hashtag","challenge","discovery","content"]:topic==="workspace"?["userTasksToggle","/api/user/tasks","/api/user/chat","/app","ownerDashboard"]:["runScheduledJobs","manager_assignments","agent_jobs","executeGithubPullRequest","approvals"];
    const lower=content.toLowerCase(),snippets=[];
-   for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-1100),Math.min(content.length,at+2300)));}
+   for(const term of terms){const at=topic==="security"?lower.lastIndexOf(term.toLowerCase()):lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-1100),Math.min(content.length,at+2300)));}
    content=snippets.join("\n\n--- source excerpt ---\n\n")||content.slice(0,12000);
   }else if(path==="tests/worker-runtime.test.mjs"&&content.length>18000){
-   const terms=topic==="security"?["auth","session","tenant","security","login_attempts","password","rate limit","origin","401"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
+   const terms=topic==="security"?["incorrect passwords are rejected on both owner and user login APIs","session tenant isolation is enforced in source and persisted at login","user password reset rejects mismatched confirmation and invalid codes","owner login form","verify-registration"]:topic==="wallet"?["treasury","wallet","payout"]:topic==="trends"?["trend","hashtag","content"]:topic==="workspace"?["userTasksToggle","user tasks","workspace"]:["scheduled task runner","manager preflight","agent_jobs"];
    const lower=content.toLowerCase(),snippets=[];
-   for(const term of terms){const at=lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
+   for(const term of terms){const at=topic==="security"?lower.lastIndexOf(term.toLowerCase()):lower.indexOf(term.toLowerCase());if(at>=0)snippets.push(content.slice(Math.max(0,at-700),Math.min(content.length,at+1700)));}
    content=snippets.join("\n\n--- test excerpt ---\n\n")||content.slice(0,12000);
   }else if(content.length>14000)content=content.slice(0,14000);
   content=content.slice(0,72000-total);

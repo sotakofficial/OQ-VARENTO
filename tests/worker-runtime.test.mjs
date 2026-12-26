@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 
-const auditWorkerFixture=Array.from({length:300},()=>'export async function runScheduledJobs(){ const ownerSession="ownerSession"; const userSession="userSession"; const login_attempts="login_attempts"; const authRoute="/api/auth/login"; const userRoute="/api/user/auth/login"; const reset="password_reset_codes"; const originAllowed="originAllowed"; const tenant_id="tenant_id"; const permission="permission"; }').join("\n");
+const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
 async function mockAuditFetch(url){
  const value=String(url).includes("schema/current-d1-schema.sql")?auditSchemaFixture:String(url).includes("cloudflare/worker-staging.js")?auditWorkerFixture:"export const worker = true;";
@@ -1811,6 +1811,10 @@ test('GitHub read-only security audit includes auth rate-limit schema and gates 
   const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-auth-evidence",title:"مراجعة أمن تسجيل الدخول"},{name:"Security",role:"security_engineering"},"");
   const prompt=JSON.parse(aiRequests[0].messages[1].content);
   assert.ok(prompt.evidence.some(item=>item.path==="schema/current-d1-schema.sql"&&item.content.includes("CREATE TABLE login_attempts")));
+  const workerEvidence=prompt.evidence.find(item=>item.path==="cloudflare/worker-staging.js")?.content||"";
+  assert.ok(workerEvidence.includes('if(u.pathname==="/api/auth/login"'));
+  assert.ok(workerEvidence.includes('if(u.pathname==="/api/user/auth/login"'));
+  assert.ok(workerEvidence.includes("SELECT COUNT(*) n FROM login_attempts"));
   assert.ok(calls.some(url=>url.includes("schema/current-d1-schema.sql")));
   assert.equal(result.live_validation_required,true);
   assert.ok(result.evidence_paths.includes("schema/current-d1-schema.sql"));
