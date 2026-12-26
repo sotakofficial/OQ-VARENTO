@@ -1,7 +1,7 @@
 export type ModelFeatureState="LIVE"|"SANDBOX_MOCK"|"BETA_STAGING"|"LOCKED";
 export interface ModelCandidate { id:string; provider:string; paid:boolean; available:boolean; latencyMs:number; qualityScore:number; state:ModelFeatureState; }
 export interface RouterPolicy { billingKillLock?:boolean; allowPaidFallback?:boolean; approvedPaidModelIds?:readonly string[]; ownerApproval?:boolean; financialApproval?:boolean; }
-export interface ModelDecision { model:ModelCandidate; state:ModelFeatureState; reason:"FREE_MODEL_SELECTED"|"PAID_EXPLICITLY_APPROVED"; paidFallbackUsed:false; }
+export interface ModelDecision { model:ModelCandidate; state:ModelFeatureState; reason:"FREE_MODEL_SELECTED"|"PAID_EXPLICITLY_APPROVED"; paidFallbackUsed:boolean; }
 export class ModelRouterPolicyError extends Error { constructor(readonly code:string){super(code);this.name="ModelRouterPolicyError";} }
 export class SmartModelRouter {
  constructor(private readonly candidates:readonly ModelCandidate[]){}

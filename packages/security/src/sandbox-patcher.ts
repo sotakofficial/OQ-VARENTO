@@ -34,6 +34,7 @@ export class SandboxSecurityPatcher {
  async inspectAndPrepare(input:SecurityScanInput):Promise<SecurityScanResult>{
   validate(input);assertToolAllowed("EMP-023","security:evidence:read",input.employeeStatus??"BETA_STAGING");
   const findings=scan(input.files);
+  if(findings.length>0&&input.patch.length===0)throw Error("PATCH_CANDIDATES_REQUIRED_FOR_FINDINGS");
   if(!findings.length)return{state:"SANDBOX_MOCK",findings,branch:null,before:null,after:null,approvalRequestId:null,productionDeployment:"NOT_REQUESTED"};
   assertToolAllowed("EMP-023","security:patch:prepare",input.employeeStatus??"BETA_STAGING");
   const commands=["npm run typecheck","npm test","node --test tests/worker-runtime.test.mjs"];
