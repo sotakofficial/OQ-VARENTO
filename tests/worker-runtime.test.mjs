@@ -1761,6 +1761,27 @@ test('GitHub read-only audit rejects findings with excerpts absent from the cite
  }finally{globalThis.fetch=originalFetch}
 });
 
+test('GitHub read-only security audit includes auth rate-limit schema and gates completion on live validation', async () => {
+ const originalFetch=globalThis.fetch;const commit="a".repeat(40);const aiRequests=[];const calls=[];
+ globalThis.fetch=async(url,init)=>{calls.push(String(url));return {ok:true,status:200,async text(){return String(url).includes("schema/current-d1-schema.sql")?"CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER);":"export async function runScheduledJobs(){ return 'agent_jobs manager_assignments'; }"}}};
+ const report={summary:"المراجعة الساكنة لم تثبت ثغرة مؤكدة في الأدلة الحالية، ويجب إجراء تحقق حي قبل اعتماد تدفق الدخول.",findings:[],acceptance_tests:["اختبار حد محاولات الدخول الفاشلة لكل عنوان IP وبريد إلكتروني.","اختبار فصل محاولات التسجيل عن محاولات تسجيل الدخول."],limitations:["مراجعة مصدر ساكنة فقط؛ لم يتم اختبار تسجيل الدخول الحي."]};
+ const env={SOURCE_COMMIT:commit,AI:{async run(model,request){aiRequests.push(request);return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  const result=await executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-auth-evidence",title:"مراجعة أمن تسجيل الدخول"},{name:"Security",role:"security_engineering"},"");
+  const prompt=JSON.parse(aiRequests[0].messages[1].content);
+  assert.ok(prompt.evidence.some(item=>item.path==="schema/current-d1-schema.sql"&&item.content.includes("CREATE TABLE login_attempts")));
+  assert.ok(calls.some(url=>url.includes("schema/current-d1-schema.sql")));
+  assert.equal(result.live_validation_required,true);
+  assert.ok(result.evidence_paths.includes("schema/current-d1-schema.sql"));
+ }finally{globalThis.fetch=originalFetch}
+});
+
+test('scheduled read-only audit honors the report live-validation flag', async () => {
+ const source=await readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8");
+ assert.match(source,/const liveValidationRequired=report\.live_validation_required===true\|\|/);
+});
+
 test('GitHub read-only audit rejects empty or unusably short model output after one repair attempt', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
  let calls=0;const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){calls++;return {response:"no"}}}};
