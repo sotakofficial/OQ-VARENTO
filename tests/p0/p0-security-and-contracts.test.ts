@@ -59,6 +59,20 @@ describe("P0 API contracts and mobile boundary", () => {
     expect(() => assertApiPathForRole("user", "/api/v1/owner/security/scan")).toThrow();
   });
 
+  it("accepts only login tokens issued for the SDK realm and never trusts client-supplied MFA state", async () => {
+    const client = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
+    const session = await client.acceptLoginResponse({
+      accessToken: "signed.jwt.token", issuer: "oq-user-auth", audience: "oq-user-apps",
+      subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString(), mfaVerified: true
+    });
+    expect(session.mfaVerified).toBe(false);
+    const ownerClient = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore() });
+    await expect(ownerClient.acceptLoginResponse({
+      accessToken: "signed.jwt.token", issuer: "oq-user-auth", audience: "oq-user-apps",
+      subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString()
+    })).rejects.toMatchObject({ code: "SESSION_SCOPE_MISMATCH" });
+  });
+
   it("rejects a user-realm JWT on an owner route before touching D1", async () => {
     const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     const token = [encode({ alg: "HS256", typ: "JWT" }), encode({
