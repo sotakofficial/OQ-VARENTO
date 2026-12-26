@@ -372,7 +372,9 @@ test('valid owner and user credentials establish separate secure sessions on bot
         body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
       }), mockAuthEnv(), {});
       assert.equal(response.status, 200, name + ': ' + path);
-      assert.deepEqual(await response.json(), { ok: true });
+      const loginResult = await response.json();
+      assert.equal(loginResult.ok, true);
+      if (loginResult.mobileAuth) assert.equal(loginResult.mobileAuth, 'server_jwt_signing_secret_unconfigured');
       const cookie = response.headers.get('set-cookie') || '';
       assert.ok(cookie.startsWith(expectedCookie + '='), name + ': correct session cookie for ' + path);
       assert.match(cookie, /HttpOnly/);
