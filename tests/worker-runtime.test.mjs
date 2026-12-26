@@ -2198,3 +2198,8 @@ test("owner and personal tool catalog views remain separate and do not invent pr
   assert.match(ownerToolCatalogHtml, /api\/owner\/tools\/connections/);
   assert.match(personalToolCatalogHtml, /api\/user\/tools\/connections/);
 });
+
+test("owner global navigation exposes the protected tool catalog page", async () => {
+  const source = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
+  assert.ok(source.includes('<a href="/owner/tools">الأدوات والاتصالات</a>'));
+});
