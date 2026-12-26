@@ -142,7 +142,7 @@ async function decryptTotpSecret(ciphertext: string, env: P0Env): Promise<Uint8A
   try { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: decodeBase64Url(ivText) }, key, decodeBase64Url(dataText))); }
   catch { throw new P0PolicyError("totp_decryption_failed", "Stored TOTP credential could not be decrypted.", 503); }
 }
-async function verifyTotp(secret: Uint8Array, supplied: string, now = Date.now()): Promise<number | null> {
+export async function verifyTotp(secret: Uint8Array, supplied: string, now = Date.now()): Promise<number | null> {
   if (!/^\d{6,8}$/.test(supplied)) return null;
   const step = Math.floor(now / 30000);
   for (let offset = -1; offset <= 1; offset++) {
