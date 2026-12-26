@@ -18,8 +18,8 @@
   },
   "include": [
     "src/**/*.ts",
-    "cloudflare/src/**/*.ts",
     "tests/**/*.ts",
-    "packages/**/*.ts"
+    "packages/**/*.ts",
+    "cloudflare/src/**/*.ts"
   ]
 }

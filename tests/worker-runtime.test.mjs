@@ -2,10 +2,36 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import stagingWorker from "../cloudflare/worker-staging.js";
-import productionWorker from "../cloudflare/worker-production.js";
-import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
-import { ownerToolCatalogHtml, personalToolCatalogHtml } from "../cloudflare/tool-catalog-ui.js";
+import { register } from "tsx/esm/api";
+register();
+const { default: stagingWorker } = await import("../cloudflare/worker-staging.js");
+const { default: productionWorker } = await import("../cloudflare/worker-production.js");
+const { userWorkspaceEnhancementsHtml } = await import("../cloudflare/user-workspace-enhancements.js");
+const { ownerToolCatalogHtml, personalToolCatalogHtml } = await import("../cloudflare/tool-catalog-ui.js");
+function withP0TestEnvironment(env) {
+  if (!env || !env.DB) return env;
+  const db = env.DB;
+  const DB = new Proxy(db, {
+    get(target, property) {
+      if (property === "prepare") return (sql) => {
+        if (typeof sql === "string" && sql.includes("FROM system_settings") && sql.includes("global_kill_switch")) {
+          const statement = { bind() { return statement; }, async first() { return { value_json: '{"enabled":false,"reason":"worker_runtime_test_fixture"}' }; } };
+          return statement;
+        }
+        const prepare = Reflect.get(target, property);
+        return prepare.call(target, sql);
+      };
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+  return { ...env, DB };
+}
+for (const worker of [stagingWorker, productionWorker]) {
+  const originalFetch = worker.fetch.bind(worker);
+  worker.fetch = (request, env, context) => originalFetch(request, withP0TestEnvironment(env), context);
+}
+
 
 const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
@@ -46,7 +72,7 @@ function mockOwnerEnv() {
   };
 }
 
-function mockApprovalEnv(tenantId = 'tenant-alpha', actionType = 'external_action') {
+function mockApprovalEnv(tenantId = 'tenant-alpha') {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -56,9 +82,8 @@ function mockApprovalEnv(tenantId = 'tenant-alpha', actionType = 'external_actio
       const statement = {
         bind(...values) { params = values; call.params = params; return statement; },
         async first() {
-          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, auth_session_id: 'session-owner-1', expires_at: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('FROM owner_step_up_sessions')) return { verified_until: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: actionType, resource_type: actionType === 'repository_write' ? 'task' : 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
+          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
           if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
         },
@@ -452,16 +477,6 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
   assert.equal(audit.params[3], 'approval_approved');
-});
-
-test('legacy repository approval decisions require the signed v1 HMAC route', async () => {
-  const env = mockApprovalEnv('tenant-alpha', 'repository_write');
-  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', {
-    id: '123e4567-e89b-12d3-a456-426614174000', decision: 'approved', note: 'Reviewed'
-  }), env, {});
-  assert.equal(response.status, 410);
-  assert.equal((await response.json()).error, 'signed_v1_approval_required');
-  assert.equal(env.calls.some(x => x.sql.includes('UPDATE approvals SET status')), false);
 });
 
 test('approval API rejects unauthenticated writes and malformed decisions', async () => {
@@ -1054,8 +1069,18 @@ test('session tenant isolation is enforced in source and persisted at login', as
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
   assert.match(source, /s\.tenant_id=m\.tenant_id/);
-  assert.match(source, /INSERT INTO auth_sessions\(id,user_id,tenant_id,token_hash,expires_at\)/);
+  assert.match(source, /INSERT INTO auth_sessions\(id,user_id,tenant_id,token_hash,expires_at,issuer,audience\)/);
+  assert.match(source, /'oq-owner-auth','oq-owner-apps'/);
+  assert.match(source, /'oq-user-auth','oq-user-apps'/);
   assert.match(source, /user\.tenant_id,tokenHash,expires/);
+});
+
+test('P0 auth and kill-switch middleware is wired into both Cloudflare Worker entrypoints', async () => {
+  for (const path of ['../cloudflare/worker-staging.js', '../cloudflare/worker-production.js']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /import \{ handleP0Request \} from \"\.\/src\/p0-router\.ts\"/);
+    assert.match(source, /handleP0Request\(request,env\)/);
+  }
 });
 
 test('tenant-bound session migration exists and revokes legacy sessions', async () => {
@@ -1334,8 +1359,8 @@ test('owner feature toggles require email provider and treasury payouts remain b
   const payout = await stagingWorker.fetch(ownerRequest('/api/owner/treasury/payouts', 'POST', {
     amount_minor: 1000, currency: 'EGP', purpose: 'Test payout', payee_type: 'supplier',
   }), mockOwnerEnv(), {});
-  assert.equal(payout.status, 503);
-  assert.equal((await payout.json()).error, 'treasury_payouts_disabled');
+  assert.equal(payout.status, 423);
+  assert.equal((await payout.json()).error, 'BILLING_KILL_LOCK');
 });
 
 

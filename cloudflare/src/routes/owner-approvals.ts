@@ -1,136 +1,67 @@
-import { assertFreshOwnerStepUp, P0PolicyError, type AuthenticatedPrincipal, type P0Env } from "../middleware/policy-and-auth";
-import { assertProjectEmployeeMembership } from "../db/isolation-guards";
-
-type SignedApprovalRow = {
-  id: string;
-  approval_id: string;
-  project_id: string;
-  employee_agent_id: string;
-  repository_owner: string;
-  repository_name: string;
-  branch_name: string;
-  commit_sha: string;
-  expires_at: string;
-  signature_b64: string;
-  signing_key_version: string;
-  repo_url?: string;
-  nonce: string;
-  used_at: string | null;
-  consumed_at: string | null;
-  payload_sha256: string;
-};
-const enc = new TextEncoder();
-const base64 = (value: string): Uint8Array => {
-  const binary = atob(value);
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-};
-const sha256Hex = async (value: string): Promise<string> => {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value)));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-const canonicalPayload = (value: { project_id: string; repo_url: string; branch: string; commit_sha: string; expires_at: string }): string =>
-  JSON.stringify({
-    project_id: value.project_id,
-    repo_url: value.repo_url,
-    branch: value.branch,
-    commit_sha: value.commit_sha,
-    expires_at: value.expires_at,
-  });
-
-async function auditApprovalAttempt(env: P0Env, principal: AuthenticatedPrincipal, request: Request, approvalId: string | null, eventType: string, details: Record<string, unknown>): Promise<void> {
-  await env.DB.prepare(
-    "INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)"
-  ).bind(crypto.randomUUID(), principal.tenant_id, principal.id, eventType, "approval", approvalId, JSON.stringify({
-    request_id: request.headers.get("CF-Ray"), ...details,
-  })).run();
+import {authenticateRequest,requireFreshOwnerStepUp,type P0Env} from "../middleware/policy-and-auth";
+import type {Principal} from "../middleware/policy-and-auth";
+const enc=new TextEncoder();
+const b64=(s:string)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const constantTime=(a:Uint8Array,b:Uint8Array)=>{if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;};
+export async function hmacApprovalPayload(payload:string,keyText:string):Promise<Uint8Array>{
+ const key=await crypto.subtle.importKey("raw",enc.encode(keyText),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(payload)));
 }
-
-async function verifySignedApproval(env: P0Env, row: SignedApprovalRow, payload: string): Promise<boolean> {
-  const secret = env.APPROVAL_HMAC_SECRET;
-  if (!secret || secret.length < 32 || !env.APPROVAL_HMAC_KEY_VERSION || row.signing_key_version !== env.APPROVAL_HMAC_KEY_VERSION) {
-    throw new P0PolicyError("approval_signing_key_unavailable", "The server approval-signing key is not configured.", 503);
-  }
-  if (row.signature_b64.length < 40 || row.signature_b64.length > 512) return false;
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  let signature: Uint8Array;
-  try { signature = base64(row.signature_b64); } catch { return false; }
-  if (signature.length !== 32) return false;
-  const digest = await sha256Hex(payload);
-  if (digest !== row.payload_sha256.toLowerCase()) return false;
-  return crypto.subtle.verify("HMAC", key, signature, enc.encode(payload));
+export function validateSignedApprovalRecord(record:Record<string,unknown>,now=Date.now()):string|null{
+ if(record.used_at||record.consumed_at)return "APPROVAL_REPLAY_OR_ALREADY_DECIDED";
+ const expires=Date.parse(String(record.expires_at));if(!Number.isFinite(expires)||expires<=now)return "APPROVAL_EXPIRED";
+ if(!/^[a-f0-9]{40}$/i.test(String(record.commit_sha)))return "COMMIT_SHA_MUST_BE_40_HEX";
+ if(!/^[a-f0-9]{32}$/i.test(String(record.nonce||"")))return "APPROVAL_NONCE_INVALID";
+ return null;
 }
-
-export async function handleOwnerApprovalDecision(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
-  const url = new URL(request.url);
-  if (url.pathname !== "/api/v1/owner/approvals/decision") return null;
-  if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
-  await assertFreshOwnerStepUp(env, principal);
-  let body: Record<string, unknown>;
-  try { body = await request.json() as Record<string, unknown>; }
-  catch { return Response.json({ error: "invalid_json" }, { status: 400 }); }
-  const approvalId = String(body.approvalId || "");
-  const decision = String(body.decision || "").toLowerCase();
-  const projectId = String(body.projectId || "");
-  const repoUrl = String(body.repoUrl || "");
-  const branch = String(body.branch || "");
-  const commitSha = String(body.commitSha || "").toLowerCase();
-  const nonce = String(body.nonce || "");
-  const note = String(body.note || "");
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(approvalId) || !["approved", "rejected"].includes(decision)
-      || !/^[A-Za-z0-9_-]{1,128}$/.test(projectId) || !/^https:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoUrl)
-      || !/^[A-Za-z0-9._/-]{1,255}$/.test(branch) || !/^[a-f0-9]{40}$/.test(commitSha)
-      || !/^[A-Za-z0-9_-]{32,128}$/.test(nonce) || note.length > 500) {
-    return Response.json({ error: "invalid_signed_approval_decision" }, { status: 400 });
-  }
-  const row = await env.DB.prepare(
-    "SELECT id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,expires_at,signature_b64,signing_key_version,nonce,used_at,consumed_at,payload_sha256 FROM repository_signed_approvals WHERE tenant_id=? AND approval_id=? AND project_id=? LIMIT 1"
-  ).bind(principal.tenant_id, approvalId, projectId).first<SignedApprovalRow>();
-  if (!row) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_not_found", project_id: projectId });
-    return Response.json({ error: "signed_approval_not_found" }, { status: 404 });
-  }
-  if (row.used_at || row.consumed_at) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_replayed", signed_approval_id: row.id });
-    return Response.json({ error: "signed_approval_replayed" }, { status: 409 });
-  }
-  const expiry = Date.parse(row.expires_at);
-  if (!Number.isFinite(expiry) || expiry <= Date.now()) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_expired", signed_approval_id: row.id, expires_at: row.expires_at });
-    return Response.json({ error: "signed_approval_expired" }, { status: 410 });
-  }
-  const expectedRepoUrl = row.repo_url || ("https://github.com/" + row.repository_owner + "/" + row.repository_name);
-  if (row.project_id !== projectId || expectedRepoUrl !== repoUrl || branch !== row.branch_name || row.commit_sha.toLowerCase() !== commitSha || row.nonce !== nonce) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_binding_changed", project_id: projectId, repo_url: repoUrl, branch, commit_sha: commitSha });
-    return Response.json({ error: "signed_approval_binding_changed" }, { status: 409 });
-  }
-  const payload = canonicalPayload({ project_id: projectId, repo_url: expectedRepoUrl, branch, commit_sha: commitSha, expires_at: row.expires_at });
-  if (!(await verifySignedApproval(env, row, payload))) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_signature_invalid", signed_approval_id: row.id, commit_sha: commitSha });
-    return Response.json({ error: "signed_approval_signature_invalid" }, { status: 401 });
-  }
-  await assertProjectEmployeeMembership(env.DB, { tenant_id: principal.tenant_id, project_id: row.project_id, employee_id: row.employee_agent_id });
-
-  const now = new Date().toISOString();
-  const consume = await env.DB.prepare(
-    "UPDATE repository_signed_approvals SET used_at=?,consumed_at=? WHERE id=? AND tenant_id=? AND approval_id=? AND project_id=? AND branch_name=? AND commit_sha=? AND nonce=? AND used_at IS NULL AND consumed_at IS NULL AND expires_at>?"
-  ).bind(now, now, row.id, principal.tenant_id, approvalId, projectId, branch, commitSha, nonce, now).run();
-  if (consume.meta?.changes !== 1) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_replayed_or_expired", signed_approval_id: row.id, commit_sha: commitSha });
-    return Response.json({ error: "signed_approval_replayed_or_expired" }, { status: 409 });
-  }
-
-  const update = await env.DB.prepare(
-    "UPDATE approvals SET status=?,decided_by=?,decision_note=?,decided_at=?,consumed_at=? WHERE id=? AND tenant_id=? AND status='pending' AND consumed_at IS NULL"
-  ).bind(decision, principal.id, note || null, now, now, approvalId, principal.tenant_id).run();
-  if (update.meta?.changes !== 1) {
-    await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_rejected_after_signature_consumption", { reason: "approval_not_pending", signed_approval_id: row.id, commit_sha: commitSha });
-    return Response.json({ error: "approval_not_pending" }, { status: 409 });
-  }
-  await env.DB.prepare(
-    "INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)"
-  ).bind(crypto.randomUUID(), principal.tenant_id, principal.id, "owner_approval_" + decision, "approval", approvalId, JSON.stringify({ request_id: request.headers.get("CF-Ray"),
-    project_id: projectId, repo_url: repoUrl, branch, commit_sha: commitSha, expires_at: row.expires_at,
-    signed_approval_id: row.id, signing_key_version: row.signing_key_version, decision, note: note || null,
-  })).run();
-  return Response.json({ ok: true, approvalId, decision, commitSha, consumed: true, execution: "not_dispatched" }, { status: 200 });
+export async function verifyApprovalSignature(payload:string,signatureB64:string,keyText:string):Promise<boolean>{
+ if(!keyText||keyText.length<32)return false;
+ let supplied:Uint8Array;try{supplied=Uint8Array.from(atob(signatureB64),c=>c.charCodeAt(0));}catch{return false;}
+ const expected=await hmacApprovalPayload(payload,keyText);return constantTime(expected,supplied);
+}
+function canonical(v:{project_id:string;repo_url:string;branch:string;commit_sha:string;expires_at:string}):string{
+ return JSON.stringify({project_id:v.project_id,repo_url:v.repo_url,branch:v.branch,commit_sha:v.commit_sha.toLowerCase(),expires_at:v.expires_at});
+}
+function response(body:unknown,status=200):Response{return Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});}
+export async function handleOwnerApproval(request:Request,env:P0Env):Promise<Response>{
+ if(request.method!=="POST")return response({error:"METHOD_NOT_ALLOWED"},405);
+ let p:Principal;try{p=await authenticateRequest(request,env,"owner");await requireFreshOwnerStepUp(p,env);}catch(e){return response({error:String((e as Error).message||"AUTH_REJECTED")},401);}
+ let d:Record<string,unknown>;try{d=await request.json() as Record<string,unknown>;}catch{return response({error:"INVALID_JSON"},400);}
+ const id=String(d.id||""),decision=String(d.decision||"");
+ if(!/^[a-f0-9-]{16,64}$/i.test(id)||!["approved","rejected"].includes(decision))return response({error:"INVALID_DECISION"},400);
+ const row=await env.DB.prepare("SELECT s.id,s.approval_id,s.project_id,s.repository_owner,s.repository_name,s.branch_name,s.commit_sha,s.signature_b64,s.signature_algorithm,s.expires_at,s.used_at,s.nonce,s.repo_url,s.signing_key_version,a.status FROM repository_signed_approvals s JOIN approvals a ON a.id=s.approval_id AND a.tenant_id=s.tenant_id WHERE s.id=? AND s.tenant_id=?").bind(id,p.tenantId).first<Record<string,unknown>>();
+ if(!row){
+  const generic=await env.DB.prepare("SELECT id,action_type,status,requested_by FROM approvals WHERE id=? AND tenant_id=?").bind(id,p.tenantId).first<{id:string;action_type:string;status:string;requested_by:string}>();
+  if(!generic||generic.action_type!=="global_kill_switch_release")return response({error:"SIGNED_APPROVAL_NOT_FOUND"},404);
+  if(generic.status!=="pending")return response({error:"APPROVAL_NOT_PENDING"},409);
+  if(generic.requested_by===p.sub)return response({error:"DUAL_OWNER_APPROVAL_REQUIRED"},403);
+  const now=new Date().toISOString();
+  const changed=await env.DB.prepare("UPDATE approvals SET status='approved',decided_by=?,decided_at=?,decision_note=? WHERE id=? AND tenant_id=? AND status='pending'").bind(p.sub,now,String(d.note||"").slice(0,500),id,p.tenantId).run();
+  if(changed.meta.changes!==1)return response({error:"APPROVAL_DECISION_RACE"},409);
+  await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,'global_kill_switch_release_approved','system',?,?,?)").bind(crypto.randomUUID(),p.tenantId,p.sub,id,JSON.stringify({requested_by:generic.requested_by,approved_by:p.sub}),now).run();
+  await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,'global_kill_switch_release_approved','system',?,?,?)").bind(crypto.randomUUID(),p.tenantId,p.sub,id,JSON.stringify({requested_by:generic.requested_by,approved_by:p.sub}),now).run();
+  return response({ok:true,id,decision:"approved"});
+ }
+ if(row.status!=="pending")return response({error:"APPROVAL_REPLAY_OR_ALREADY_DECIDED"},409);
+ const validation=validateSignedApprovalRecord(row);if(validation)return response({error:validation},409);
+ const sha=String(row.commit_sha);if(String(row.signature_algorithm||"")!=="HMAC-SHA256")return response({error:"SIGNATURE_ALGORITHM_FORBIDDEN"},409);
+ if(!env.REPOSITORY_APPROVAL_HMAC_KEY||env.REPOSITORY_APPROVAL_HMAC_KEY.length<32)return response({error:"APPROVAL_SIGNING_KEY_NOT_CONFIGURED"},503);if(!env.REPOSITORY_APPROVAL_HMAC_KEY_VERSION||String(row.signing_key_version)!==env.REPOSITORY_APPROVAL_HMAC_KEY_VERSION)return response({error:"APPROVAL_SIGNING_KEY_VERSION_MISMATCH"},409);const nonce=String(row.nonce||"");if(!/^[a-f0-9]{32}$/i.test(nonce))return response({error:"APPROVAL_NONCE_INVALID"},409);const repoUrl="https://github.com/"+row.repository_owner+"/"+row.repository_name;if(String(row.repo_url||repoUrl)!==repoUrl)return response({error:"REPOSITORY_URL_SCOPE_MISMATCH"},409);
+ const projectScope=await env.DB.prepare("SELECT p.id FROM projects p JOIN project_repository_connections c ON c.project_id=p.id AND c.tenant_id=p.tenant_id WHERE p.id=? AND p.tenant_id=? AND c.repository_owner=? AND c.repository_name=? AND c.base_branch=? AND c.enabled=1").bind(row.project_id,p.tenantId,row.repository_owner,row.repository_name,row.branch_name).first();
+ if(!projectScope)return response({error:"APPROVAL_PROJECT_REPOSITORY_SCOPE_MISMATCH"},409);
+ const payload={project_id:String(row.project_id),repo_url:repoUrl,branch:String(row.branch_name),commit_sha:sha,expires_at:String(row.expires_at)};
+ if(!await verifyApprovalSignature(canonical(payload),String(row.signature_b64),env.REPOSITORY_APPROVAL_HMAC_KEY))return response({error:"SIGNATURE_INVALID"},409);
+ if(!env.GITHUB_TOKEN)return response({error:"GITHUB_TOKEN_REQUIRED"},503);
+ {
+  const current=await fetch("https://api.github.com/repos/"+row.repository_owner+"/"+row.repository_name+"/commits/"+encodeURIComponent(String(row.branch_name)),{headers:{Authorization:"Bearer "+env.GITHUB_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
+  if(!current.ok)return response({error:"REPOSITORY_REVISION_UNAVAILABLE"},503);
+  const commit=await current.json() as {sha?:string};if(String(commit.sha||"").toLowerCase()!==sha.toLowerCase())return response({error:"COMMIT_SHA_CHANGED"},409);
+ }
+ const now=new Date().toISOString();
+ const result=await env.DB.prepare("UPDATE repository_signed_approvals SET used_at=?,consumed_at=? WHERE id=? AND tenant_id=? AND used_at IS NULL AND consumed_at IS NULL AND nonce=? AND expires_at>? AND commit_sha=?").bind(now,now,id,p.tenantId,nonce,now,sha).run();
+ if(result.meta.changes!==1)return response({error:"APPROVAL_REPLAY_OR_SCOPE_CHANGED"},409);
+ const update=await env.DB.prepare("UPDATE approvals SET status=?,decided_by=?,decided_at=?,decision_note=? WHERE id=? AND tenant_id=? AND status='pending'").bind(decision==="approved"?"approved":"rejected",p.sub,now,String(d.note||"").slice(0,500),row.approval_id,p.tenantId).run();
+ await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),p.tenantId,p.sub,"signed_repository_approval_"+decision,"approval",row.approval_id,JSON.stringify({signed_approval_id:id,project_id:row.project_id,repo_url:repoUrl,branch:row.branch_name,commit_sha:sha,nonce,used_at:now,approval_update_changes:update.meta.changes}),now).run();
+ await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),p.tenantId,p.sub,"signed_repository_approval_"+decision,"approval",row.approval_id,JSON.stringify({signed_approval_id:id,project_id:row.project_id,repo_url:repoUrl,branch:row.branch_name,commit_sha:sha,nonce,used_at:now,approval_update_changes:update.meta.changes}),now).run();
+ if(update.meta.changes!==1)return response({error:"APPROVAL_DECISION_RACE"},409);
+ return response({ok:true,id:String(row.approval_id),decision,used_at:now});
 }

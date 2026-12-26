@@ -36,7 +36,7 @@ export default function App() {
     catch (error) { Alert.alert("تعذر", error instanceof Error ? error.message : "خطأ"); }
   }
   async function verifyStepUp() {
-    try { await auth.establishSandboxSession("owner-mobile-demo"); await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]); }
+    try { await auth.establishSandboxSession("owner-mobile-demo"); await auth.verifyStepUp({ kind: "totp", code: twoFactor }); setStepUp(true); setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]); }
     catch (error) { Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
   async function sendCommand() {
@@ -55,14 +55,14 @@ export default function App() {
       return;
     }
     try {
-      await auth.request("POST", "/api/v1/owner/approvals/decision", { approvalId: id, decision, commit_sha: target.commit_sha, expires_at: target.expires_at });
+      await auth.request("POST", "/api/v1/owner/approvals/decision", { id, decision: decision.toLowerCase(), commit_sha: target.commit_sha, expires_at: target.expires_at });
     } catch (error) { Alert.alert("رفض العملية", error instanceof Error ? error.message : "تعذر تنفيذ القرار."); return; }
     setApprovals((items) => items.map((item) => item.id === id ? { ...item, status: decision } : item));
     setAudit((items) => ["APPROVAL_DECISION_" + decision + ":" + id + ":" + target.commit_sha, ...items]);
   }
   async function triggerKillSwitch() {
     if (!stepUp) { Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل تفعيل Kill Switch."); return; }
-    try { await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, reason: "owner_mobile_emergency" }); }
+    try { await auth.request("POST", "/api/v1/owner/kill-switch", { enabled: true, reason: "owner_mobile_emergency" }); }
     catch (error) { Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب."); return; }
     setKillActive(true);
     setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:queues=paused;employees=stopped;status=SANDBOX_MOCK", ...items]);

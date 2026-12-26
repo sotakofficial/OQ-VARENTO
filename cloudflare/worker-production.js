@@ -1,3 +1,4 @@
+import { handleP0Request } from "./src/p0-router.ts";
 
 async function loadOwnerDirectives(env,tenant,scope){
  const q=await env.DB.prepare("SELECT directive_text FROM owner_directives WHERE tenant_id=? AND status='active' AND (scope='all_staff' OR ?='all' OR scope=?) ORDER BY priority ASC,created_at ASC LIMIT 30").bind(tenant,scope,scope).all();
@@ -60,14 +61,26 @@ export async function pollGithubPullRequestChecks(env,tenant){
 }
 
 async function runScheduledJobs(env,tenant){
+ const assertDispatchAllowed=async()=>{
+   const kvStop=await env.GLOBAL_KILL_SWITCH?.get("enabled");
+  const row=await env.DB.prepare("SELECT value_json FROM system_settings WHERE key=?").bind("global_kill_switch").first();
+  let stopped=kvStop==="true";try{stopped=stopped||!row||JSON.parse(row.value_json||"{}").enabled!==false;}catch{stopped=true;}
+  const runtime=await env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
+  if(stopped||!runtime||Number(runtime.kill_switch_enabled)!==0)throw new Error("GLOBAL_KILL_SWITCH_ENABLED");
+ };
+ const kvStop=await env.GLOBAL_KILL_SWITCH?.get("enabled");
+ const globalRow=await env.DB.prepare("SELECT value_json FROM system_settings WHERE key=?").bind("global_kill_switch").first();
+ let globalStopEnabled=kvStop==="true";try{globalStopEnabled=globalStopEnabled||!globalRow||JSON.parse(globalRow.value_json||"{}").enabled!==false;}catch{globalStopEnabled=true;}
+ if(globalStopEnabled)return {skipped:true,reason:"global_kill_switch_enabled"};
  const now=new Date().toISOString(),workerId=crypto.randomUUID();
  const controls=await env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?").bind(tenant).first();
  if(!controls||Number(controls.kill_switch_enabled)!==0||!env.AI)return {skipped:true,reason:"disabled_or_unconfigured"};
- if(env.GITHUB_TOKEN)await pollGithubPullRequestChecks(env,tenant);
+ if(env.GITHUB_TOKEN){await assertDispatchAllowed();await pollGithubPullRequestChecks(env,tenant);await assertDispatchAllowed();}
  await env.DB.prepare("UPDATE agent_jobs SET status=CASE WHEN attempt_count>=max_attempts THEN 'failed' ELSE 'queued' END,worker_id=NULL,lease_expires_at=NULL,next_attempt_at=NULL,last_error_code='lease_expired',updated_at=? WHERE tenant_id=? AND status='running' AND lease_expires_at<?").bind(now,tenant,now).run();
  await env.DB.prepare("UPDATE tasks SET status=CASE WHEN EXISTS(SELECT 1 FROM agent_jobs j WHERE j.tenant_id=tasks.tenant_id AND j.task_id=tasks.id AND j.status='failed') THEN 'failed' ELSE 'queued' END,updated_at=? WHERE tenant_id=? AND status='running' AND id IN (SELECT task_id FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','failed') AND last_error_code='lease_expired')").bind(now,tenant,tenant).run();
  let processed=0;
  for(let n=0;n<Number(controls.max_parallel_agents||1);n++){
+  await assertDispatchAllowed();
   const c=await env.DB.prepare("SELECT j.id job_id,j.task_id,j.attempt_count,j.max_attempts,t.title,t.description,t.priority,t.agent_id FROM agent_jobs j JOIN tasks t ON t.id=j.task_id WHERE j.tenant_id=? AND j.status IN ('queued','scheduled') AND t.status IN ('queued','pending') AND (j.next_attempt_at IS NULL OR j.next_attempt_at<=?) AND (j.scheduled_at IS NULL OR j.scheduled_at<=?) ORDER BY j.priority DESC,t.created_at ASC LIMIT 1").bind(tenant,now,now).first();
   if(!c)break;
   const lease=new Date(Date.now()+5*60*1000).toISOString();
@@ -97,10 +110,11 @@ async function runScheduledJobs(env,tenant){
   try{
    const directiveScope=String(agent.role||"").toLowerCase().includes("manager")?"all_managers":"all_agents";
    const directiveContext=await loadOwnerDirectives(env,tenant,directiveScope);
-   const out=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
+   const out=await assertDispatchAllowed();await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
     {role:"system",content:"أنت وكيل متخصص في OQ VARENTO. حلل المهمة وأنتج خطة تنفيذ دقيقة بالعربية تشمل الملخص والخطوات والاعتماديات والمخاطر ومعايير القبول. لا تدّع تنفيذ تعديل ملفات أو نشر أو إجراء خارجي دون أداة فعلية. أوقف المهمة عند الحاجة إلى صلاحية أو موافقة غير متاحة."+(directiveContext?"\n\nتعليمات المالك الملزمة لهذه الفئة، التزم بها ما لم تتعارض مع الأمان أو القانون أو صلاحيات النظام:\n"+directiveContext:"")},
     {role:"user",content:"الموظف: "+agent.name+" ("+agent.role+"). المهمة: "+c.title+". التفاصيل: "+(c.description||"غير محددة")}
    ],max_tokens:1800,temperature:0.2});
+   await assertDispatchAllowed();
    const answer=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();
    if(!answer)throw new Error("empty_model_response");
    const end=new Date().toISOString();
@@ -113,7 +127,18 @@ async function runScheduledJobs(env,tenant){
    ]);
    processed++;
   }catch(e){
-   const end=new Date().toISOString(),err=String(e?.message||"inference_failed").slice(0,120),retry=Number(c.attempt_count)+1<Number(c.max_attempts);
+   const end=new Date().toISOString(),err=String(e?.message||"inference_failed").slice(0,120);
+   if(err==="GLOBAL_KILL_SWITCH_ENABLED"){
+    await env.DB.batch([
+     env.DB.prepare("UPDATE agent_runs SET status='cancelled',error_code='global_kill_switch_enabled',finished_at=? WHERE id=? AND status='running'").bind(end,runId),
+     env.DB.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE id=? AND tenant_id=? AND status='running'").bind(end,c.task_id,tenant),
+     env.DB.prepare("UPDATE agent_jobs SET status='cancelled',worker_id=NULL,lease_expires_at=NULL,last_error_code='global_kill_switch_enabled',updated_at=? WHERE id=? AND tenant_id=? AND status='running'").bind(end,c.job_id,tenant),
+     env.DB.prepare("UPDATE manager_assignments SET status='cancelled',updated_at=? WHERE task_id=? AND tenant_id=? AND status='running'").bind(end,c.task_id,tenant),
+     env.DB.prepare("INSERT INTO agent_job_events(id,tenant_id,job_id,event_type,payload_json) VALUES(?,?,?,'cancelled_by_global_kill_switch',?)").bind(crypto.randomUUID(),tenant,c.job_id,JSON.stringify({run_id:runId}))
+    ]);
+    break;
+   }
+   const retry=Number(c.attempt_count)+1<Number(c.max_attempts);
    await env.DB.batch([
     env.DB.prepare("UPDATE agent_runs SET status='failed',error_code=?,finished_at=? WHERE id=?").bind(err,end,runId),
     env.DB.prepare("UPDATE tasks SET status=?,updated_at=? WHERE id=? AND tenant_id=?").bind(retry?"queued":"failed",end,c.task_id,tenant),
@@ -128,6 +153,7 @@ async function runScheduledJobs(env,tenant){
 export default {async fetch(request,env){
 const u=new URL(request.url),isPublicIndexHost=u.hostname==="oqvarento.eu.org",isPublicIndexPage=isPublicIndexHost&&(u.pathname==="/"||u.pathname==="/plans"),sec={"x-robots-tag":isPublicIndexPage?"index, follow":"noindex, nofollow, noarchive","x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"strict-origin-when-cross-origin","strict-transport-security":"max-age=31536000","permissions-policy":"camera=(self), microphone=(self), geolocation=()","x-permitted-cross-domain-policies":"none","cache-control":"no-store","content-security-policy":"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"};
 try{
+const p0Response=await handleP0Request(request,env);if(p0Response)return p0Response;
 if(u.pathname==="/robots.txt")return new Response(isPublicIndexHost?"User-agent: *\nAllow: /\nDisallow: /owner\nDisallow: /api/\nDisallow: /app\nSitemap: https://oqvarento.eu.org/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{...sec,"content-type":"text/plain; charset=utf-8"}});
 if(u.pathname==="/sitemap.xml"){const xml=isPublicIndexHost?"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://oqvarento.eu.org/</loc></url><url><loc>https://oqvarento.eu.org/plans</loc></url></urlset>":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>";return new Response(xml,{headers:{...sec,"content-type":"application/xml; charset=utf-8"}});}
 
@@ -168,7 +194,7 @@ if(u.pathname==="/api/auth/bootstrap"&&request.method==="POST"){
    env.DB.prepare("UPDATE owner_bootstrap_tokens SET used_at=? WHERE id='owner-bootstrap-once' AND token_hash=? AND used_at IS NULL AND expires_at>?").bind(usedMarker,tokenHash,now),
    env.DB.prepare("INSERT INTO users(id,email,display_name,status,password_hash) SELECT ?,?,?,'active',? WHERE EXISTS(SELECT 1 FROM owner_bootstrap_tokens WHERE id='owner-bootstrap-once' AND token_hash=? AND used_at=?)").bind(userId,email,name,passwordHash,tokenHash,usedMarker),
    env.DB.prepare("INSERT INTO tenant_memberships(tenant_id,user_id,role) SELECT 'oqv-primary',?,'owner' WHERE EXISTS(SELECT 1 FROM users WHERE id=?)").bind(userId,userId),
-   env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) SELECT ?,?,'oqv-primary',?,? WHERE EXISTS(SELECT 1 FROM tenant_memberships WHERE tenant_id='oqv-primary' AND user_id=?)").bind(sessionId,userId,sessionHash,expires,userId),
+   env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) SELECT ?,?,'oqv-primary',?,?,'oq-owner-auth','oq-owner-apps' WHERE EXISTS(SELECT 1 FROM tenant_memberships WHERE tenant_id='oqv-primary' AND user_id=?)").bind(sessionId,userId,sessionHash,expires,userId),
    env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) SELECT ?,'oqv-primary',?,'owner_bootstrap_completed','user',?,'{}' WHERE EXISTS(SELECT 1 FROM tenant_memberships WHERE tenant_id='oqv-primary' AND user_id=?)").bind(crypto.randomUUID(),userId,userId,userId),
    env.DB.prepare("UPDATE feature_flags SET enabled=1,mode='active',notes='Owner authentication initialized in production' WHERE key='owner_authentication' AND EXISTS(SELECT 1 FROM tenant_memberships WHERE tenant_id='oqv-primary' AND role='owner')"),
    env.DB.prepare("UPDATE feature_flags SET enabled=1,mode='active',notes='Owner dashboard active in production' WHERE key='owner_dashboard' AND EXISTS(SELECT 1 FROM tenant_memberships WHERE tenant_id='oqv-primary' AND role='owner')")
@@ -188,7 +214,7 @@ if(u.pathname==="/api/auth/login"&&request.method==="POST"){
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,'oqv-primary',?,?)").bind(crypto.randomUUID(),user.id,tokenHash,expires),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
+ await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,'oqv-primary',?,?,'oq-owner-auth','oq-owner-apps')").bind(crypto.randomUUID(),user.id,tokenHash,expires),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
  return Response.json({ok:true},{headers:{...sec,"set-cookie":sessionCookie(token)}});
 }
 if(u.pathname==="/api/auth/change-password"&&request.method==="POST"){
@@ -292,7 +318,7 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  await env.DB.prepare("INSERT INTO login_attempts(id,ip_hash,attempted_at,success) VALUES(?,?,?,?)").bind(crypto.randomUUID(),ipHash,now,ok?1:0).run();
  if(!ok)return Response.json({error:"invalid_credentials"},{status:401,headers:sec});
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString();
- await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),user.id,user.tenant_id,tokenHash,expires).run();
+ await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,?,?,?,'oq-user-auth','oq-user-apps')").bind(crypto.randomUUID(),user.id,user.tenant_id,tokenHash,expires).run();
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
  return Response.json({ok:true},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }

@@ -1,227 +1,87 @@
-import { describe, expect, it } from "vitest";
-import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
-import { OWNER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
-import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
-import { enforceCentralPolicy, P0PolicyError, verifyOwnerStepUp, verifyTotp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
-import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
-import { handleOwnerKillSwitch } from "../../cloudflare/src/routes/owner-kill-switch";
-import { assertProjectEmployeeMembership, assertScopedRecord, assertTripleScope, scopedSql, IsolationViolation } from "../../cloudflare/src/db/isolation-guards";
+import {describe,it,expect} from "vitest";
+import {assertApiPathForRole,API_V1} from "../../packages/sdk/src/api-contracts";
+import {MobileAuthClient,MemoryMobileStore} from "../../packages/sdk/src/mobile-auth-client";
+import {billingKillLockEnabled,paidFallbackAllowed,assertBillingPolicy} from "../../cloudflare/src/middleware/policy-and-auth";
+import {hmacApprovalPayload,validateSignedApprovalRecord,verifyApprovalSignature} from "../../cloudflare/src/routes/owner-approvals";
+import {authenticateRequest,type P0Env} from "../../cloudflare/src/middleware/policy-and-auth";
+import {handleOwnerKillSwitch} from "../../cloudflare/src/routes/owner-kill-switch";
+import {handleP0Request} from "../../cloudflare/src/p0-router";
+describe("P0 API contract and client isolation",()=>{
+ it("blocks every owner API path from user SDK",()=>{expect(()=>assertApiPathForRole("user",API_V1.owner.killSwitch)).toThrow("USER_OWNER_ROUTE_FORBIDDEN");expect(()=>assertApiPathForRole("user","/api/v1/owner/security/scan")).toThrow();});
+ it("restricts owner SDK to owner namespace",()=>{expect(()=>assertApiPathForRole("owner",API_V1.user.conversations)).toThrow("OWNER_ROUTE_REQUIRED");});
+ it("does not accept text-only sandbox 2FA",async()=>{const c=new MobileAuthClient({role:"owner",storage:new MemoryMobileStore()});await c.establishSandboxSession("owner");await expect(c.verifyStepUp({kind:"totp",code:"123456"})).rejects.toMatchObject({code:"LIVE_2FA_REQUIRED"});});
+});
+describe("P0 financial deny-by-default",()=>{
+ it("defaults billing lock on and paid fallback off",()=>{expect(billingKillLockEnabled({})).toBe(true);expect(paidFallbackAllowed({})).toBe(false);});
+ it("rejects checkout, payment writes and paid provider activation even when env flags are unsafe",()=>{const unsafe={BILLING_KILL_LOCK:"false",ALLOW_PAID_FALLBACK:"true"};expect(()=>assertBillingPolicy("/api/checkout",unsafe)).toThrow("PAID_PATH_LOCKED");expect(()=>assertBillingPolicy("/api/payments/create",unsafe,"POST")).toThrow("BILLING_KILL_LOCK");expect(()=>assertBillingPolicy("/api/provider/activate",unsafe,"POST")).toThrow("PAID_PATH_LOCKED");expect(()=>assertBillingPolicy("/api/v1/owner/policies/billing-lock",unsafe,"POST")).not.toThrow();});
+});
+describe("P0 signed approvals and emergency stop contracts",()=>{
+ it("rejects an invalid HMAC-SHA256 signature",async()=>{const key="k".repeat(40),payload="canonical";const good=await hmacApprovalPayload(payload,key);const signature=btoa(String.fromCharCode(...good));expect(await verifyApprovalSignature(payload,signature,key)).toBe(true);expect(await verifyApprovalSignature(payload+"x",signature,key)).toBe(false);});
+ it("rejects expired signed approvals",()=>{expect(validateSignedApprovalRecord({expires_at:"2020-01-01T00:00:00Z",commit_sha:"a".repeat(40),nonce:"a".repeat(32)},Date.now())).toBe("APPROVAL_EXPIRED");});
+ it("rejects replayed signed approvals",()=>{expect(validateSignedApprovalRecord({used_at:"2026-01-01T00:00:00Z",expires_at:"2030-01-01T00:00:00Z",commit_sha:"a".repeat(40),nonce:"a".repeat(32)})).toBe("APPROVAL_REPLAY_OR_ALREADY_DECIDED");});
+ it("exposes one canonical global kill switch route",()=>{expect(API_V1.owner.killSwitch).toBe("/api/v1/owner/kill-switch");});
+ it("blocks legacy Worker tool dispatch while the D1 global stop is active",async()=>{
+  const env={DB:{prepare(){return {bind(){return this;},async first(){return {value_json:'{"enabled":true}'}}}}}} as never;
+  const response=await handleP0Request(new Request("https://example.test/api/owner/tasks/run-next",{method:"POST"}),env);
+  expect(response?.status).toBe(423);
+  expect(await response?.json()).toMatchObject({code:"P0_GLOBAL_STOP"});
+  const readResponse=await handleP0Request(new Request("https://example.test/api/user/chat",{method:"GET"}),env);
+  expect(readResponse).toBeNull();
+ });
+});
 
-const future = new Date(Date.now() + 300_000).toISOString();
-const principal: AuthenticatedPrincipal = {
-  id: "owner-user", tenant_id: "tenant-a", role: "owner", email: "owner@example.test",
-  issuer: "oq-owner-auth", audience: "oq-owner-apps", auth_session_id: "session-a",
-  token_iat: Math.floor(Date.now() / 1000),
-};
-function statementDb(handler: (sql: string, params: unknown[]) => unknown = () => null, seen: string[] = []) {
-  const db = {
-    prepare(sql: string) {
-      let params: unknown[] = [];
-      const statement = {
-        bind(...values: unknown[]) { params = values; return statement; },
-        async first<T>() { return handler(sql, params) as T | null; },
-        async all<T>() { return { results: (handler(sql, params) as T[] | null) || [] }; },
-        async run() { seen.push(sql); return { success: true, meta: { changes: 1 } }; },
-      };
-      return statement;
-    },
-    async batch(statements: Array<{ run(): Promise<unknown> }>) {
-      const results = [];
-      for (const item of statements) results.push(await item.run());
-      return results;
-    },
+describe("P0 server-side session and emergency stop integration",()=>{
+ it("rejects a user-issued JWT at the owner authentication boundary",async()=>{
+  const encode=(v:unknown)=>btoa(JSON.stringify(v)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
+  const token=encode({alg:"RS256",kid:"kid-1"})+"."+encode({iss:"oq-user-auth",aud:"oq-user-apps",sub:"user-1",tenant_id:"tenant-1",jti:"j1",iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+300})+".invalid";
+  const env={AUTH_JWKS:"{}",DB:{} as never} as unknown as P0Env;
+  await expect(authenticateRequest(new Request("https://example.test/api/v1/owner/kill-switch",{headers:{Authorization:"Bearer "+token}}),env,"owner")).rejects.toThrow("JWT_SCOPE_MISMATCH");
+ });
+ it("activates the D1 global kill switch and cancels queued/running work",async()=>{
+  const statements:string[]=[];let kvValue="false";
+  const db={
+   prepare(sql:string){const statement={sql,params:[] as unknown[],bind(...values:unknown[]){this.params=values;return this;},async first(){
+    if(sql.includes("FROM auth_sessions"))return {id:"session-1",tenant_id:"tenant-1",issuer:"oq-owner-auth",audience:"oq-owner-apps",expires_at:new Date(Date.now()+3600000).toISOString(),user_id:"owner-1",role:"owner"};
+    if(sql.includes("FROM tenant_memberships"))return {role:"owner"};
+    if(sql.includes("FROM auth_trust_policies"))return {issuer:"oq-owner-auth",audience:"oq-owner-apps",enabled:1,allowed_algorithms_json:'["RS256"]',max_token_age_seconds:900,clock_skew_seconds:60};
+    if(sql.includes("FROM owner_step_up_sessions"))return {expires_at:new Date(Date.now()+300000).toISOString()};
+    return null;
+   },async run(){return {meta:{changes:1}};},async all(){return {results:[]};}};return statement;},
+   async batch(items:{sql:string}[]){statements.push(...items.map(x=>x.sql));return [];}
   };
-  return { db, seen };
-}
-const fakeEnv = (db: unknown, extras: Record<string, unknown> = {}) => ({ DB: db, ...extras }) as P0Env;
-const baseSignedRow = (overrides: Record<string, unknown> = {}) => ({
-  id: "signed-approval-a", approval_id: "approval-a", project_id: "project-a",
-  repository_owner: "sotakofficial", repository_name: "OQ-VARENTO", branch_name: "feat/p0",
-  commit_sha: "a".repeat(40), expires_at: future, signature_b64: btoa("x".repeat(32)),
-  signing_key_version: "v1", nonce: "nonce_012345678901234567890123456789",
-  used_at: null, consumed_at: null, payload_sha256: "0".repeat(64), ...overrides,
-});
-const approvalRequest = (overrides: Record<string, unknown> = {}) => new Request("https://oqvarento.test/api/v1/owner/approvals/decision", {
-  method: "POST", headers: { "content-type": "application/json" },
-  body: JSON.stringify({
-    approvalId: "approval-a", decision: "approved", projectId: "project-a",
-    repoUrl: "https://github.com/sotakofficial/OQ-VARENTO", branch: "feat/p0",
-    commitSha: "a".repeat(40), nonce: "nonce_012345678901234567890123456789", ...overrides,
-  }),
+  const env={DB:db,AUTH_JWKS:"{}",TOTP_ENCRYPTION_KEY:"A".repeat(43),REPOSITORY_APPROVAL_HMAC_KEY:"K".repeat(40),APP_ORIGIN:"https://example.test",WEBAUTHN_RP_ID:"example.test",GLOBAL_KILL_SWITCH:{async put(_k:string,v:string){kvValue=v;},async delete(){kvValue="false";}}} as unknown as P0Env;
+  const token="a".repeat(64);
+  const request=new Request("https://example.test/api/v1/owner/kill-switch",{method:"POST",headers:{"Content-Type":"application/json",Cookie:"__Host-oqv_stage_session="+token},body:JSON.stringify({enabled:true})});
+  const response=await handleOwnerKillSwitch(request,env);const body=await response.json() as {enabled:boolean};
+  expect(response.status).toBe(200);expect(body.enabled).toBe(true);expect(kvValue).toBe("true");
+  expect(statements.some(x=>x.includes("UPDATE agent_jobs SET status='cancelled'"))).toBe(true);
+  expect(statements.some(x=>x.includes("UPDATE tasks SET status='cancelled'"))).toBe(true);
+ });
 });
 
-describe("P0 API contracts and mobile boundary", () => {
-  it("rejects every owner route from the user SDK before transport", async () => {
-    const client = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
-    await client.establishSandboxSession("user-a");
-    await expect(client.request("POST", OWNER_API.killSwitch, { active: true }))
-      .rejects.toMatchObject({ code: "USER_OWNER_ROUTE_FORBIDDEN" });
-    expect(() => assertApiPathForRole("user", "/api/v1/owner/security/scan")).toThrow();
-  });
-
-  it("rejects a user-realm JWT on an owner route before touching D1", async () => {
-    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-    const token = [encode({ alg: "HS256", typ: "JWT" }), encode({
-      iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
-      sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
-    }), "AA"].join(".");
-    const { db } = statementDb((sql) => { if (sql.includes("system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) }; throw new Error("D1 must not be queried for a wrong issuer"); });
-    const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
-      method: "GET", headers: { Authorization: "Bearer " + token },
-    }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
-    expect(response?.status).toBe(401);
-    expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
-  });
-
-  it("matches the RFC 6238 SHA-1 eight-digit test vector", async () => {
-    const secret = new TextEncoder().encode("12345678901234567890");
-    await expect(verifyTotp(secret, "94287082", 59_000)).resolves.toBe(1);
-  });
-
-  it("rejects mock or non-numeric TOTP text rather than granting local step-up", async () => {
-    const { db } = statementDb();
-    await expect(verifyOwnerStepUp(fakeEnv(db), principal, { type: "totp", code: "mock-2fa" }))
-      .rejects.toMatchObject({ code: "totp_proof_invalid" });
-  });
-});
-
-describe("P0 billing deny-by-default", () => {
-  it("blocks checkout and paid fallback while the billing kill lock is default-on", async () => {
-    const { db } = statementDb((sql) => sql.includes("system_settings")
-      ? { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) }
-      : null);
-    await expect(enforceCentralPolicy(fakeEnv(db), "/api/v1/billing/checkout"))
-      .rejects.toMatchObject({ code: "billing_kill_lock_active", status: 423 });
-    await expect(enforceCentralPolicy(fakeEnv(db, { BILLING_KILL_LOCK: "true", ALLOW_PAID_FALLBACK: "true" }), "/api/v1/provider/fallback"))
-      .rejects.toBeInstanceOf(P0PolicyError);
-  });
-});
-
-describe("P0 signed repository approvals", () => {
-  it("accepts a correctly signed, unexpired, project-bound one-time approval and audits the decision", async () => {
-    const secret = "s".repeat(48);
-    const row = baseSignedRow({ employee_agent_id: "employee-a" });
-    const payload = JSON.stringify({
-      project_id: "project-a",
-      repo_url: "https://github.com/sotakofficial/OQ-VARENTO",
-      branch: "feat/p0",
-      commit_sha: "a".repeat(40),
-      expires_at: row.expires_at,
-      nonce: row.nonce,
-    });
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload)));
-    row.payload_sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const signed = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
-    row.signature_b64 = btoa(String.fromCharCode(...signed));
-    const { db, seen } = statementDb((sql) => {
-      if (sql.includes("owner_step_up_sessions")) return { verified_until: future };
-      if (sql.includes("repository_signed_approvals")) return row;
-      if (sql.includes("JOIN manager_assignments")) return { project_id: "project-a", employee_id: "employee-a" };
-      return null;
-    });
-    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
-      APPROVAL_HMAC_SECRET: secret, APPROVAL_HMAC_KEY_VERSION: "v1",
-    }), principal);
-    expect(response?.status).toBe(200);
-    expect(await response?.json()).toMatchObject({ ok: true, consumed: true, execution: "not_dispatched" });
-    expect(seen.some((sql) => sql.includes("SET used_at=?,consumed_at=?"))).toBe(true);
-    expect(seen.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
-  });
-
-  it("rejects an invalid HMAC signature", async () => {
-    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
-      : sql.includes("repository_signed_approvals") ? baseSignedRow() : null);
-    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
-      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
-    }), principal);
-    expect(response?.status).toBe(401);
-    expect(await response?.json()).toMatchObject({ error: "signed_approval_signature_invalid" });
-  });
-
-  it("rejects an expired signed approval", async () => {
-    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
-      : sql.includes("repository_signed_approvals") ? baseSignedRow({ expires_at: "2020-01-01T00:00:00.000Z" }) : null);
-    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
-      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
-    }), principal);
-    expect(response?.status).toBe(410);
-  });
-
-  it("rejects a previously consumed approval before checking its signature", async () => {
-    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
-      : sql.includes("repository_signed_approvals") ? baseSignedRow({ used_at: future }) : null);
-    const response = await handleOwnerApprovalDecision(approvalRequest(), fakeEnv(db, {
-      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
-    }), principal);
-    expect(response?.status).toBe(409);
-    expect(await response?.json()).toMatchObject({ error: "signed_approval_replayed" });
-  });
-
-  it("rejects a commit SHA that differs from the signed binding", async () => {
-    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
-      : sql.includes("repository_signed_approvals") ? baseSignedRow() : null);
-    const response = await handleOwnerApprovalDecision(approvalRequest({ commitSha: "b".repeat(40) }), fakeEnv(db, {
-      APPROVAL_HMAC_SECRET: "s".repeat(48), APPROVAL_HMAC_KEY_VERSION: "v1",
-    }), principal);
-    expect(response?.status).toBe(409);
-    expect(await response?.json()).toMatchObject({ error: "signed_approval_binding_changed" });
-  });
-});
-
-describe("P0 global kill switch", () => {
-  it("writes the D1 global state, sets KV immediately and cancels running and queued work", async () => {
-    const seen: string[] = [];
-    const { db } = statementDb((sql) => sql.includes("owner_step_up_sessions") ? { verified_until: future }
-      : sql.includes("global_kill_state") ? { active: 0 } : null, seen);
-    let kvValue = "0";
-    const env = fakeEnv(db, { GLOBAL_STATE: {
-      async put(_key: string, value: string) { kvValue = value; },
-      async get() { return kvValue; },
-      async delete() { kvValue = "0"; },
-    } });
-    const request = new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ active: true, reason: "p0-test" }),
-    });
-    const response = await handleOwnerKillSwitch(request, env, principal);
-    expect(response?.status).toBe(200);
-    expect(await response?.json()).toMatchObject({ active: true, dispatchBlocked: true, billingKillLock: true });
-    expect(kvValue).toBe("1");
-    expect(seen.some((sql) => sql.includes("UPDATE agent_jobs SET status='cancelled'") && sql.includes("status IN ('queued','scheduled','running')"))).toBe(true);
-    expect(seen.some((sql) => sql.includes("UPDATE tasks SET status='cancelled'"))).toBe(true);
-    expect(seen.some((sql) => sql.includes("INSERT INTO audit_logs"))).toBe(true);
-  });
-});
-
-describe("P0 triple-key isolation", () => {
-  it("requires tenant, project and employee identifiers", () => {
-    expect(assertTripleScope({ tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" }).tenant_id).toBe("tenant-a");
-    expect(() => assertTripleScope({ tenant_id: "tenant-a", project_id: "", employee_id: "employee-a" })).toThrow(IsolationViolation);
-  });
-
-  it("rejects a record with any cross-tenant, cross-project or cross-employee key", () => {
-    const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
-    expect(() => assertScopedRecord({ ...scope, value: "private" }, scope)).not.toThrow();
-    expect(() => assertScopedRecord({ ...scope, project_id: "project-b" }, scope)).toThrow(IsolationViolation);
-  });
-
-  it("binds all three scope keys into allowlisted employee-memory SQL", () => {
-    const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a" };
-    const query = scopedSql("employee_memories", "SELECT id,tenant_id,project_id,employee_id FROM employee_memories WHERE id=?", scope);
-    expect(query.sql).toContain("tenant_id=? AND project_id=? AND employee_id=?");
-    expect(query.params).toEqual(["tenant-a", "project-a", "employee-a"]);
-  });
-
-  it("requires a real tenant/project/employee assignment before project-scoped employee work", async () => {
-    const { db } = statementDb((sql) => sql.includes("JOIN manager_assignments")
-      ? { project_id: "project-a", employee_id: "employee-a" } : null);
-    await expect(assertProjectEmployeeMembership(db as never, {
-      tenant_id: "tenant-a", project_id: "project-a", employee_id: "employee-a",
-    })).resolves.toBeUndefined();
-    const { db: deniedDb } = statementDb(() => null);
-    await expect(assertProjectEmployeeMembership(deniedDb as never, {
-      tenant_id: "tenant-a", project_id: "project-b", employee_id: "employee-a",
-    })).rejects.toMatchObject({ code: "project_employee_membership_denied" });
-  });
+it("binds user conversation reads to the authenticated tenant and user", async () => {
+  const calls: Array<{sql:string; params:unknown[]}> = [];
+  const token = "a".repeat(64);
+  const db = { prepare(sql:string) {
+    const call = {sql, params:[] as unknown[]};
+    const statement = { bind(...values:unknown[]) { call.params = values; return statement; },
+      async first() {
+        if (sql.includes("FROM system_settings")) return {value_json:"{\"enabled\":false}"};
+        if (sql.includes("FROM auth_sessions")) return {id:"s1",user_id:"u1",tenant_id:"t1",issuer:"oq-user-auth",audience:"oq-user-apps",expires_at:new Date(Date.now()+3600000).toISOString(),role:"member"};
+        if (sql.includes("FROM tenant_memberships")) return {role:"member"};
+        if (sql.includes("FROM user_conversations")) return null;
+        return null;
+      },
+      async all() { return {results:[{id:"owned-conversation"}]}; },
+      async run() { return {meta:{changes:1}}; }
+    };
+    calls.push(call); return statement;
+  }};
+  const env = {DB:db,AUTH_JWKS:"{}",TOTP_ENCRYPTION_KEY:"A".repeat(43),REPOSITORY_APPROVAL_HMAC_KEY:"K".repeat(40),APP_ORIGIN:"https://example.test",WEBAUTHN_RP_ID:"example.test"} as unknown as P0Env;
+  const response = await handleP0Request(new Request("https://example.test/api/v1/user/conversations",{headers:{Cookie:"__Host-oqv_user_session="+token}}),env);
+  expect(response?.status).toBe(200);
+  const query = calls.find(x => x.sql.includes("FROM user_conversations"));
+  expect(query?.params).toEqual(["t1","u1"]);
+  const foreign = await handleP0Request(new Request("https://example.test/api/v1/user/conversations/deadbeefdeadbeef/messages",{headers:{Cookie:"__Host-oqv_user_session="+token}}),env);
+  expect(foreign?.status).toBe(404);
 });

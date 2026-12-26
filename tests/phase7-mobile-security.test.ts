@@ -12,7 +12,7 @@ describe("Phase 7 mobile authentication isolation", () => {
     expect(await store.getItem("oq:user:session:v1")).not.toBeNull();
     expect(await store.getItem("oq:owner:session:v1")).not.toBeNull();
     await expect(user.request("GET", "/api/v1/owner/approvals")).rejects.toMatchObject({ code: "USER_OWNER_ROUTE_FORBIDDEN" });
-    await expect(owner.request("GET", "/api/v1/user/tasks")).rejects.toMatchObject({ code: "OWNER_USER_ROUTE_FORBIDDEN" });
+    await expect(owner.request("GET", "/api/v1/user/tasks")).rejects.toMatchObject({ code: "OWNER_ROUTE_REQUIRED" });
   });
 
   it("requires fresh owner step-up for approvals, kill switch and policy writes", async () => {
@@ -21,7 +21,7 @@ describe("Phase 7 mobile authentication isolation", () => {
     await owner.establishSandboxSession("owner-a");
     await owner.request("GET", "/api/v1/owner/approvals");
     await expect(owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
-    await expect(owner.verifyStepUp({ type: "totp", code: "mock-2fa" })).rejects.toMatchObject({ code: "LIVE_STEP_UP_REQUIRED" });
+    await expect(owner.verifyStepUp({ kind: "totp", code: "000000" })).rejects.toMatchObject({ code: "LIVE_2FA_REQUIRED" });
     await expect(owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
     now += 6 * 60 * 1000;
     await expect(owner.request("POST", "/api/v1/owner/kill-switch", { active: true })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });

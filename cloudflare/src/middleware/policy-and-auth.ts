@@ -1,324 +1,122 @@
 export interface P0Env {
-  DB: D1Database;
-  GLOBAL_STATE?: KVNamespace;
-  USER_JWT_HS256_SECRET?: string;
-  OWNER_JWT_HS256_SECRET?: string;
-  TOTP_ENCRYPTION_KEY?: string;
-  BILLING_KILL_LOCK?: string;
-  ALLOW_PAID_FALLBACK?: string;
-  WEBAUTHN_RP_ID?: string;
-  WEBAUTHN_ORIGIN?: string;
-  APPROVAL_HMAC_SECRET?: string;
-  APPROVAL_HMAC_KEY_VERSION?: string;
+  DB:D1Database; GLOBAL_KILL_SWITCH:KVNamespace; AUTH_JWKS:string; TOTP_ENCRYPTION_KEY:string;
+  REPOSITORY_APPROVAL_HMAC_KEY:string; REPOSITORY_APPROVAL_HMAC_KEY_VERSION?:string; APP_ORIGIN:string; WEBAUTHN_RP_ID:string; GITHUB_TOKEN?:string;
 }
-export interface AuthenticatedPrincipal {
-  id: string;
-  tenant_id: string;
-  role: string;
-  email: string;
-  issuer: "oq-user-auth" | "oq-owner-auth";
-  audience: "oq-user-apps" | "oq-owner-apps";
-  auth_session_id: string;
-  token_iat: number;
+export interface Principal {sub:string;tenantId:string;role:"owner"|"admin"|"member"|"viewer";surface:"owner"|"personal";jti:string;tokenHash:string;}
+const enc=new TextEncoder();
+const base64url=(bytes:Uint8Array)=>btoa(Array.from(bytes,x=>String.fromCharCode(x)).join("")).replaceAll("+","-").replaceAll("/","_").replace(/=+$/g,"");
+const b64u=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const jsonPart=(s:string)=>JSON.parse(new TextDecoder().decode(b64u(s))) as Record<string,unknown>;
+const equal=(a:Uint8Array,b:Uint8Array)=>{if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;};
+export function billingKillLockEnabled(env:Record<string,string|undefined>):boolean{return env.BILLING_KILL_LOCK!=="false";}
+export function paidFallbackAllowed(env:Record<string,string|undefined>):boolean{return env.ALLOW_PAID_FALLBACK==="true";}
+export function assertBillingPolicy(path:string,env:Record<string,string|undefined>,method:"GET"|"POST"|"PATCH"|"DELETE"="GET"):void {
+  const p=path.toLowerCase();
+  if(p.endsWith("/policies/billing-lock")&&method==="POST")return;
+  if(["checkout","payment-provider","/provider/activate","/billing/activate","paid-fallback","/fallback/paid"].some(part=>p.includes(part)))throw new Error("PAID_PATH_LOCKED");
+  const financialMutation=method!=="GET"&&["billing","treasury","wallet","payout","subscription","invoice","payment","provider"].some(part=>p.includes(part));
+  if(financialMutation)throw new Error("BILLING_KILL_LOCK");
+  if(p.includes("paid-fallback")||p.includes("/fallback/paid"))throw new Error("PAID_FALLBACK_FORBIDDEN");
 }
-export class P0PolicyError extends Error {
-  constructor(public readonly code: string, message: string, public readonly status = 403) { super(message); this.name = "P0PolicyError"; }
+async function verifyJwt(token:string,env:P0Env,surface:"owner"|"personal"):Promise<Record<string,unknown>>{
+  const parts=token.split(".");const encodedHeader=parts[0],encodedClaims=parts[1],encodedSignature=parts[2];if(!encodedHeader||!encodedClaims||!encodedSignature)throw new Error("JWT_MALFORMED");
+  const header=jsonPart(encodedHeader),claims=jsonPart(encodedClaims);const alg=String(header.alg||"");
+  if(!["EdDSA","RS256","ES256"].includes(alg))throw new Error("JWT_ALGORITHM_FORBIDDEN");
+  const issuer=surface==="owner"?"oq-owner-auth":"oq-user-auth",audience=surface==="owner"?"oq-owner-apps":"oq-user-apps";
+  if(claims.iss!==issuer||!(claims.aud===audience||(Array.isArray(claims.aud)&&claims.aud.includes(audience))))throw new Error("JWT_SCOPE_MISMATCH");
+  const now=Math.floor(Date.now()/1000),iat=Number(claims.iat),exp=Number(claims.exp);
+  if(!Number.isFinite(iat)||!Number.isFinite(exp)||exp<=now||iat>now+60||now-iat>900)throw new Error("JWT_TIME_INVALID");
+  const jwks=JSON.parse(env.AUTH_JWKS) as {keys:Array<JsonWebKey & {kid?:string;alg?:string}>};const jwk=jwks.keys.find(k=>k.kid===String(header.kid||"")&&(!k.alg||k.alg===alg));
+  if(!jwk)throw new Error("JWT_KEY_NOT_TRUSTED");
+  claims.__verified_alg=alg;
+  const key=await crypto.subtle.importKey("jwk",jwk,alg==="RS256"?{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}:alg==="ES256"?{name:"ECDSA",namedCurve:"P-256"}:{name:"Ed25519"},false,["verify"]);
+  const signature=b64u(encodedSignature),data=enc.encode(encodedHeader+"."+encodedClaims);
+  const valid=alg==="ES256"?await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,data):await crypto.subtle.verify(alg==="RS256"?{name:"RSASSA-PKCS1-v1_5"}:{name:"Ed25519"},key,signature,data);
+  if(!valid)throw new Error("JWT_SIGNATURE_INVALID");return claims;
 }
-type JwtClaims = { iss?: string; aud?: string | string[]; sub?: string; tenant_id?: string; sid?: string; iat?: number; exp?: number; jti?: string };
-const enc = new TextEncoder();
-const decodeBase64Url = (value: string): Uint8Array => {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-};
-const encodeBase64Url = (value: Uint8Array): string => {
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-};
-const sha256 = async (value: BufferSource): Promise<Uint8Array> =>
-  new Uint8Array(await crypto.subtle.digest("SHA-256", value));
-const equalBytes = (a: Uint8Array, b: Uint8Array): boolean => {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i]! ^ b[i]!;
-  return diff === 0;
-};
-const decodeJsonPart = <T>(part: string): T => JSON.parse(new TextDecoder().decode(decodeBase64Url(part))) as T;
-
-export async function verifyJwtSession(request: Request, env: P0Env, surface: "user" | "owner"): Promise<AuthenticatedPrincipal> {
-  const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer ([A-Za-z0-9._-]+)$/);
-  if (!match) throw new P0PolicyError("bearer_token_required", "A signed bearer JWT is required.", 401);
-  const parts = match[1]!.split(".");
-  if (parts.length !== 3) throw new P0PolicyError("jwt_malformed", "JWT structure is invalid.", 401);
-  let header: { alg?: string; typ?: string };
-  let claims: JwtClaims;
-  try { header = decodeJsonPart(parts[0]!); claims = decodeJsonPart(parts[1]!); }
-  catch { throw new P0PolicyError("jwt_malformed", "JWT encoding is invalid.", 401); }
-  if (header.alg !== "HS256" || header.typ !== "JWT") throw new P0PolicyError("jwt_algorithm_rejected", "Only explicitly configured HS256 JWTs are accepted.", 401);
-  const issuer = surface === "owner" ? "oq-owner-auth" : "oq-user-auth";
-  const audience = surface === "owner" ? "oq-owner-apps" : "oq-user-apps";
-  if (claims.iss !== issuer || !(claims.aud === audience || (Array.isArray(claims.aud) && claims.aud.includes(audience)))) {
-    throw new P0PolicyError("jwt_issuer_audience_rejected", "JWT issuer or audience does not match the requested application surface.", 401);
+export async function authenticateRequest(request:Request,env:P0Env,required:"owner"|"personal"):Promise<Principal>{
+  const auth=request.headers.get("Authorization")||"",match=auth.match(/^Bearer ([A-Za-z0-9._~-]+)$/);
+  let sub="",tenantId="",jti="",tokenHash="";
+  if(match?.[1]){
+    const token=match[1],claims=await verifyJwt(token,env,required);
+    sub=String(claims.sub||"");tenantId=String(claims.tenant_id||"");jti=String(claims.jti||"");
+    const digest=await crypto.subtle.digest("SHA-256",enc.encode(token));
+    tokenHash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+  }else{
+    const cookieHeader=request.headers.get("Cookie")||"";
+    const names=required==="owner"?["__Host-oqv_stage_session","__Host-oqv_prod_session"]:["__Host-oqv_user_session"];
+    let rawToken="";
+    for(const name of names){const found=cookieHeader.match(new RegExp("(?:^|;\\s*)"+name+"=([a-f0-9]{64})(?:;|$)"));if(found?.[1]){rawToken=found[1];break;}}
+    if(!rawToken)throw new Error("AUTH_REQUIRED");
+    const digest=await crypto.subtle.digest("SHA-256",enc.encode(rawToken));
+    tokenHash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+    const session=await env.DB.prepare("SELECT s.id,s.tenant_id,s.issuer,s.audience,s.expires_at,u.id AS user_id,m.role FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.tenant_id=s.tenant_id AND m.user_id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'").bind(tokenHash,new Date().toISOString()).first<{id:string;tenant_id:string;issuer:string;audience:string;expires_at:string;user_id:string;role:string}>();
+    const issuer=required==="owner"?"oq-owner-auth":"oq-user-auth",audience=required==="owner"?"oq-owner-apps":"oq-user-apps";
+    if(!session||session.issuer!==issuer||session.audience!==audience)throw new Error("SESSION_SCOPE_MISMATCH");
+    sub=session.user_id;tenantId=session.tenant_id;jti=session.id;
   }
-  const now = Math.floor(Date.now() / 1000);
-  if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || now - claims.iat! > 900 || claims.exp! <= now || claims.exp! - claims.iat! > 3600) {
-    throw new P0PolicyError("jwt_time_invalid", "JWT is expired or outside the permitted token age.", 401);
+  if(!sub||!tenantId||!jti)throw new Error("JWT_CLAIMS_REQUIRED");
+  const membership=await env.DB.prepare("SELECT role FROM tenant_memberships WHERE tenant_id=? AND user_id=?").bind(tenantId,sub).first<{role:string}>();
+  if(!membership||!(required==="owner"?membership.role==="owner":["owner","admin","member","viewer"].includes(membership.role)))throw new Error("TENANT_MEMBERSHIP_FORBIDDEN");
+  if(required==="owner"){
+    const trust=await env.DB.prepare("SELECT issuer,audience,enabled,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds FROM auth_trust_policies WHERE tenant_id=? AND session_surface='owner'").bind(tenantId).first<{issuer:string;audience:string;enabled:number;allowed_algorithms_json:string;max_token_age_seconds:number;clock_skew_seconds:number}>();
+    if(!trust||trust.enabled!==1||trust.issuer!=="oq-owner-auth"||trust.audience!=="oq-owner-apps")throw new Error("OWNER_TRUST_POLICY_DISABLED");
+    const allowed=JSON.parse(trust.allowed_algorithms_json) as string[];
+    if(match?.[1]&&!allowed.includes(String((await verifyJwt(match[1],env,required)).__verified_alg)))throw new Error("OWNER_TRUST_ALGORITHM_FORBIDDEN");
+    if(match?.[1]){const claims=await verifyJwt(match[1],env,required);if(Math.floor(Date.now()/1000)-Number(claims.iat)>trust.max_token_age_seconds+trust.clock_skew_seconds)throw new Error("OWNER_TOKEN_TOO_OLD");}
   }
-  if (!claims.sub || !claims.tenant_id || !claims.sid || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sub) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.tenant_id) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sid)) {
-    throw new P0PolicyError("jwt_scope_missing", "JWT subject, tenant and session identifiers are required.", 401);
-  }
-  const secret = surface === "owner" ? env.OWNER_JWT_HS256_SECRET : env.USER_JWT_HS256_SECRET;
-  if (!secret || secret.length < 32) throw new P0PolicyError("jwt_verifier_unconfigured", "The server-side JWT verification key is not configured.", 503);
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const signature = decodeBase64Url(parts[2]!);
-  const signed = enc.encode(parts[0] + "." + parts[1]);
-  if (!(await crypto.subtle.verify("HMAC", key, signature, signed))) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
-
-  const session = await env.DB.prepare(
-    "SELECT u.id,u.email,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at,s.issuer,s.audience FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id AND m.tenant_id=s.tenant_id WHERE s.id=? AND s.user_id=? AND s.tenant_id=? AND s.issuer=? AND s.audience=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'"
-  ).bind(claims.sid, claims.sub, claims.tenant_id, issuer, audience, new Date().toISOString()).first<{
-    id: string; email: string; role: string; tenant_id: string; auth_session_id: string; expires_at: string; issuer: string; audience: string;
-  }>();
-  if (!session) throw new P0PolicyError("session_not_active", "The backing D1 session is missing, expired, revoked or outside this tenant.", 401);
-  if (surface === "owner" && session.role !== "owner") throw new P0PolicyError("owner_role_required", "An owner membership is required.", 403);
-  if (surface === "user" && !["owner", "admin", "member", "viewer"].includes(session.role)) throw new P0PolicyError("user_role_required", "A valid user membership is required.", 403);
-
-  const trustSurface = surface === "owner" ? "owner" : "personal";
-  const policy = await env.DB.prepare(
-    "SELECT issuer,audience,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds,enabled FROM auth_trust_policies WHERE tenant_id=? AND session_surface=? LIMIT 1"
-  ).bind(session.tenant_id, trustSurface).first<{ issuer: string; audience: string; allowed_algorithms_json: string; max_token_age_seconds: number; clock_skew_seconds: number; enabled: number }>();
-  let algorithms: string[] = [];
-  try { algorithms = JSON.parse(policy?.allowed_algorithms_json || "[]") as string[]; } catch { algorithms = []; }
-  if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience || !algorithms.includes("HS256")) {
-    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and verified algorithm.", 403);
-  }
-  if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
-    throw new P0PolicyError("jwt_too_old_for_trust_policy", "JWT exceeds the D1 trust-policy token age.", 401);
-  }
-  return { id: session.id, tenant_id: session.tenant_id, role: session.role, email: session.email, issuer, audience, auth_session_id: session.auth_session_id, token_iat: claims.iat! };
+  return {sub,tenantId,role:membership.role as Principal["role"],surface:required==="owner"?"owner":"personal",jti,tokenHash};
 }
-
-export async function enforceCentralPolicy(env: P0Env, pathname: string): Promise<void> {
-  const lockOverride = env.BILLING_KILL_LOCK === "false";
-  const fallbackOverride = env.ALLOW_PAID_FALLBACK === "true";
-  const row = await env.DB.prepare("SELECT value_json FROM system_settings WHERE key='billing_policy'").first<{ value_json: string }>();
-  if (!row?.value_json) throw new P0PolicyError("billing_policy_missing", "The durable D1 free-only billing policy is missing; API operations fail closed.", 503);
-  let stored: { mode?: string; paid_services_allowed?: boolean; automatic_upgrades_allowed?: boolean };
-  try { stored = JSON.parse(row.value_json) as typeof stored; }
-  catch { throw new P0PolicyError("billing_policy_corrupt", "Billing policy is corrupt; paid operations are denied.", 503); }
-  if (stored.mode !== "free-only" || stored.paid_services_allowed !== false || stored.automatic_upgrades_allowed !== false) {
-    throw new P0PolicyError("billing_policy_not_locked", "D1 must explicitly retain free-only mode with paid services and automatic upgrades disabled.", 503);
-  }
-  if (lockOverride || fallbackOverride) {
-    throw new P0PolicyError("billing_policy_override_forbidden", "P0 requires BILLING_KILL_LOCK=true and ALLOW_PAID_FALLBACK=false; runtime overrides are rejected.", 423);
-  }
-  const paidOperation = /checkout|payment|subscribe|subscription|provider|fallback|billing\\/upgrade|paid|purchase/i.test(pathname);
-  if (paidOperation) {
-    throw new P0PolicyError("billing_kill_lock_active", "Checkout, paid-provider activation and paid fallback are disabled throughout P0.", 423);
-  }
-  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\\/run/i.test(pathname)) {
-    throw new P0PolicyError("global_kill_switch_active", "Tool calls and router dispatch are stopped by the global kill switch.", 423);
-  }
+export async function requireFreshOwnerStepUp(p:Principal,env:P0Env):Promise<void>{
+  const row=await env.DB.prepare("SELECT expires_at FROM owner_step_up_sessions WHERE tenant_id=? AND user_id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?").bind(p.tenantId,p.sub,p.tokenHash,new Date().toISOString()).first();
+  if(!row)throw new Error("OWNER_STEP_UP_REQUIRED");
 }
-
-export async function isGlobalKillSwitchActive(env: P0Env): Promise<boolean> {
-  try {
-    if (!env.GLOBAL_STATE) return true;
-    const row = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
-    if (Number(row?.active) === 1) return true;
-    const kv = await env.GLOBAL_STATE.get("global_kill_switch");
-    return kv === "1";
-  } catch { return true; }
+function derEcdsaToP1363(signature:Uint8Array):Uint8Array{
+  if(signature.length<8||signature[0]!==0x30)throw new Error("WEBAUTHN_SIGNATURE_FORMAT_INVALID");
+  let offset=2;if(signature[1]===0x81)offset=3;else if(signature[1]===0x82)offset=4;
+  if(signature[offset]!==0x02)throw new Error("WEBAUTHN_SIGNATURE_FORMAT_INVALID");const rLength=signature[offset+1]??0;const r=signature.slice(offset+2,offset+2+rLength);offset+=2+rLength;
+  if(signature[offset]!==0x02)throw new Error("WEBAUTHN_SIGNATURE_FORMAT_INVALID");const sLength=signature[offset+1]??0;const s=signature.slice(offset+2,offset+2+sLength);
+  const trim=(v:Uint8Array)=>{let i=0;while(i<v.length-32&&v[i]===0)i++;const x=v.slice(i);if(x.length>32)throw new Error("WEBAUTHN_SIGNATURE_FORMAT_INVALID");const out=new Uint8Array(32);out.set(x,32-x.length);return out;};
+  const out=new Uint8Array(64);out.set(trim(r),0);out.set(trim(s),32);return out;
 }
-
-export async function assertFreshOwnerStepUp(env: P0Env, principal: AuthenticatedPrincipal): Promise<void> {
-  const tokenHash = Array.from(await sha256(enc.encode(principal.auth_session_id))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  const row = await env.DB.prepare(
-    "SELECT expires_at FROM owner_step_up_sessions WHERE tenant_id=? AND user_id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?"
-  ).bind(principal.tenant_id, principal.id, tokenHash, new Date().toISOString()).first<{ expires_at: string }>();
-  if (!row) throw new P0PolicyError("step_up_required", "A fresh server-verified owner TOTP or WebAuthn assertion is required.", 403);
+function base32Decode(s:string):Uint8Array{const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out:number[]=[];for(const c of s.replace(/=+$/,"").toUpperCase()){const n=alphabet.indexOf(c);if(n<0)throw new Error("TOTP_SECRET_INVALID");value=(value<<5)|n;bits+=5;if(bits>=8){out.push((value>>>(bits-8))&255);bits-=8;}}return new Uint8Array(out);}
+async function decryptTotpSecret(ciphertext:string,env:P0Env):Promise<Uint8Array>{
+  const keyBytes=b64u(env.TOTP_ENCRYPTION_KEY);if(keyBytes.length!==32)throw new Error("TOTP_ENCRYPTION_KEY_INVALID");const key=await crypto.subtle.importKey("raw",keyBytes,"AES-GCM",false,["decrypt"]);
+  const raw=b64u(ciphertext),iv=raw.slice(0,12),data=raw.slice(12);const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,data);return new Uint8Array(clear);
 }
-
-async function decryptTotpSecret(ciphertext: string, env: P0Env): Promise<Uint8Array> {
-  if (!env.TOTP_ENCRYPTION_KEY) throw new P0PolicyError("totp_decryption_unconfigured", "TOTP encryption key is not configured.", 503);
-  const keyBytes = decodeBase64Url(env.TOTP_ENCRYPTION_KEY);
-  if (keyBytes.length !== 32) throw new P0PolicyError("totp_decryption_key_invalid", "TOTP encryption key must decode to 32 bytes.", 503);
-  const [ivText, dataText] = ciphertext.split(".");
-  if (!ivText || !dataText) throw new P0PolicyError("totp_ciphertext_invalid", "Stored TOTP credential is malformed.", 503);
-  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
-  try { return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: decodeBase64Url(ivText) }, key, decodeBase64Url(dataText))); }
-  catch { throw new P0PolicyError("totp_decryption_failed", "Stored TOTP credential could not be decrypted.", 503); }
+async function verifyTotp(secret:Uint8Array,code:string,now=Date.now()):Promise<number|null>{
+  if(!/^\d{6}$/.test(code))return null;const counter=Math.floor(now/30000);
+  const key=await crypto.subtle.importKey("raw",secret,{name:"HMAC",hash:"SHA-1"},false,["sign"]);
+  for(let drift=-1;drift<=1;drift++){const b=new ArrayBuffer(8),v=new DataView(b);v.setUint32(4,counter+drift);const h=new Uint8Array(await crypto.subtle.sign("HMAC",key,b));const last=h[h.length-1]??0;const off=last&15;const n=(((h[off]??0)&127)<<24)|((h[off+1]??0)<<16)|((h[off+2]??0)<<8)|(h[off+3]??0);if(String(n%1000000).padStart(6,"0")===code)return counter+drift;}return null;
 }
-export async function verifyTotp(secret: Uint8Array, supplied: string, now = Date.now()): Promise<number | null> {
-  if (!/^\d{6,8}$/.test(supplied)) return null;
-  const step = Math.floor(now / 30000);
-  for (let offset = -1; offset <= 1; offset++) {
-    const counter = step + offset;
-    const buffer = new ArrayBuffer(8);
-    new DataView(buffer).setBigUint64(0, BigInt(counter), false);
-    const key = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-    const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, buffer));
-    const index = digest[digest.length - 1]! & 0x0f;
-    const binary = ((digest[index]! & 0x7f) << 24) | (digest[index + 1]! << 16) | (digest[index + 2]! << 8) | digest[index + 3]!;
-    const code = String(binary % (10 ** supplied.length)).padStart(supplied.length, "0");
-    if (code === supplied) return counter;
-  }
-  return null;
-}
-function derEcdsaToRaw(signature: Uint8Array): Uint8Array {
-  if (signature.length === 64) return signature;
-  if (signature[0] !== 0x30) throw new P0PolicyError("webauthn_signature_invalid", "ECDSA signature is not valid DER.", 401);
-  let offset = 2;
-  if (signature[offset++] !== 0x02) throw new P0PolicyError("webauthn_signature_invalid", "ECDSA signature R component is missing.", 401);
-  const rLength = signature[offset++]!;
-  const r = signature.slice(offset, offset + rLength); offset += rLength;
-  if (signature[offset++] !== 0x02) throw new P0PolicyError("webauthn_signature_invalid", "ECDSA signature S component is missing.", 401);
-  const sLength = signature[offset++]!;
-  const s = signature.slice(offset, offset + sLength);
-  const trim = (part: Uint8Array) => part.length > 32 ? part.slice(part.length - 32) : part;
-  const rr = trim(r), ss = trim(s), raw = new Uint8Array(64);
-  raw.set(rr, 32 - rr.length); raw.set(ss, 64 - ss.length);
-  return raw;
-}
-
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-function base32Encode(bytes: Uint8Array): string {
-  let bits = 0, value = 0, output = "";
-  for (const byte of bytes) {
-    value = (value << 8) | byte; bits += 8;
-    while (bits >= 5) { output += BASE32[(value >>> (bits - 5)) & 31]; bits -= 5; }
-  }
-  if (bits > 0) output += BASE32[(value << (5 - bits)) & 31];
-  return output;
-}
-async function encryptTotpSecret(secret: Uint8Array, env: P0Env): Promise<string> {
-  if (!env.TOTP_ENCRYPTION_KEY) throw new P0PolicyError("totp_encryption_unconfigured", "TOTP encryption key is not configured.", 503);
-  const keyBytes = decodeBase64Url(env.TOTP_ENCRYPTION_KEY);
-  if (keyBytes.length !== 32) throw new P0PolicyError("totp_encryption_key_invalid", "TOTP encryption key must decode to 32 bytes.", 503);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
-  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, secret));
-  return encodeBase64Url(iv) + "." + encodeBase64Url(encrypted);
-}
-export async function beginTotpEnrollment(env: P0Env, principal: AuthenticatedPrincipal): Promise<{ secret: string; otpauthUrl: string }> {
-  if (Math.floor(Date.now() / 1000) - principal.token_iat > 300) throw new P0PolicyError("owner_reauthentication_required", "Owner reauthentication within five minutes is required to enroll TOTP.", 401);
-  const secretBytes = crypto.getRandomValues(new Uint8Array(20));
-  const secret = base32Encode(secretBytes);
-  const ciphertext = await encryptTotpSecret(secretBytes, env);
-  await env.DB.prepare("INSERT INTO owner_mfa_credentials(id,tenant_id,user_id,credential_type,credential_id,totp_secret_ciphertext,enabled) VALUES(?,?,?,'totp','totp-primary',?,0) ON CONFLICT(tenant_id,user_id,credential_type,credential_id) DO UPDATE SET totp_secret_ciphertext=excluded.totp_secret_ciphertext,enabled=0,last_used_counter=NULL")
-    .bind(crypto.randomUUID(), principal.tenant_id, principal.id, ciphertext).run();
-  const label = encodeURIComponent("OQ VARENTO:" + principal.email);
-  const issuer = encodeURIComponent("OQ VARENTO");
-  return { secret, otpauthUrl: "otpauth://totp/" + label + "?secret=" + secret + "&issuer=" + issuer + "&algorithm=SHA1&digits=6&period=30" };
-}
-export async function confirmTotpEnrollment(env: P0Env, principal: AuthenticatedPrincipal, code: string): Promise<string> {
-  const credential = await env.DB.prepare("SELECT id,totp_secret_ciphertext FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND credential_id='totp-primary' AND enabled=0 LIMIT 1")
-    .bind(principal.tenant_id, principal.id).first<{ id: string; totp_secret_ciphertext: string }>();
-  if (!credential) throw new P0PolicyError("totp_enrollment_not_pending", "There is no pending TOTP enrollment for this owner.", 409);
-  const secret = await decryptTotpSecret(credential.totp_secret_ciphertext, env);
-  const acceptedStep = await verifyTotp(secret, code);
-  if (acceptedStep === null) throw new P0PolicyError("totp_enrollment_code_invalid", "The supplied TOTP code is invalid.", 401);
-  const result = await env.DB.prepare("UPDATE owner_mfa_credentials SET enabled=1,last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=0")
-    .bind(acceptedStep, credential.id, principal.tenant_id, principal.id).run();
-  if (result.meta?.changes !== 1) throw new P0PolicyError("totp_enrollment_race", "TOTP enrollment changed concurrently; restart enrollment.", 409);
-  return persistStepUp(env, principal, "totp");
-}
-
-export async function createWebAuthnChallenge(env: P0Env, principal: AuthenticatedPrincipal): Promise<{ challengeId: string; challenge: string; expiresAt: string; rpId: string }> {
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  const challenge = encodeBase64Url(raw);
-  const id = crypto.randomUUID();
-  const expiresAt = new Date(Date.now() + 120000).toISOString();
-  const hash = Array.from(await sha256(raw)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  await env.DB.prepare("INSERT INTO owner_step_up_challenges(id,tenant_id,user_id,challenge_hash,expires_at) VALUES(?,?,?,?,?)")
-    .bind(id, principal.tenant_id, principal.id, hash, expiresAt).run();
-  const rpId = env.WEBAUTHN_RP_ID;
-  if (!rpId) throw new P0PolicyError("webauthn_rp_id_unconfigured", "WebAuthn RP ID is not configured.", 503);
-  return { challengeId: id, challenge, expiresAt, rpId };
-}
-
-export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrincipal, proof: Record<string, unknown>): Promise<string> {
-  const method = proof.type;
-  if (method === "totp") {
-    const code = String(proof.code || "");
-    if (!/^\d{6,8}$/.test(code)) throw new P0PolicyError("totp_proof_invalid", "A numeric RFC 6238 TOTP code is required.", 401);
-    const credential = await env.DB.prepare("SELECT id,totp_secret_ciphertext,last_used_counter FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND enabled=1 LIMIT 1")
-      .bind(principal.tenant_id, principal.id).first<{ id: string; totp_secret_ciphertext: string; last_used_counter: number | null }>();
-    if (!credential) throw new P0PolicyError("totp_not_enrolled", "No active owner TOTP credential is enrolled.", 403);
-    const secret = await decryptTotpSecret(credential.secret_ciphertext, env);
-    const acceptedStep = await verifyTotp(secret, code);
-    if (acceptedStep === null || (credential.last_used_counter !== null && acceptedStep <= Number(credential.last_used_counter))) {
-      throw new P0PolicyError("totp_invalid_or_replayed", "TOTP is invalid, expired or has already been used.", 401);
+export async function verifyOwnerStepUp(p:Principal,env:P0Env,proof:Record<string,unknown>,request:Request):Promise<string>{
+  let valid=false;
+  if(proof.kind==="totp"&&typeof proof.code==="string"){
+    const row=await env.DB.prepare("SELECT totp_secret_ciphertext,last_used_counter FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND enabled=1").bind(p.tenantId,p.sub).first<{totp_secret_ciphertext:string;last_used_counter:number|null}>();
+    if(!row)throw new Error("TOTP_NOT_ENROLLED");
+    const matchedCounter=await verifyTotp(await decryptTotpSecret(row.totp_secret_ciphertext,env),proof.code);
+    if(matchedCounter===null)throw new Error("SECOND_FACTOR_REJECTED");
+    const consumed=await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND enabled=1 AND (last_used_counter IS NULL OR last_used_counter<?)").bind(matchedCounter,p.tenantId,p.sub,matchedCounter).run();
+    if(consumed.meta.changes!==1)throw new Error("TOTP_REPLAY_REJECTED");valid=true;
+  }else if(proof.kind==="webauthn"){
+    const id=String(proof.credentialId||"");const row=await env.DB.prepare("SELECT public_key_jwk FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='webauthn' AND credential_id=? AND enabled=1").bind(p.tenantId,p.sub,id).first<{public_key_jwk:string}>();
+    if(!row)throw new Error("WEBAUTHN_CREDENTIAL_UNKNOWN");
+    const clientBytes=b64u(String(proof.clientDataJSON||"")),client=JSON.parse(new TextDecoder().decode(clientBytes)) as Record<string,unknown>;
+    if(client.type!=="webauthn.get"||client.origin!==env.APP_ORIGIN||client.crossOrigin===true)throw new Error("WEBAUTHN_CLIENT_DATA_INVALID");
+    const challenge=await env.DB.prepare("SELECT id,challenge FROM owner_webauthn_challenges WHERE tenant_id=? AND user_id=? AND token_hash=? AND expires_at>? AND used_at IS NULL").bind(p.tenantId,p.sub,p.tokenHash,new Date().toISOString()).first<{id:string;challenge:string}>();
+    if(!challenge||client.challenge!==challenge.challenge)throw new Error("WEBAUTHN_CHALLENGE_INVALID");
+    const authData=b64u(String(proof.authenticatorData||""));if(authData.length<37)throw new Error("WEBAUTHN_AUTH_DATA_INVALID");
+    const rpHash=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(env.WEBAUTHN_RP_ID)));if(!equal(authData.slice(0,32),rpHash)||((authData[32]??0)&5)!==5)throw new Error("WEBAUTHN_RP_OR_FLAGS_INVALID");
+    const clientHash=new Uint8Array(await crypto.subtle.digest("SHA-256",clientBytes));const signed=new Uint8Array(authData.length+clientHash.length);signed.set(authData);signed.set(clientHash,authData.length);
+    const jwk=JSON.parse(row.public_key_jwk) as JsonWebKey;const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    valid=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,derEcdsaToP1363(b64u(String(proof.signature||""))),signed);
+    if(valid){
+      const consumed=await env.DB.prepare("UPDATE owner_webauthn_challenges SET used_at=? WHERE id=? AND tenant_id=? AND user_id=? AND token_hash=? AND challenge=? AND used_at IS NULL").bind(new Date().toISOString(),challenge.id,p.tenantId,p.sub,p.tokenHash,challenge.challenge).run();
+      if(consumed.meta.changes!==1)throw new Error("WEBAUTHN_CHALLENGE_REPLAY_REJECTED");
     }
-    const now = new Date().toISOString();
-    const update = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND enabled=1 AND (last_used_counter IS NULL OR last_used_counter<?)")
-      .bind(acceptedStep, credential.id, principal.tenant_id, principal.id, acceptedStep).run();
-    if (update.meta?.changes !== 1) throw new P0PolicyError("totp_replay_rejected", "TOTP was concurrently used or replayed.", 409);
-    return persistStepUp(env, principal, "totp");
-  }
-  if (method !== "webauthn") throw new P0PolicyError("step_up_method_rejected", "Only enrolled TOTP or WebAuthn assertions are accepted.", 401);
-  const challengeId = String(proof.challengeId || "");
-  const credentialId = String(proof.credentialId || "");
-  const clientDataText = String(proof.clientDataJSON || "");
-  const authDataText = String(proof.authenticatorData || "");
-  const signatureText = String(proof.signature || "");
-  if (!challengeId || !credentialId || !clientDataText || !authDataText || !signatureText) throw new P0PolicyError("webauthn_assertion_incomplete", "A complete WebAuthn challenge-response assertion is required.", 401);
-  const challengeRow = await env.DB.prepare("SELECT id,challenge_hash,expires_at FROM owner_step_up_challenges WHERE id=? AND tenant_id=? AND user_id=? AND consumed_at IS NULL AND expires_at>?")
-    .bind(challengeId, principal.tenant_id, principal.id, new Date().toISOString()).first<{ id: string; challenge_hash: string; expires_at: string }>();
-  if (!challengeRow) throw new P0PolicyError("webauthn_challenge_expired_or_used", "WebAuthn challenge is missing, expired or already consumed.", 401);
-  let clientData: { type?: string; challenge?: string; origin?: string; crossOrigin?: boolean };
-  const clientDataBytes = decodeBase64Url(clientDataText);
-  try { clientData = JSON.parse(new TextDecoder().decode(clientDataBytes)) as typeof clientData; }
-  catch { throw new P0PolicyError("webauthn_client_data_invalid", "WebAuthn clientDataJSON is invalid.", 401); }
-  if (clientData.type !== "webauthn.get" || clientData.origin !== env.WEBAUTHN_ORIGIN || clientData.crossOrigin === true || !clientData.challenge) {
-    throw new P0PolicyError("webauthn_origin_or_type_rejected", "WebAuthn origin, challenge type or cross-origin state is invalid.", 401);
-  }
-  const rawChallenge = decodeBase64Url(clientData.challenge);
-  const challengeHash = Array.from(await sha256(rawChallenge)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (challengeHash !== challengeRow.challenge_hash) throw new P0PolicyError("webauthn_challenge_mismatch", "WebAuthn challenge does not match the issued server challenge.", 401);
-  const credential = await env.DB.prepare("SELECT id,public_key_jwk,credential_id FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='webauthn' AND credential_id=? AND enabled=1 LIMIT 1")
-    .bind(principal.tenant_id, principal.id, credentialId).first<{ id: string; public_key_jwk: string; credential_id: string }>();
-  if (!credential) throw new P0PolicyError("webauthn_credential_unknown", "WebAuthn credential is not enrolled for this owner.", 401);
-  const authenticatorData = decodeBase64Url(authDataText);
-  if (authenticatorData.length < 37) throw new P0PolicyError("webauthn_authenticator_data_invalid", "WebAuthn authenticator data is too short.", 401);
-  const rpId = env.WEBAUTHN_RP_ID;
-  if (!rpId || !equalBytes(authenticatorData.slice(0, 32), await sha256(enc.encode(rpId)))) throw new P0PolicyError("webauthn_rp_id_mismatch", "WebAuthn RP ID hash does not match.", 401);
-  const flags = authenticatorData[32]!;
-  if ((flags & 0x01) === 0 || (flags & 0x04) === 0) throw new P0PolicyError("webauthn_user_presence_or_verification_required", "WebAuthn requires both user presence and user verification.", 401);
-  const signCount = new DataView(authenticatorData.buffer, authenticatorData.byteOffset, authenticatorData.byteLength).getUint32(33, false);
-  const storedCredential = await env.DB.prepare("SELECT last_used_counter FROM owner_mfa_credentials WHERE id=? AND tenant_id=? AND user_id=?").bind(credential.id, principal.tenant_id, principal.id).first<{ last_used_counter: number | null }>();
-  if (Number(storedCredential?.last_used_counter || 0) > 0 && signCount <= Number(storedCredential?.last_used_counter || 0)) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter did not advance.", 401);
-  const clientHash = await sha256(clientDataBytes);
-  const signedData = new Uint8Array(authenticatorData.length + clientHash.length);
-  signedData.set(authenticatorData); signedData.set(clientHash, authenticatorData.length);
-  let jwk: JsonWebKey;
-  try { jwk = JSON.parse(credential.public_key_jwk) as JsonWebKey; } catch { throw new P0PolicyError("webauthn_public_key_invalid", "Stored WebAuthn public key is not valid JWK.", 503); }
-  const algorithm = jwk.kty === "RSA" ? "RS256" : "ES256";
-  const publicKey = await crypto.subtle.importKey("jwk", jwk, algorithm === "ES256" ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const signature = decodeBase64Url(signatureText);
-  const valid = algorithm === "ES256"
-    ? await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, derEcdsaToRaw(signature), signedData)
-    : await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signedData);
-  if (!valid) throw new P0PolicyError("webauthn_signature_invalid", "WebAuthn assertion signature verification failed.", 401);
-  const now = new Date().toISOString();
-  const consumed = await env.DB.prepare("UPDATE owner_step_up_challenges SET consumed_at=? WHERE id=? AND tenant_id=? AND user_id=? AND consumed_at IS NULL AND expires_at>?")
-    .bind(now, challengeId, principal.tenant_id, principal.id, now).run();
-  if (consumed.meta?.changes !== 1) throw new P0PolicyError("webauthn_challenge_replayed", "WebAuthn challenge was already consumed.", 409);
-  if (signCount > 0) {
-    const counterUpdate = await env.DB.prepare("UPDATE owner_mfa_credentials SET last_used_counter=? WHERE id=? AND tenant_id=? AND user_id=? AND (last_used_counter IS NULL OR last_used_counter<?)")
-      .bind(signCount, credential.id, principal.tenant_id, principal.id, signCount).run();
-    if (counterUpdate.meta?.changes !== 1) throw new P0PolicyError("webauthn_counter_replay", "WebAuthn authenticator counter was concurrently consumed.", 409);
-  }
-  return persistStepUp(env, principal, "webauthn");
-}
-
-async function persistStepUp(env: P0Env, principal: AuthenticatedPrincipal, method: "totp" | "webauthn"): Promise<string> {
-  const verifiedUntil = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-  const tokenHash = Array.from(await sha256(enc.encode(principal.auth_session_id))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  await env.DB.prepare(
-    "INSERT INTO owner_step_up_sessions(id,tenant_id,user_id,token_hash,expires_at,revoked_at,created_at) VALUES(?,?,?,?,?,NULL,?) ON CONFLICT(tenant_id,user_id,token_hash) DO UPDATE SET expires_at=excluded.expires_at,revoked_at=NULL,created_at=excluded.created_at"
-  ).bind(crypto.randomUUID(), principal.tenant_id, principal.id, tokenHash, verifiedUntil, new Date().toISOString()).run();
-  return verifiedUntil;
+  }else throw new Error("SECOND_FACTOR_PROOF_INVALID");
+  if(!valid)throw new Error("SECOND_FACTOR_REJECTED");
+  const expires=new Date(Date.now()+5*60_000).toISOString();
+  await env.DB.prepare("INSERT INTO owner_step_up_sessions(id,tenant_id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,user_id,token_hash) DO UPDATE SET expires_at=excluded.expires_at,revoked_at=NULL").bind(crypto.randomUUID(),p.tenantId,p.sub,p.tokenHash,expires,new Date().toISOString()).run();
+  return expires;
 }
