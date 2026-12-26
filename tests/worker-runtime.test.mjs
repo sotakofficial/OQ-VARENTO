@@ -1760,6 +1760,14 @@ test('read-only task classifier honors no-code-change instructions without block
 });
 
 
+test('all GLM manager, employee, and chat calls disable hidden reasoning output', async () => {
+ const {content:source}=await import("node:fs/promises").then(fs=>fs.readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8"));
+ const calls=(source.match(/\\.AI\\.run\\("@cf\\/zai-org\\/glm-4\\.7-flash"/g)||[]).length;
+ const disabled=(source.match(/chat_template_kwargs:\\{enable_thinking:false,clear_thinking:true\\}/g)||[]).length;
+ assert.ok(calls>=6);
+ assert.equal(disabled,calls);
+});
+
 test('GitHub read-only audit never treats reasoning-only model metadata as report content', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
  let input;
