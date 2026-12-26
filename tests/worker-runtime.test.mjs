@@ -1750,6 +1750,17 @@ test('GitHub read-only audit requests structured JSON and requires live validati
  }finally{globalThis.fetch=originalFetch}
 });
 
+test('GitHub read-only audit rejects findings with excerpts absent from the cited source file', async () => {
+ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
+ const report={summary:"A sufficiently detailed audit summary with no validated source evidence.",findings:[{title:"Unsupported finding",severity:"high",status:"confirmed",evidence_path:"cloudflare/worker-staging.js",evidence_excerpt:"FABRICATED SOURCE EXCERPT NOT PRESENT",recommendation:"Review the cited source and provide a verifiable fix.",confidence:0.95}],acceptance_tests:["Verify session rejection for unauthenticated requests."],limitations:["Static source review only; live validation is required."]};
+ let calls=0;const env={SOURCE_COMMIT:"f".repeat(40),AI:{async run(){calls++;return {choices:[{message:{content:JSON.stringify(report)}}]}}}};
+ try{
+  const {executeGithubReadOnlyAudit}=await import("../cloudflare/worker-staging.js");
+  await assert.rejects(()=>executeGithubReadOnlyAudit(env,{repository_owner:"sotakofficial",repository_name:"OQ-VARENTO",base_branch:"main"},{id:"audit-fake-evidence",title:"مراجعة أمنية"},{name:"Security",role:"security_engineering"},""),/github_read_audit_invalid_ai_report/);
+  assert.equal(calls,2);
+ }finally{globalThis.fetch=originalFetch}
+});
+
 test('GitHub read-only audit rejects empty or unusably short model output after one repair attempt', async () => {
  const originalFetch=globalThis.fetch;globalThis.fetch=async()=>({ok:true,status:200,async text(){return "export const worker = true;"}});
  let calls=0;const env={SOURCE_COMMIT:"c".repeat(40),AI:{async run(){calls++;return {response:"no"}}}};
