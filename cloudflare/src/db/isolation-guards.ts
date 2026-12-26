@@ -124,7 +124,7 @@ function assertReturnedScope(table: string, record: Record<string, unknown>, sco
 export async function assertProjectEmployeeMembership(db: D1Database, scope: IsolationScope): Promise<void> {
   assertTripleScope(scope);
   const row = await db.prepare(
-    "SELECT p.id AS project_id,a.id AS employee_id FROM projects p JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id JOIN agents a ON a.tenant_id=ma.tenant_id AND a.id=ma.employee_agent_id WHERE p.tenant_id=? AND p.id=? AND a.id=? AND ma.status!='cancelled' LIMIT 1"
+    "SELECT p.id AS project_id,a.id AS employee_id FROM projects p JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id JOIN agents a ON a.tenant_id=ma.tenant_id AND a.id=ma.employee_agent_id WHERE p.tenant_id=? AND p.id=? AND p.status='active' AND a.id=? AND a.status='active' AND ma.status!='cancelled' LIMIT 1"
   ).bind(scope.tenant_id, scope.project_id, scope.employee_id).first<{ project_id: string; employee_id: string }>();
   if (!row || row.project_id !== scope.project_id || row.employee_id !== scope.employee_id) {
     throw new IsolationViolation("project_employee_membership_denied", "The employee is not assigned to this project within the authenticated tenant.");
