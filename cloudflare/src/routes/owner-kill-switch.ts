@@ -37,14 +37,14 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
       env.DB.prepare("UPDATE browser_tasks SET task_state='cancelled',completed_at=? WHERE task_state IN ('queued','running','approval_required') AND (browser_tasks.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id=browser_tasks.project_id AND p.tenant_id=browser_tasks.tenant_id)) AND (browser_tasks.requested_by IS NULL OR EXISTS (SELECT 1 FROM tenant_memberships tm WHERE tm.tenant_id=browser_tasks.tenant_id AND tm.user_id=browser_tasks.requested_by))").bind(now),
       env.DB.prepare("UPDATE scheduled_posts SET post_state='cancelled' WHERE post_state IN ('approved','scheduled','publishing') AND EXISTS (SELECT 1 FROM social_channels sc WHERE sc.id=scheduled_posts.social_channel_id AND sc.tenant_id=scheduled_posts.tenant_id) AND (scheduled_posts.video_project_id IS NULL OR EXISTS (SELECT 1 FROM video_projects vp WHERE vp.id=scheduled_posts.video_project_id AND vp.tenant_id=scheduled_posts.tenant_id)) AND (scheduled_posts.approval_id IS NULL OR EXISTS (SELECT 1 FROM approvals a WHERE a.id=scheduled_posts.approval_id AND a.tenant_id=scheduled_posts.tenant_id))"),
       env.DB.prepare("UPDATE seo_indexing_jobs SET job_state='approval_required',result_json=json_set(result_json,'$.global_kill_switch',1) WHERE job_state IN ('queued','running')"),
-      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_activated','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, queue_action: "cancelled_queued_scheduled", billing_kill_lock: true })),
+      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'global_kill_switch_activated','system','global',?)").bind(crypto.randomUUID(), principal.tenant_id, principal.id, JSON.stringify({ request_id: request.headers.get("CF-Ray"), reason, queue_action: "cancelled_queued_work_froze_external_indexing", billing_kill_lock: true })),
       ]);
     } catch (error) {
       await env.GLOBAL_STATE.put("global_kill_switch", "1");
       throw error;
     }
     await env.GLOBAL_STATE.put("global_kill_switch", "1");
-    return Response.json({ ok: true, active: true, reason, queues: "cancelled", dispatchBlocked: true, billingKillLock: true });
+    return Response.json({ ok: true, active: true, reason, queues: "cancelled_or_frozen", dispatchBlocked: true, billingKillLock: true });
   }
   const current = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
   const kvActive = await env.GLOBAL_STATE.get("global_kill_switch") === "1";
