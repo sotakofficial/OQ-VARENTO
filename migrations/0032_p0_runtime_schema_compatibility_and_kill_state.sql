@@ -54,6 +54,122 @@ BEGIN
   SELECT RAISE(ABORT,'audit_logs_are_append_only');
 END;
 
+
+-- Triple-key tenant/project/employee integrity at D1 write time.
+CREATE TRIGGER IF NOT EXISTS trg_manager_assignment_scope_insert
+BEFORE INSERT ON manager_assignments
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+  OR (NEW.employee_agent_id IS NOT NULL AND (SELECT tenant_id FROM agents WHERE id=NEW.employee_agent_id) IS NOT NEW.tenant_id)
+BEGIN
+  SELECT RAISE(ABORT,'manager_assignment_scope_mismatch');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_manager_assignment_scope_update
+BEFORE UPDATE OF tenant_id,project_id,employee_agent_id ON manager_assignments
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+  OR (NEW.employee_agent_id IS NOT NULL AND (SELECT tenant_id FROM agents WHERE id=NEW.employee_agent_id) IS NOT NEW.tenant_id)
+BEGIN
+  SELECT RAISE(ABORT,'manager_assignment_scope_mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_employee_memory_scope_insert
+BEFORE INSERT ON employee_memory_events
+WHEN NEW.project_id IS NULL OR NOT EXISTS (
+  SELECT 1 FROM projects p
+  JOIN agents a ON a.tenant_id=p.tenant_id
+  JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id AND ma.employee_agent_id=a.id
+  WHERE p.id=NEW.project_id AND p.tenant_id=NEW.tenant_id
+    AND a.id=NEW.employee_agent_id AND ma.status!='cancelled'
+)
+BEGIN
+  SELECT RAISE(ABORT,'employee_memory_triple_scope_mismatch');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_employee_memory_scope_update
+BEFORE UPDATE OF tenant_id,project_id,employee_agent_id ON employee_memory_events
+WHEN NEW.project_id IS NULL OR NOT EXISTS (
+  SELECT 1 FROM projects p
+  JOIN agents a ON a.tenant_id=p.tenant_id
+  JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id AND ma.employee_agent_id=a.id
+  WHERE p.id=NEW.project_id AND p.tenant_id=NEW.tenant_id
+    AND a.id=NEW.employee_agent_id AND ma.status!='cancelled'
+)
+BEGIN
+  SELECT RAISE(ABORT,'employee_memory_triple_scope_mismatch');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_project_workspace_scope_insert
+BEFORE INSERT ON project_workspaces
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_workspace_scope_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_project_workspace_scope_update
+BEFORE UPDATE OF tenant_id,project_id ON project_workspaces
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_workspace_scope_mismatch'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_project_environment_scope_insert
+BEFORE INSERT ON project_environments
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_environment_scope_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_project_environment_scope_update
+BEFORE UPDATE OF tenant_id,project_id ON project_environments
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_environment_scope_mismatch'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_project_repository_scope_insert
+BEFORE INSERT ON project_repository_connections
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_repository_scope_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_project_repository_scope_update
+BEFORE UPDATE OF tenant_id,project_id ON project_repository_connections
+WHEN (SELECT tenant_id FROM projects WHERE id=NEW.project_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'project_repository_scope_mismatch'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_agent_run_scope_insert
+BEFORE INSERT ON agent_runs
+WHEN (SELECT tenant_id FROM agents WHERE id=NEW.agent_id) IS NOT NEW.tenant_id
+  OR (NEW.task_id IS NOT NULL AND (SELECT tenant_id FROM tasks WHERE id=NEW.task_id) IS NOT NEW.tenant_id)
+  OR (NEW.task_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM tasks t JOIN manager_assignments ma
+      ON ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id AND ma.employee_agent_id=NEW.agent_id
+    WHERE t.id=NEW.task_id AND t.tenant_id=NEW.tenant_id AND t.agent_id=NEW.agent_id AND ma.status!='cancelled'
+  ))
+BEGIN SELECT RAISE(ABORT,'agent_run_triple_scope_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_agent_run_scope_update
+BEFORE UPDATE OF tenant_id,agent_id,task_id ON agent_runs
+WHEN (SELECT tenant_id FROM agents WHERE id=NEW.agent_id) IS NOT NEW.tenant_id
+  OR (NEW.task_id IS NOT NULL AND (SELECT tenant_id FROM tasks WHERE id=NEW.task_id) IS NOT NEW.tenant_id)
+  OR (NEW.task_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM tasks t JOIN manager_assignments ma
+      ON ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id AND ma.employee_agent_id=NEW.agent_id
+    WHERE t.id=NEW.task_id AND t.tenant_id=NEW.tenant_id AND t.agent_id=NEW.agent_id AND ma.status!='cancelled'
+  ))
+BEGIN SELECT RAISE(ABORT,'agent_run_triple_scope_mismatch'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_agent_job_scope_insert
+BEFORE INSERT ON agent_jobs
+WHEN (SELECT tenant_id FROM tasks WHERE id=NEW.task_id) IS NOT NEW.tenant_id
+  OR EXISTS (
+    SELECT 1 FROM tasks t WHERE t.id=NEW.task_id AND t.agent_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM manager_assignments ma WHERE ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id AND ma.employee_agent_id=t.agent_id AND ma.status!='cancelled')
+  )
+BEGIN SELECT RAISE(ABORT,'agent_job_triple_scope_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_agent_job_scope_update
+BEFORE UPDATE OF tenant_id,task_id ON agent_jobs
+WHEN (SELECT tenant_id FROM tasks WHERE id=NEW.task_id) IS NOT NEW.tenant_id
+  OR EXISTS (
+    SELECT 1 FROM tasks t WHERE t.id=NEW.task_id AND t.agent_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM manager_assignments ma WHERE ma.tenant_id=t.tenant_id AND ma.project_id=t.project_id AND ma.employee_agent_id=t.agent_id AND ma.status!='cancelled')
+  )
+BEGIN SELECT RAISE(ABORT,'agent_job_triple_scope_mismatch'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_agent_job_event_scope_insert
+BEFORE INSERT ON agent_job_events
+WHEN (SELECT tenant_id FROM agent_jobs WHERE id=NEW.job_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
+CREATE TRIGGER IF NOT EXISTS trg_agent_job_event_scope_update
+BEFORE UPDATE OF tenant_id,job_id ON agent_job_events
+WHEN (SELECT tenant_id FROM agent_jobs WHERE id=NEW.job_id) IS NOT NEW.tenant_id
+BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
+
 -- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
 -- as Worker secrets. Preserve existing algorithms and append HS256 for staged rollout.
 UPDATE auth_trust_policies
