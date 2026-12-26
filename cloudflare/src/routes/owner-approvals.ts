@@ -113,8 +113,8 @@ export async function handleOwnerApprovalDecision(request: Request, env: P0Env, 
 
   const now = new Date().toISOString();
   const consume = await env.DB.prepare(
-    "UPDATE repository_signed_approvals SET used_at=?,consumed_at=? WHERE id=? AND tenant_id=? AND approval_id=? AND project_id=? AND branch_name=? AND commit_sha=? AND nonce=? AND used_at IS NULL AND consumed_at IS NULL AND expires_at>?"
-  ).bind(now, now, row.id, principal.tenant_id, approvalId, projectId, branch, commitSha, nonce, now).run();
+    "UPDATE repository_signed_approvals SET used_at=?,consumed_at=? WHERE id=? AND tenant_id=? AND approval_id=? AND project_id=? AND repo_url=? AND branch_name=? AND commit_sha=? AND nonce=? AND signature_b64=? AND payload_sha256=? AND used_at IS NULL AND consumed_at IS NULL AND expires_at>?"
+  ).bind(now, now, row.id, principal.tenant_id, approvalId, projectId, expectedRepoUrl, branch, commitSha, nonce, row.signature_b64, row.payload_sha256, now).run();
   if (consume.meta?.changes !== 1) {
     await auditApprovalAttempt(env, principal, request, approvalId, "owner_approval_decision_denied", { decision, reason: "signed_approval_replayed_or_expired", signed_approval_id: row.id, commit_sha: commitSha });
     return Response.json({ error: "signed_approval_replayed_or_expired" }, { status: 409 });
