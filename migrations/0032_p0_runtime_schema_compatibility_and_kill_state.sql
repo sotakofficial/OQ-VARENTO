@@ -71,6 +71,31 @@ BEGIN
   SELECT RAISE(ABORT,'manager_assignment_scope_mismatch');
 END;
 
+CREATE TRIGGER IF NOT EXISTS trg_employee_memory_record_scope_insert
+BEFORE INSERT ON employee_memories
+WHEN NEW.project_id IS NULL OR NOT EXISTS (
+  SELECT 1 FROM projects p
+  JOIN agents a ON a.tenant_id=p.tenant_id
+  JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id AND ma.employee_agent_id=a.id
+  WHERE p.id=NEW.project_id AND p.tenant_id=NEW.tenant_id
+    AND a.id=NEW.employee_agent_id AND ma.status!='cancelled'
+)
+BEGIN
+  SELECT RAISE(ABORT,'employee_memory_record_triple_scope_mismatch');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_employee_memory_record_scope_update
+BEFORE UPDATE OF tenant_id,project_id,employee_agent_id ON employee_memories
+WHEN NEW.project_id IS NULL OR NOT EXISTS (
+  SELECT 1 FROM projects p
+  JOIN agents a ON a.tenant_id=p.tenant_id
+  JOIN manager_assignments ma ON ma.tenant_id=p.tenant_id AND ma.project_id=p.id AND ma.employee_agent_id=a.id
+  WHERE p.id=NEW.project_id AND p.tenant_id=NEW.tenant_id
+    AND a.id=NEW.employee_agent_id AND ma.status!='cancelled'
+)
+BEGIN
+  SELECT RAISE(ABORT,'employee_memory_record_triple_scope_mismatch');
+END;
+
 CREATE TRIGGER IF NOT EXISTS trg_employee_memory_scope_insert
 BEFORE INSERT ON employee_memory_events
 WHEN NEW.project_id IS NULL OR NOT EXISTS (
