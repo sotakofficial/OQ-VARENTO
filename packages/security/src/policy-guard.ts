@@ -85,6 +85,19 @@ export type SignedApprovalVerifier = (
 ) => boolean | Promise<boolean>;
 
 const BASE64_SIGNATURE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+let trustedSignatureVerifier: SignedApprovalVerifier | null = null;
+
+/** Configure once at trusted server startup with a verifier backed by secret storage. */
+export function configureSignedApprovalVerifier(verifier: SignedApprovalVerifier): void {
+  if (typeof verifier !== "function") {
+    deny("approval_verifier_required", "A trusted server-side signature verifier is required.");
+  }
+  if (trustedSignatureVerifier !== null && trustedSignatureVerifier !== verifier) {
+    deny("approval_verifier_already_configured", "The trusted approval verifier cannot be replaced at runtime.");
+  }
+  trustedSignatureVerifier = verifier;
+}
+
 const SHA_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
 
@@ -116,7 +129,7 @@ function canonicalApprovalPayload(
  */
 export async function assertSignedApproval(
   approval: SignedApprovalInput,
-  verifySignature: SignedApprovalVerifier,
+  verifierOverride?: SignedApprovalVerifier,
 ): Promise<void> {
   if (!approval || typeof approval !== "object") {
     deny("approval_invalid", "A signed approval object is required.");
@@ -171,6 +184,7 @@ export async function assertSignedApproval(
       !BASE64_SIGNATURE.test(approval.signature)) {
     deny("approval_signature_invalid", "Approval signature is missing or malformed.");
   }
+  const verifySignature = verifierOverride ?? trustedSignatureVerifier;
   if (typeof verifySignature !== "function") {
     deny("approval_verifier_required", "A trusted server-side signature verifier is required.");
   }
