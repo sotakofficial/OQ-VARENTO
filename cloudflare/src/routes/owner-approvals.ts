@@ -1,9 +1,11 @@
 import { assertFreshOwnerStepUp, P0PolicyError, type AuthenticatedPrincipal, type P0Env } from "../middleware/policy-and-auth";
+import { assertProjectEmployeeMembership } from "../db/isolation-guards";
 
 type SignedApprovalRow = {
   id: string;
   approval_id: string;
   project_id: string;
+  employee_agent_id: string;
   repository_owner: string;
   repository_name: string;
   branch_name: string;
@@ -73,7 +75,7 @@ export async function handleOwnerApprovalDecision(request: Request, env: P0Env, 
     return Response.json({ error: "invalid_signed_approval_decision" }, { status: 400 });
   }
   const row = await env.DB.prepare(
-    "SELECT id,approval_id,project_id,repository_owner,repository_name,branch_name,commit_sha,expires_at,signature_b64,signing_key_version,nonce,used_at,consumed_at,payload_sha256 FROM repository_signed_approvals WHERE tenant_id=? AND approval_id=? AND project_id=? LIMIT 1"
+    "SELECT id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,expires_at,signature_b64,signing_key_version,nonce,used_at,consumed_at,payload_sha256 FROM repository_signed_approvals WHERE tenant_id=? AND approval_id=? AND project_id=? LIMIT 1"
   ).bind(principal.tenant_id, approvalId, projectId).first<SignedApprovalRow>();
   if (!row) return Response.json({ error: "signed_approval_not_found" }, { status: 404 });
   if (row.used_at || row.consumed_at) return Response.json({ error: "signed_approval_replayed" }, { status: 409 });
@@ -85,6 +87,7 @@ export async function handleOwnerApprovalDecision(request: Request, env: P0Env, 
   }
   const payload = canonicalPayload({ project_id: projectId, repo_url: repoUrl, branch, commit_sha: commitSha, expires_at: row.expires_at, nonce });
   if (!(await verifySignedApproval(env, row, payload))) return Response.json({ error: "signed_approval_signature_invalid" }, { status: 401 });
+  await assertProjectEmployeeMembership(env.DB, { tenant_id: principal.tenant_id, project_id: row.project_id, employee_id: row.employee_agent_id });
 
   const now = new Date().toISOString();
   const consume = await env.DB.prepare(
