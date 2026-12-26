@@ -283,7 +283,7 @@ async function runScheduledJobs(env,tenant){
    }
    if(c.manager_id&&approvedRepositoryApproval){await env.DB.prepare("UPDATE manager_assignments SET status='running',updated_at=? WHERE task_id=? AND tenant_id=? AND status IN ('queued','blocked')").bind(new Date().toISOString(),c.task_id,tenant).run();}
    const taskSpec=[c.title,c.description,c.manager_instructions].filter(Boolean).join("\n");
-   const readOnlyRepositoryTask=!!repository&&(/قدم التقرير فقط|لا تقم بتعديل الكود|دون أي حركة مالية حقيقية|مراجعة بنية الترندات|مراجعة دفتر المحفظة|تدقيق تدفق تسجيل الدخول|مراجعة أمنية شاملة|ربط وظائفها الحالية بواجهات API/i.test(taskSpec))&&!/قم بتنفيذ التعديلات|تعديل الكود|إضافة الميزات|نفّذ التعديل|نفذ التعديل/i.test(taskSpec);
+   const readOnlyRepositoryTask=!!repository&&(/قدم التقرير فقط|لا تقم بتعديل الكود|دون أي حركة مالية حقيقية|مراجعة بنية الترندات|مراجعة دفتر المحفظة|تدقيق تدفق تسجيل الدخول|مراجعة أمنية شاملة|ربط وظائفها الحالية بواجهات API|إعداد وتشغيل بيئة Sandbox|عزل الشبكة|سيناريوهات الفشل/i.test(taskSpec))&&!/قم بتنفيذ التعديلات|تعديل الكود|إضافة الميزات|نفّذ التعديل|نفذ التعديل/i.test(taskSpec);
    if(readOnlyRepositoryTask){
     const report=await executeGithubReadOnlyAudit(env,repository,{id:c.task_id,title:c.title,description:[c.description||"",managerBrief].filter(Boolean).join("\n\n")},agent,directiveContext);
     const liveValidationRequired=/sandbox|عزل الشبكة|سيناريوهات الفشل/i.test(taskSpec);
