@@ -95,6 +95,12 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
 
 async function handleOwnerRoutes(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
   const url = new URL(request.url);
+  if (url.pathname === "/api/v1/owner/approvals") {
+    if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    const rows = await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
+      .bind(principal.tenant_id).all();
+    return safeJson({ approvals: rows.results || [] });
+  }
   const approval = await handleOwnerApprovalDecision(request, env, principal);
   if (approval) return approval;
   const kill = await handleOwnerKillSwitch(request, env, principal);
