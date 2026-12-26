@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "scheme": "oqvarento-owner",
     "newArchEnabled": true,
     "assetBundlePatterns": ["**/*"],
@@ -13,7 +14,8 @@
       "bundleIdentifier": "com.sotakofficial.oqvarento.owner",
       "buildNumber": "1",
       "infoPlist": {
-        "UIViewControllerBasedStatusBarAppearance": false
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "CFBundleLocalizations": ["ar", "en"]
       }
     },
     "android": {
@@ -22,6 +24,7 @@
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#070A12"
       }
     },
