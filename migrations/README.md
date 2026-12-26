@@ -62,3 +62,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - 2026-12-26: Staging Worker v130 applies the specialist employee role allowlist. An explicitly assigned inactive/non-employee agent is not replaced by another agent; unassigned tasks can fall back only to active specialist employee roles. Main CI run `51863774681` passed runtime tests and both Staging/Production smoke suites. Production remains unchanged.
+
+
+- `0026_backfill_legacy_agent_jobs_and_activate_specialists.sql`: restores durable jobs for legacy queued tasks that predate the queue migration and activates only specialist employee roles still marked `planned`. It does not reactivate paused/error employees or promote personal/system directors into employee roles. The scheduler also performs an idempotent tenant-scoped repair so newly discovered legacy tasks cannot remain stranded.
