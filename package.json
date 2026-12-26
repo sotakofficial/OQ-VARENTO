@@ -8,6 +8,7 @@
     "dev:staging": "wrangler dev --config wrangler.staging.toml",
     "dev:production": "wrangler dev --config wrangler.production.toml",
     "prepare:production": "node scripts/prepare-production.mjs",
+    "generate:mobile-icons": "node scripts/generate-mobile-icons.mjs",
     "check:worker": "node --check cloudflare/worker-staging.js && npm run prepare:production && node --check cloudflare/worker-production.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

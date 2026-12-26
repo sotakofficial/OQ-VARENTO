@@ -9,32 +9,21 @@
     "scheme": "oqvarento-owner",
     "newArchEnabled": true,
     "assetBundlePatterns": ["**/*"],
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#070A12" },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sotakofficial.oqvarento.owner",
       "buildNumber": "1",
-      "infoPlist": {
-        "UIViewControllerBasedStatusBarAppearance": false,
-        "CFBundleLocalizations": ["ar", "en"]
-      }
+      "infoPlist": { "UIViewControllerBasedStatusBarAppearance": false, "CFBundleLocalizations": ["ar", "en"] }
     },
     "android": {
       "package": "com.sotakofficial.oqvarento.owner",
       "versionCode": 1,
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "pan",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#070A12"
-      }
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#070A12" }
     },
-    "web": {
-      "bundler": "metro",
-      "name": "OQ VARENTO Owner",
-      "shortName": "OQ Owner",
-      "themeColor": "#070A12",
-      "backgroundColor": "#070A12"
-    },
+    "web": { "bundler": "metro", "name": "OQ VARENTO Owner", "shortName": "OQ Owner", "themeColor": "#070A12", "backgroundColor": "#070A12" },
     "extra": {
       "brand": { "background": "#070A12", "accent": "#D4AF37" },
       "auth": { "issuer": "oq-owner-auth", "audience": "oq-owner-apps", "storageNamespace": "oq:owner:" },
