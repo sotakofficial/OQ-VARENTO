@@ -114,11 +114,11 @@ export async function enforceCentralPolicy(env: P0Env, pathname: string): Promis
   if (lockOverride || fallbackOverride) {
     throw new P0PolicyError("billing_policy_override_forbidden", "P0 requires BILLING_KILL_LOCK=true and ALLOW_PAID_FALLBACK=false; runtime overrides are rejected.", 423);
   }
-  const paidOperation = /checkout|payment|subscribe|subscription|provider|fallback|billing\\/upgrade|paid|purchase/i.test(pathname);
+  const paidOperation = /checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|paid|purchase/i.test(pathname);
   if (paidOperation) {
     throw new P0PolicyError("billing_kill_lock_active", "Checkout, paid-provider activation and paid fallback are disabled throughout P0.", 423);
   }
-  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\\/run/i.test(pathname)) {
+  if (await isGlobalKillSwitchActive(env) && /tool|router|dispatch|execute|agent|task\/run/i.test(pathname)) {
     throw new P0PolicyError("global_kill_switch_active", "Tool calls and router dispatch are stopped by the global kill switch.", 423);
   }
 }
@@ -247,7 +247,7 @@ export async function verifyOwnerStepUp(env: P0Env, principal: AuthenticatedPrin
     const credential = await env.DB.prepare("SELECT id,totp_secret_ciphertext,last_used_counter FROM owner_mfa_credentials WHERE tenant_id=? AND user_id=? AND credential_type='totp' AND enabled=1 LIMIT 1")
       .bind(principal.tenant_id, principal.id).first<{ id: string; totp_secret_ciphertext: string; last_used_counter: number | null }>();
     if (!credential) throw new P0PolicyError("totp_not_enrolled", "No active owner TOTP credential is enrolled.", 403);
-    const secret = await decryptTotpSecret(credential.secret_ciphertext, env);
+    const secret = await decryptTotpSecret(credential.totp_secret_ciphertext, env);
     const acceptedStep = await verifyTotp(secret, code);
     if (acceptedStep === null || (credential.last_used_counter !== null && acceptedStep <= Number(credential.last_used_counter))) {
       throw new P0PolicyError("totp_invalid_or_replayed", "TOTP is invalid, expired or has already been used.", 401);
