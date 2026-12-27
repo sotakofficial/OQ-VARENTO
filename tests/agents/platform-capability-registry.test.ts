@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCapabilityProposal, decidePlatformCapability, PLATFORM_CAPABILITY_REGISTRY } from "../../packages/agents/src/platform-capability-registry";
+import { createCapabilityProposal, decidePlatformCapability, evaluateCapabilityDefinition, PLATFORM_CAPABILITY_REGISTRY } from "../../packages/agents/src/platform-capability-registry";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
 import { PROTECTION_TEAM_MATRIX } from "../../packages/security/src/protection-teams";
 
@@ -11,7 +11,7 @@ describe("extensible platform capability registry", () => {
   });
 
   it("requires an adapter, owner approval and independent approvals", () => {
-    expect(decidePlatformCapability("code.develop", { adapterConnected: false, ownerApproved: true, independentApprovalCount: 2 })).toEqual({ allowed: false, code: "ADAPTER_NOT_CONNECTED" });
+    expect(decidePlatformCapability("code.develop", { adapterConnected: false, ownerApproved: true, independentApprovalCount: 2 })).toEqual({ allowed: false, code: "CAPABILITY_NOT_CONNECTED" });
     expect(decidePlatformCapability("code.develop", { adapterConnected: true, ownerApproved: false, independentApprovalCount: 2 })).toEqual({ allowed: false, code: "OWNER_APPROVAL_REQUIRED" });
     expect(decidePlatformCapability("campaigns.manage", { adapterConnected: true, ownerApproved: true, independentApprovalCount: 1 })).toEqual({ allowed: false, code: "FOUR_EYES_REQUIRED" });
   });
@@ -26,6 +26,21 @@ describe("extensible platform capability registry", () => {
 
   it("never treats an absent adapter as connected", () => {
     expect(decidePlatformCapability("code.develop", { adapterConnected: true, ownerApproved: true, independentApprovalCount: 2 }))
+      .toEqual({ allowed: false, code: "CAPABILITY_NOT_CONNECTED" });
+  });
+
+  it("supports a future connected adapter only after every gate passes", () => {
+    const base = PLATFORM_CAPABILITY_REGISTRY.find((item) => item.id === "code.develop")!;
+    const connected = { ...base, state: "connected" as const, adapter: "test-adapter" };
+    expect(evaluateCapabilityDefinition(connected, { adapterConnected: false, ownerApproved: true, independentApprovalCount: 2 }))
+      .toEqual({ allowed: false, code: "ADAPTER_NOT_CONNECTED" });
+    expect(evaluateCapabilityDefinition(connected, { adapterConnected: true, ownerApproved: false, independentApprovalCount: 2 }))
+      .toEqual({ allowed: false, code: "OWNER_APPROVAL_REQUIRED" });
+    expect(evaluateCapabilityDefinition(connected, { adapterConnected: true, ownerApproved: true, independentApprovalCount: 1 }))
+      .toEqual({ allowed: false, code: "FOUR_EYES_REQUIRED" });
+    expect(evaluateCapabilityDefinition(connected, { adapterConnected: true, ownerApproved: true, independentApprovalCount: 2 }))
+      .toEqual({ allowed: true, mode: "connected" });
+    expect(evaluateCapabilityDefinition({ ...connected, adapter: null }, { adapterConnected: true, ownerApproved: true, independentApprovalCount: 2 }))
       .toEqual({ allowed: false, code: "ADAPTER_NOT_CONNECTED" });
   });
 
