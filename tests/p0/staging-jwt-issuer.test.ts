@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 // @ts-expect-error The staging Worker entrypoint is JavaScript and intentionally has no declaration bundle.
-import { issueMobileAccessToken } from "../../cloudflare/worker-staging.js";
+import { issueMobileAccessToken } from "../../cloudflare/src/auth/mobile-jwt-issuer.js";
 
 const decodeBytes = (part: string) => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - part.length % 4) % 4)), (c) => c.charCodeAt(0));
 const decodeJson = (part: string) => JSON.parse(new TextDecoder().decode(decodeBytes(part)));
