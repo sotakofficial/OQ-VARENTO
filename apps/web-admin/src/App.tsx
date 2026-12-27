@@ -139,7 +139,7 @@ export default function App() {
           </div>
           <div className="two-col">
             <section className="surface"><h2>رادار الخطر</h2><div className="risk-counts"><span>حرج: {critical}</span><span>مرتفع: {high}</span></div>
-              {events.slice(0, 8).map((item) => <div className="event-row" key={item.id}><strong>{item.eventType}</strong><span className={"severity " + item.severity}>{item.severity}</span><p className="muted">{item.resourceType} · {item.resourceId || "—"} · {item.createdAt}</p></div>)}
+              {events.slice(0, 8).map((item) => <div className="event-row" key={item.id}><strong>{item.eventType}</strong><span className={"severity " + item.severity}>{item.severity}</span><p className="muted">{item.resourceType} · {item.resourceId || "—"} · {item.createdAt}</p>{item.employeeAgentId && <p className="muted">الموظف: {item.employeeName || item.employeeAgentId} · المشروع: {item.projectName || item.projectId}</p>}<p className="muted">{item.impact}</p></div>)}
               {events.length === 0 && <p className="muted">لا توجد أحداث تدقيق في النافذة المعادة.</p>}
             </section>
             <section className="surface"><h2>فرق الحماية الخمسة</h2>{PROTECTION_TEAM_MATRIX.map((team) => <div className="list-row" key={team.teamId}><strong>{team.name}</strong><span className="muted">{team.actorId}</span></div>)}</section>
