@@ -21,8 +21,8 @@ class SecureMobileStore implements MobileKeyValueStore {
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
 
-const runtimeEnv = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-const API_BASE_URL = runtimeEnv?.EXPO_PUBLIC_API_BASE_URL || "";
+declare const process: { env: { EXPO_PUBLIC_API_BASE_URL?: string } };
+const API_BASE_URL = typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_BASE_URL || "" : "";
 const apiConfig = (() => {
   if (!API_BASE_URL) return null;
   try {
