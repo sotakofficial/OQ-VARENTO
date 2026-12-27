@@ -35,7 +35,7 @@ const employees: Employee[] = [
   { code: "EMP-020", name: "Operations Specialist", specialty: "Operational planning", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 6, maxParallel: 2 } },
   { code: "EMP-021", name: "Research Specialist", specialty: "Evidence validation", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
   { code: "EMP-022", name: "Trend Intelligence Specialist", specialty: "Trend signals and forecasting", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-023", name: "Autonomous Security and Vulnerability Patcher", specialty: "Security evidence and patch preparation", status: "BETA_STAGING", allowedTools: ["security:evidence:read", "security:test:approved", "security:patch:prepare"], defaultQuota: { tasksPerDay: 2, maxParallel: 1 } }
+  { code: "EMP-023", name: "Autonomous Security and Vulnerability Patcher", specialty: "Security evidence and patch preparation", status: "BETA_STAGING", allowedTools: ["security:evidence:read", "security:test:approved", "security:patch:prepare", "security:kill-switch:recommend"], defaultQuota: { tasksPerDay: 2, maxParallel: 1 } }
 ];
 
 const marketplaceItems = [
