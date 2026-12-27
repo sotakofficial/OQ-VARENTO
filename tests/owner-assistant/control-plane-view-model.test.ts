@@ -11,11 +11,29 @@ describe("owner control-plane safe view models", () => {
     expect(event?.severity).toBe("critical");
     expect(event?.evidenceSha256State).toBe("not_attached");
     expect(event && Object.keys(event).sort()).toEqual([
-      "createdAt", "eventType", "evidenceSha256State", "id", "recommendation",
+      "createdAt", "employeeAgentId", "employeeName", "eventType", "evidenceSha256State", "id", "impact", "projectId", "projectName", "recommendation",
       "resourceId", "resourceType", "severity", "sourceState"
     ].sort());
     expect(JSON.stringify(event)).not.toContain("must-not-leak");
     expect(riskActionLabel(event!)).toContain("عزل");
+  });
+
+  it("includes employee and project labels only when both scope identifiers exist", () => {
+    const event = toSafeRiskEvent({
+      id: "evt-scope", event_type: "agent_scope_mismatch", resource_type: "task",
+      resource_id: "task-1", created_at: "2026-12-27T10:00:00.000Z",
+      project_id: "project-1", project_name: "Project A",
+      employee_agent_id: "emp-023", employee_name: "EMP-023"
+    });
+    expect(event?.projectId).toBe("project-1");
+    expect(event?.employeeAgentId).toBe("emp-023");
+    expect(event?.impact).toContain("تجاوز");
+    const incomplete = toSafeRiskEvent({
+      id: "evt-partial", event_type: "failed", resource_type: "task",
+      created_at: "2026-12-27T10:00:00.000Z", employee_agent_id: "emp-023"
+    });
+    expect(incomplete?.employeeAgentId).toBeNull();
+    expect(incomplete?.projectId).toBeNull();
   });
 
   it("rejects incomplete or malformed audit records", () => {
