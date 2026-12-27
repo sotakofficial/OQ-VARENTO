@@ -73,9 +73,11 @@ describe("asymmetric JWT trust verification", () => {
 
   it("rejects a signature key identifier that is not configured", async () => {
     const pair = await makeKey("RS256");
+    const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const jwks = JSON.stringify({ keys: [{ ...publicJwk, kid: "different-key", alg: "RS256", use: "sig", key_ops: ["verify"] }] });
     const token = await signedToken("RS256", pair.privateKey);
     const request = new Request("https://oqvarento.test/api/v1/owner/security/scan", { headers: { Authorization: "Bearer " + token } });
-    await expect(verifyJwtSession(request, fakeEnv('["RS256"]', '{"keys":[]}'), "owner"))
+    await expect(verifyJwtSession(request, fakeEnv('["RS256"]', jwks), "owner"))
       .rejects.toMatchObject({ code: "jwt_verification_key_unknown" });
   });
 
