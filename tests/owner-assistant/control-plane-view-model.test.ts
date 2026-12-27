@@ -45,9 +45,10 @@ describe("owner control-plane safe view models", () => {
     expect(toSafeWorkspaceRun({ id: "r1", employee_agent_id: "e1", project_id: null })).toBeNull();
     const run = toSafeWorkspaceRun({
       id: "r2", employee_agent_id: "e1", project_id: "p1", employee_name: "EMP-023",
-      project_name: "Project", status: "running", started_at: "2026-12-27T10:00:00.000Z",
+      project_name: "Project", status: "running", started_at: "2026-12-27T10:00:00.000Z", scope_verified: true,
       output_json: '{"secret":"hidden"}', stack_trace: "hidden"
     } as never);
+    expect(toSafeWorkspaceRun({ id: "r3", employee_agent_id: "e1", project_id: "p1", employee_name: "EMP-023", project_name: "Project", status: "running", scope_verified: false })).toBeNull();
     expect(run?.scopeVerified).toBe(true);
     expect(run?.status).toBe("running");
     expect(JSON.stringify(run)).not.toContain("secret");
