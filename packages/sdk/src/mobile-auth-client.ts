@@ -228,7 +228,6 @@ export function createFetchTransport(baseUrl: string): MobileTransport {
       method: request.method,
       headers,
       ...(request.body === undefined ? {} : { body: request.body }),
-      cache: "no-store"
     });
     const raw = await response.text();
     let body: unknown = null;
