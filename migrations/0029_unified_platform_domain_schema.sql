@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS brand_kits (
 CREATE TABLE IF NOT EXISTS employee_memories (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
   employee_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
   memory_tier TEXT NOT NULL CHECK(memory_tier IN ('short_term','semantic','episodic')),
   namespace_key TEXT NOT NULL,
@@ -69,8 +69,8 @@ CREATE TABLE IF NOT EXISTS employee_memories (
 );
 CREATE INDEX IF NOT EXISTS idx_employee_memories_lookup
   ON employee_memories(tenant_id,employee_agent_id,memory_tier,namespace_key,updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_employee_memories_project_scope
-  ON employee_memories(tenant_id,project_id,employee_agent_id);
+CREATE INDEX IF NOT EXISTS idx_employee_memories_triple
+  ON employee_memories(tenant_id,project_id,employee_agent_id,memory_tier,namespace_key,updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_employee_memories_expiry
   ON employee_memories(expires_at) WHERE expires_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS employee_memory_events (
@@ -86,8 +86,8 @@ CREATE TABLE IF NOT EXISTS employee_memory_events (
 );
 CREATE INDEX IF NOT EXISTS idx_employee_memory_events_timeline
   ON employee_memory_events(tenant_id,employee_agent_id,created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_employee_memory_events_project_scope
-  ON employee_memory_events(tenant_id,project_id,employee_agent_id);
+CREATE INDEX IF NOT EXISTS idx_employee_memory_events_triple
+  ON employee_memory_events(tenant_id,project_id,employee_agent_id,created_at DESC);
 CREATE TABLE IF NOT EXISTS employee_evaluations (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
