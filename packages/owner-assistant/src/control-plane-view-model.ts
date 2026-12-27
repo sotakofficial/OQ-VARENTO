@@ -96,6 +96,46 @@ export function toSafeRiskEvent(input: RawAuditEvent): SafeRiskEvent | null {
   });
 }
 
+export interface RawWorkspaceAssignment {
+  readonly id?: unknown;
+  readonly employee_agent_id?: unknown;
+  readonly project_id?: unknown;
+  readonly employee_name?: unknown;
+  readonly project_name?: unknown;
+  readonly status?: unknown;
+  readonly updated_at?: unknown;
+}
+
+export interface SafeWorkspaceAssignment {
+  readonly id: string;
+  readonly employeeAgentId: string;
+  readonly projectId: string;
+  readonly employeeName: string;
+  readonly projectName: string;
+  readonly status: "queued" | "running" | "done" | "blocked" | "failed" | "cancelled" | "unknown";
+  readonly updatedAt: string | null;
+  readonly scopeVerified: true;
+  readonly sourceState: "connected";
+}
+
+const allowedAssignmentStatuses = new Set(["queued", "running", "done", "blocked", "failed", "cancelled"]);
+export function toSafeWorkspaceAssignment(input: RawWorkspaceAssignment): SafeWorkspaceAssignment | null {
+  const id = safeText(input.id, 128);
+  const employeeAgentId = safeText(input.employee_agent_id, 128);
+  const projectId = safeText(input.project_id, 128);
+  const employeeName = safeText(input.employee_name, 100);
+  const projectName = safeText(input.project_name, 100);
+  const rawStatus = safeText(input.status, 32).toLowerCase();
+  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName) return null;
+  return Object.freeze({
+    id, employeeAgentId, projectId, employeeName, projectName,
+    status: allowedAssignmentStatuses.has(rawStatus) ? rawStatus as SafeWorkspaceAssignment["status"] : "unknown",
+    updatedAt: isoOrNull(input.updated_at),
+    scopeVerified: true,
+    sourceState: "connected"
+  });
+}
+
 const allowedRunStatuses = new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
 export function toSafeWorkspaceRun(input: RawWorkspaceRun): SafeWorkspaceRun | null {
   if (input.scope_verified !== true) return null;
