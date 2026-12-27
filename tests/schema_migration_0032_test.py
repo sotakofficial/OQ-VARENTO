@@ -81,12 +81,12 @@ class Migration0032Tests(unittest.TestCase):
         names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertIn("owner_step_up_challenges", names)
 
-    def test_free_only_billing_policy_is_seeded_and_overwrites_permissive_values(self):
+    def test_billing_policy_is_not_modified_by_runtime_migration(self):
         row = self.db.execute("SELECT value_json FROM system_settings WHERE key='billing_policy'").fetchone()
-        policy = json.loads(row[0])
-        self.assertEqual(policy["mode"], "free-only")
-        self.assertIs(policy["paid_services_allowed"], False)
-        self.assertIs(policy["automatic_upgrades_allowed"], False)
+        self.assertEqual(
+            json.loads(row[0]),
+            {"mode": "paid", "paid_services_allowed": True, "automatic_upgrades_allowed": True},
+        )
 
     def test_replay_and_audit_immutability_triggers_are_installed(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_nonce_and_full_commit_required"):
@@ -106,9 +106,12 @@ class Migration0032Tests(unittest.TestCase):
             self.db.execute("UPDATE repository_signed_approvals SET commit_sha=? WHERE id='sig-used'", ("c" * 40,))
 
     def test_migration_is_safe_to_apply_twice(self):
-        self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
+        sql = MIGRATION_32.read_text(encoding="utf-8")
+        self.db.executescript(sql)
+        self.db.executescript(sql)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM global_kill_state").fetchone()[0], 1)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=32").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_employee_memory_record_scope_insert','trg_employee_memory_record_scope_update')").fetchone()[0], 2)
 
     def test_memory_and_assignment_writes_require_the_same_tenant_project_employee(self):
         self.db.execute("INSERT INTO employee_memories(id,tenant_id,project_id,employee_agent_id) VALUES('memory-ok','tenant-a','project-a','employee-a')")
