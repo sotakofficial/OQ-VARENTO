@@ -82,6 +82,12 @@ class Migration0032Tests(unittest.TestCase):
         names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertIn("owner_step_up_challenges", names)
 
+    def test_step_up_challenge_stores_only_hash_and_expiry_metadata(self):
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(owner_step_up_challenges)")}
+        self.assertIn("challenge_hash", columns)
+        self.assertIn("expires_at", columns)
+        self.assertNotIn("challenge", columns)
+
     def test_existing_global_kill_state_is_never_reset_by_compatibility_migration(self):
         self.db.execute("UPDATE global_kill_state SET active=1,reason='incident' WHERE id=1")
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
