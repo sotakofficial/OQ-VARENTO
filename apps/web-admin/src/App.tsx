@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { EMPLOYEE_REGISTRY } from "../../../packages/agents/src/registry-23";
 import { PROTECTION_TEAM_MATRIX } from "../../../packages/security/src/protection-teams";
 import { PLATFORM_CAPABILITY_REGISTRY, createCapabilityProposal } from "../../../packages/agents/src/platform-capability-registry";
+import { routeOwnerCommand, type OwnerCommandRouteProposal } from "../../../packages/agents/src/owner-command-router";
 import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
 type Tab = "overview" | "staff" | "workspace" | "controls";
@@ -32,7 +33,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("director");
   const [controlTab, setControlTab] = useState<ControlTab>("capabilities");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -41,6 +42,8 @@ export default function App() {
   const [twoFactor, setTwoFactor] = useState("");
   const [stepUpStatus, setStepUpStatus] = useState("");
   const [notice, setNotice] = useState("");
+  const [directorCommand, setDirectorCommand] = useState("");
+  const [directorProposal, setDirectorProposal] = useState<OwnerCommandRouteProposal | null>(null);
 
   const events = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const runs = useMemo(() => (overview?.runs || []).map(toSafeWorkspaceRun).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
@@ -111,6 +114,16 @@ export default function App() {
     }
   }
 
+  function proposeDirectorRoute(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      setDirectorProposal(routeOwnerCommand(directorCommand));
+      setDirectorCommand("");
+    } catch {
+      setNotice("اكتب طلبًا واضحًا أولًا.");
+    }
+  }
+
   function suggestCapability(id: string) {
     try {
       const result = createCapabilityProposal(id);
@@ -119,6 +132,7 @@ export default function App() {
   }
 
   const nav: { id: Tab; label: string; icon: string }[] = [
+    { id: "director", label: "المدير", icon: "✦" },
     { id: "overview", label: "الرئيسية", icon: "⌂" },
     { id: "staff", label: "الفريق", icon: "◎" },
     { id: "workspace", label: "التنفيذ", icon: "▤" },
@@ -144,6 +158,26 @@ export default function App() {
     </section> : <>
       <nav className="main-nav">{nav.map((item) => <button key={item.id} className={tab === item.id ? "active" : ""} onClick={() => setTab(item.id)}><span>{item.icon}</span>{item.label}</button>)}</nav>
       <section className="page-content">
+        {tab === "director" && <>
+          <div className="page-title"><div><h1>المدير التنفيذي</h1><p className="muted">مناقشة وتوجيه ديناميكي للموظفين والفرق — مقترحات فقط، دون تشغيل تلقائي.</p></div><span className="source">proposal_only</span></div>
+          <section className="surface director-surface">
+            <div className="director-message"><strong>المدير التنفيذي</strong><p className="muted">اكتب هدفك. سأقترح الموظفين والقدرات وفرق الحماية المناسبة من السجلات المعتمدة. ربط النطاق الثلاثي وموافقة المالك و4-Eyes مطلوبة قبل أي تنفيذ.</p></div>
+            <form className="director-composer" onSubmit={proposeDirectorRoute}>
+              <input value={directorCommand} onChange={(event) => setDirectorCommand(event.target.value)} placeholder="اكتب توجيهًا أو فكرة تطوير..." aria-label="توجيه المدير" />
+              <button className="primary" disabled={!directorCommand.trim()}>اقتراح التوجيه</button>
+            </form>
+            {directorProposal && <div className="proposal-card">
+              <div className="list-row"><strong>نوع المهمة: {directorProposal.intent}</strong><span className="state">proposal_only</span></div>
+              <p className="muted">القدرات: {directorProposal.capabilities.join(" · ")}</p>
+              <p className="muted">الموظفون المقترحون:</p>
+              {directorProposal.employeeAssignments.map((employee) => <div className="list-row" key={employee.employeeAgentId}><strong>{employee.employeeAgentId} · {employee.employeeName}</strong><span className="state">{employee.employeeStatus}</span></div>)}
+              {directorProposal.independentProtectionActors.length > 0 && <p className="muted">فرق الحماية المستقلة: {directorProposal.independentProtectionActors.join(" · ")}</p>}
+              <p className="warning">موافقة المالك مطلوبة · 4-Eyes: {directorProposal.requiresFourEyes ? "مطلوبة" : "حسب السياسة"} · ربط tenant_id + project_id + employee_agent_id مطلوب من الخادم.</p>
+              <p className="muted">لم يبدأ تنفيذ ولم تتغير أي صلاحية.</p>
+            </div>}
+          </section>
+        </>}
+
         {tab === "overview" && <>
           <div className="page-title"><div><h1>مركز القيادة</h1><p className="muted">ملخص مقروء من الخادم، دون تنفيذ أو تعديل.</p></div><span className="source">D1 · {overview.generatedAt}</span></div>
           <div className="metric-grid">
