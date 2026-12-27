@@ -31,7 +31,7 @@ The web and mobile clients sanitize the response again before display. A client-
 - Employee definitions come from `packages/agents/src/registry-23.ts` (EMP-001 through EMP-023).
 - The five independent protection teams come from `packages/security/src/protection-teams.ts`; they are not counted as employees.
 - EMP-023 remains a distinct security employee identity.
-- The radar polls the authenticated owner overview every 30 seconds while the screen is active.
+- The mobile radar polls the authenticated owner overview every 30 seconds while the screen is active; the web dashboard refreshes on the same interval. This is polling, not push delivery or a guaranteed instant alert.
 - Severity and response suggestions are advisory. No automatic pause, isolation, escalation, approval or Kill Switch action is performed.
 - The current audit endpoint does not attach Honeypot SHA-256 evidence; the UI reports this as not attached rather than inventing an evidence state.
 
@@ -52,7 +52,7 @@ A new task or employee is not created or executed from this screen. The current 
 - video composition and scheduling;
 - external publishing, purchases and payouts.
 
-No live adapters are attached in this delivery. Proposal creation changes no grants. All financial and external publishing/write capabilities remain locked. Execution requires a connected adapter, explicit owner approval and independent 4-Eyes approval where configured. The registry is a policy declaration, not evidence of provider connectivity.
+No live adapters are attached in this delivery. The proposal-only owner command router ranks employee candidates dynamically from the canonical registry by command intent; it keeps EMP-023 separate and adds the five protection actors only for security-related proposals. Every proposed assignment remains unbound until the server validates the full tenant/project/employee-agent tuple. Proposal creation changes no grants. All financial and external publishing/write capabilities remain locked. Execution requires a connected adapter, explicit owner approval and independent 4-Eyes approval where configured. The registry is a policy declaration, not evidence of provider connectivity.
 
 ## Sandbox versus connected
 
