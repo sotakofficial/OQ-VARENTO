@@ -122,7 +122,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
         resource_id: event.resource_id, created_at: event.created_at,
         ...(event.project_id && event.employee_agent_id ? {
           project_id: event.project_id, project_name: event.project_name,
-          employee_agent_id: event.employee_agent_id, employee_name: event.employee_name
+          employee_agent_id: event.employee_agent_id, employee_name: event.employee_name, scope_verified: true
         } : {})
       })),
       runs: (runs.results || []).map((run) => ({
@@ -133,7 +133,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       assignments: (assignments.results || []).map((assignment) => ({
         id: assignment.id, project_id: assignment.project_id, employee_agent_id: assignment.employee_agent_id,
         employee_name: assignment.employee_name, project_name: assignment.project_name,
-        status: assignment.status, updated_at: assignment.updated_at
+        status: assignment.status, updated_at: assignment.updated_at, scope_verified: true
       })),
       evidenceSha256State: "not_attached",
       sideEffects: false
