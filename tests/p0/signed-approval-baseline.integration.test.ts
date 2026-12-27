@@ -14,7 +14,7 @@ const BRANCH = "feat/p0-security-closure-clean";
 const EXPIRES = new Date(Date.now() + 5 * 60_000).toISOString();
 
 const encoder = new TextEncoder();
-const JWT_KEY_PAIR = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+const JWT_KEY_PAIR = (await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
 const JWT_PUBLIC_JWK = await crypto.subtle.exportKey("jwk", JWT_KEY_PAIR.publicKey);
 const JWT_JWKS = JSON.stringify({ keys: [{ ...JWT_PUBLIC_JWK, kid: "owner-test-key", alg: "RS256", use: "sig", key_ops: ["verify"] }] });
 const toBase64Url = (bytes: Uint8Array): string => {
