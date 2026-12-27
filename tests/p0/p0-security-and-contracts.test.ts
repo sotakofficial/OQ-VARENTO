@@ -76,8 +76,8 @@ describe("P0 API contracts and mobile boundary", () => {
   it("denies a cryptographically valid user-realm JWT on every current and reserved owner API surface before touching D1", async () => {
     const encodeJson = (value: unknown) => btoa(JSON.stringify(value)).split("=").join("").split("+").join("-").split("/").join("_");
     const encodeBytes = (value: Uint8Array) => btoa(String.fromCharCode(...value)).split("=").join("").split("+").join("-").split("/").join("_");
-    const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-    const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+    const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey) as JsonWebKey;
     const header = encodeJson({ alg: "EdDSA", typ: "JWT", kid: "user-realm-test-key" });
     const payload = encodeJson({
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
