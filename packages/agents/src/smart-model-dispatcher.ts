@@ -1,7 +1,6 @@
 import { CapabilityRegistry } from "./capability-registry.js";
 import {
   assertRouterScope,
-  ProviderAdapterError,
   type ModelCapability,
   type ProviderAdapter,
   type ProviderResult,
@@ -59,7 +58,7 @@ export class SmartModelDispatcher {
     assertRouterScope(request.scope);
     if (!request.prompt.trim() || request.prompt.length > 20000) throw new SmartModelDispatchError("INVALID_MODEL_PROMPT");
 
-    const preferred = uniqueInOrder([...(policy.preferredAdapterIds ?? []), ...this.adapters.map((item) => item.id)]);
+    const preferred = uniqueInOrder(policy.preferredAdapterIds ?? this.adapters.map((item) => item.id));
     const fallback = uniqueInOrder(policy.fallbackAdapterIds ?? []);
     const orderedIds = uniqueInOrder([...preferred, ...fallback]);
     const byId = new Map(this.adapters.map((adapter) => [adapter.id, adapter]));
@@ -84,11 +83,11 @@ export class SmartModelDispatcher {
     if (!selected) {
       const hasCapability = this.adapters.some((adapter) => this.registry.supports(request.capability, adapter));
       if (!hasCapability) throw new SmartModelDispatchError("CAPABILITY_UNAVAILABLE");
-      if (this.adapters.some((adapter) => adapter.paid && this.registry.supports(request.capability, adapter))) {
-        throw new SmartModelDispatchError("PAID_PROVIDER_REQUIRES_EXPLICIT_APPROVAL");
-      }
       if (this.adapters.some((adapter) => adapter.connectionState === "missing_credential" && this.registry.supports(request.capability, adapter))) {
         throw new SmartModelDispatchError("PROVIDER_CREDENTIAL_MISSING_OR_CONNECTION_UNVERIFIED");
+      }
+      if (this.adapters.some((adapter) => adapter.paid && this.registry.supports(request.capability, adapter))) {
+        throw new SmartModelDispatchError("PAID_PROVIDER_REQUIRES_EXPLICIT_APPROVAL");
       }
       throw new SmartModelDispatchError("NO_ELIGIBLE_PROVIDER_OR_SIMULATION");
     }
@@ -104,12 +103,11 @@ export class SmartModelDispatcher {
       : selected.paid
         ? "EXPLICITLY_APPROVED_PAID_PROVIDER" as const
         : "CONNECTED_FREE_PROVIDER" as const;
+    const firstPreferred = policy.preferredAdapterIds?.[0] ?? eligible[0]?.id;
     return {
       ...result,
-      fallbackUsed: selected.id !== (policy.preferredAdapterIds?.[0] ?? eligible[0]?.id),
+      fallbackUsed: selected.id !== firstPreferred,
       selectionReason
     };
   }
 }
-
-export { ProviderAdapterError };

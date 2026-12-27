@@ -67,12 +67,12 @@ export function createProviderAdapter(config: ProviderAdapterConfig): ProviderAd
   if (!config.id.trim() || !config.provider.trim() || !config.modelId.trim() || config.capabilities.length === 0) {
     throw new ProviderAdapterError("INVALID_PROVIDER_ADAPTER_CONFIG");
   }
-  const connectionState: ProviderConnectionState = !config.credentialsConfigured || !config.connectionVerified
+  const connectionState: ProviderConnectionState = !config.credentialsConfigured || !config.connectionVerified || !config.invoke
     ? "missing_credential"
     : "connected";
   const unavailableReason = !config.credentialsConfigured
     ? "CREDENTIAL_MISSING" as const
-    : !config.connectionVerified
+    : connectionState !== "connected"
       ? "CONNECTION_NOT_VERIFIED" as const
       : undefined;
   return Object.freeze({
