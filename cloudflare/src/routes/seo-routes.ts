@@ -41,8 +41,8 @@ function safePublishedPath(value: unknown): string | null {
 
 function fallbackPages(now: string): SeoPage[] {
   return [
-    { url: "/", title: "OQ VARENTO — Intelligence Without Limits", description: "OQ VARENTO منصة ذكاء اصطناعي تجمع الإبداع وإدارة المشاريع والمساعد الذكي في تجربة واحدة آمنة.", modifiedAt: now, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.png" },
-    { url: "/plans", title: "الخطط والاشتراكات | OQ VARENTO", description: "استكشف خطط OQ VARENTO والمزايا المتاحة وابدأ باستخدام المنصة.", modifiedAt: now, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.png" }
+    { url: "/", title: "OQ VARENTO — Intelligence Without Limits", description: "OQ VARENTO منصة ذكاء اصطناعي تجمع الإبداع وإدارة المشاريع والمساعد الذكي في تجربة واحدة آمنة.", modifiedAt: now, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.svg" },
+    { url: "/plans", title: "الخطط والاشتراكات | OQ VARENTO", description: "استكشف خطط OQ VARENTO والمزايا المتاحة وابدأ باستخدام المنصة.", modifiedAt: now, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.svg" }
   ];
 }
 
@@ -59,7 +59,7 @@ async function publishedPages(env: SeoEnvironment): Promise<SeoPage[]> {
       const title = typeof row.title === "string" && row.title.trim() ? row.title.trim().slice(0, 70) : "OQ VARENTO";
       const description = typeof row.description === "string" && row.description.trim() ? row.description.trim().slice(0, 300) : "صفحة عامة منشورة من OQ VARENTO.";
       const modifiedAt = row.modified_at && !Number.isNaN(Date.parse(row.modified_at)) ? new Date(row.modified_at).toISOString() : now;
-      return [{ url: path, title, description, modifiedAt, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.png" }];
+      return [{ url: path, title, description, modifiedAt, type: "website", imageUrl: PUBLIC_SEO_ORIGIN + "/og-image.svg" }];
     });
     const unique = new Map<string, SeoPage>();
     for (const page of fallbackPages(now)) unique.set(page.url, page);
