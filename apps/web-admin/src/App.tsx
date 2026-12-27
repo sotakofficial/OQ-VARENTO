@@ -34,6 +34,7 @@ export default function App() {
   const [loginError, setLoginError] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("director");
+  const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
   const [controlTab, setControlTab] = useState<ControlTab>("capabilities");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -150,7 +151,6 @@ export default function App() {
   const nav: { id: Tab; label: string; icon: string }[] = [
     { id: "director", label: "المدير", icon: "✦" },
     { id: "overview", label: "الرئيسية", icon: "⌂" },
-    { id: "staff", label: "الفريق", icon: "◎" },
     { id: "workspace", label: "التنفيذ", icon: "▤" },
     { id: "controls", label: "الضوابط", icon: "◇" }
   ];
@@ -158,7 +158,7 @@ export default function App() {
   return <main className="admin-shell">
     <header className="admin-header">
       <div><div className="brand">OQ VARENTO</div><div className="muted">لوحة قيادة المالك · Web</div></div>
-      <div className="header-status"><span className={overview ? "state connected" : "state"}>{overview ? "connected" : "missing_credential"}</span>{token && <button className="quiet" onClick={() => void load(token)}>{busy ? "تحديث…" : "تحديث"}</button>}</div>
+      <div className="header-status"><span className={overview ? "state connected" : "state"}>{overview ? "connected" : "missing_credential"}</span>{token && <><button className="quiet" onClick={() => setStaffDrawerOpen(true)}>الفريق</button><button className="quiet" onClick={() => void load(token)}>{busy ? "تحديث…" : "تحديث"}</button></>}</div>
     </header>
 
     {!token || !overview ? <section className="login-wrap">
@@ -212,26 +212,6 @@ export default function App() {
           </div>
         </>}
 
-        {tab === "staff" && <>
-          <div className="page-title"><div><h1>الموظفون وفرق الحماية</h1><p className="muted">السجل الأصلي هو registry-23.ts؛ EMP-023 مستقل عن فرق الحماية.</p></div><span className="source">{EMPLOYEE_REGISTRY.length} employees</span></div>
-          <details className="thinking"><summary>اقتراح بناء أو توسيع موظف</summary>
-            <form className="employee-proposal-form" onSubmit={proposeEmployeeExpansion}>
-              <input value={expansionProjectId} onChange={(event) => setExpansionProjectId(event.target.value)} placeholder="Project ID" required />
-              <input value={expansionSpecialty} onChange={(event) => setExpansionSpecialty(event.target.value)} placeholder="التخصص المطلوب" required />
-              <textarea value={expansionObjective} onChange={(event) => setExpansionObjective(event.target.value)} placeholder="الهدف ونطاق المهمة" required />
-              <button className="quiet">تجهيز مقترح فقط</button>
-            </form>
-            {expansionProposal && <p className="muted">{expansionProposal}</p>}
-          </details>
-          <section className="surface"><strong>فحص اتساق السجلات محليًا: </strong><span className={registryIntegrity.state === "healthy" ? "integrity-ok" : "warning"}>{registryIntegrity.state === "healthy" ? "سليم" : "تعارض"}</span>{registryIntegrity.issues.map((issue) => <p className="warning" key={issue}>{issue}</p>)}</section>
-          <div className="employee-grid">{EMPLOYEE_REGISTRY.map((employee) => <article className="employee" key={employee.code}>
-            <div className="list-row"><strong>{employee.code} · {employee.name}</strong><span className="state">{employee.status}</span></div>
-            <p className="muted">{employee.specialty}</p><p className="muted">الأدوات: {employee.allowedTools.length ? employee.allowedTools.join("، ") : "Deny by default"}</p>
-            <p className="muted">الحصة: {employee.defaultQuota.tasksPerDay}/يوم · توازي {employee.defaultQuota.maxParallel} · موافقة المالك {employee.requiresOwnerApproval ? "مطلوبة" : "غير مطلوبة"}</p>
-          </article>)}</div>
-          <section className="surface"><h2>فرق الحماية المستقلة</h2><div className="employee-grid">{PROTECTION_TEAM_MATRIX.map((team) => <article className="employee" key={team.teamId}><strong>{team.name}</strong><p className="muted">{team.actorId} · {team.teamId}</p><p className="muted">{team.capabilities.join(" · ")}</p><p className="muted">{team.constraints.join(" · ")}</p></article>)}</div></section>
-        </>}
-
         {tab === "workspace" && <>
           <div className="page-title"><div><h1>مساحة تنفيذ المشروع</h1><p className="muted">مهام حقيقية من السجلات المقيّدة بالنطاق الثلاثي فقط.</p></div><span className="source">scope verified</span></div>
           <details className="thinking"><summary>خطوات التحقق ومصدر البيانات</summary><p className="muted">الخادم يربط tenant_id + project_id + employee_agent_id قبل إرجاع أي تشغيل. لا يتم إرجاع output_json أو stack traces أو نصوص الأخطاء.</p></details>
@@ -260,6 +240,32 @@ export default function App() {
           </>}
         </>}
       </section>
+      {staffDrawerOpen && <div className="staff-drawer-backdrop" role="presentation" onClick={() => setStaffDrawerOpen(false)}>
+        <aside className="staff-drawer" role="dialog" aria-modal="true" aria-label="الموظفون وفرق الحماية" onClick={(event) => event.stopPropagation()}>
+          <div className="staff-drawer-head"><div><h2>الموظفون وفرق الحماية</h2><p className="muted">مساحة المالك فقط · registry-23.ts · EMP-023 مستقل</p></div><button className="quiet" onClick={() => setStaffDrawerOpen(false)}>إغلاق</button></div>
+                  <>
+                    <div className="page-title"><div><h1>الموظفون وفرق الحماية</h1><p className="muted">السجل الأصلي هو registry-23.ts؛ EMP-023 مستقل عن فرق الحماية.</p></div><span className="source">{EMPLOYEE_REGISTRY.length} employees</span></div>
+                    <details className="thinking"><summary>اقتراح بناء أو توسيع موظف</summary>
+                      <form className="employee-proposal-form" onSubmit={proposeEmployeeExpansion}>
+                        <input value={expansionProjectId} onChange={(event) => setExpansionProjectId(event.target.value)} placeholder="Project ID" required />
+                        <input value={expansionSpecialty} onChange={(event) => setExpansionSpecialty(event.target.value)} placeholder="التخصص المطلوب" required />
+                        <textarea value={expansionObjective} onChange={(event) => setExpansionObjective(event.target.value)} placeholder="الهدف ونطاق المهمة" required />
+                        <button className="quiet">تجهيز مقترح فقط</button>
+                      </form>
+                      {expansionProposal && <p className="muted">{expansionProposal}</p>}
+                    </details>
+                    <section className="surface"><strong>فحص اتساق السجلات محليًا: </strong><span className={registryIntegrity.state === "healthy" ? "integrity-ok" : "warning"}>{registryIntegrity.state === "healthy" ? "سليم" : "تعارض"}</span>{registryIntegrity.issues.map((issue) => <p className="warning" key={issue}>{issue}</p>)}</section>
+                    <div className="employee-grid">{EMPLOYEE_REGISTRY.map((employee) => <article className="employee" key={employee.code}>
+                      <div className="list-row"><strong>{employee.code} · {employee.name}</strong><span className="state">{employee.status}</span></div>
+                      <p className="muted">{employee.specialty}</p><p className="muted">الأدوات: {employee.allowedTools.length ? employee.allowedTools.join("، ") : "Deny by default"}</p>
+                      <p className="muted">الحصة: {employee.defaultQuota.tasksPerDay}/يوم · توازي {employee.defaultQuota.maxParallel} · موافقة المالك {employee.requiresOwnerApproval ? "مطلوبة" : "غير مطلوبة"}</p>
+                    </article>)}</div>
+                    <section className="surface"><h2>فرق الحماية المستقلة</h2><div className="employee-grid">{PROTECTION_TEAM_MATRIX.map((team) => <article className="employee" key={team.teamId}><strong>{team.name}</strong><p className="muted">{team.actorId} · {team.teamId}</p><p className="muted">{team.capabilities.join(" · ")}</p><p className="muted">{team.constraints.join(" · ")}</p></article>)}</div></section>
+                  </>
+          
+          
+        </aside>
+      </div>}
       <footer className="admin-footer">Billing Kill-Lock=true · ALLOW_PAID_FALLBACK=false · No deployment · Read-only dashboard</footer>
     </>}
   </main>;
