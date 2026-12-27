@@ -74,7 +74,7 @@ describe("P0 API contracts and mobile boundary", () => {
   });
 
   it("denies a user-realm JWT on every current and reserved owner API surface before touching D1", async () => {
-    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).split("=").join("").split("+").join("-").split("/").join("_");
     const token = [encode({ alg: "RS256", typ: "JWT", kid: "user-realm-test-key" }), encode({
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
       sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
