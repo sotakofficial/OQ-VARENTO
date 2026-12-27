@@ -72,7 +72,7 @@ export class MobileAuthClient {
   async login(email: string, password: string): Promise<MobileSession> {
     if (!this.options.transport) throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A configured HTTPS API transport is required for real authentication.");
     const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(normalizedEmail) || !password || password.length > 128) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !password || password.length > 128) {
       throw new MobileAuthError("LOGIN_INPUT_INVALID", "A valid email and password are required.");
     }
     const path = this.scope.role === "owner" ? "/api/auth/login" : "/api/user/auth/login";
