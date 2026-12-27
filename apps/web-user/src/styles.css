@@ -46,3 +46,7 @@ button { cursor: pointer; }
 .studio-tabs button.selected { border-color: #D4AF37; color: #D4AF37; }
 .studio-content { overflow: auto; padding: 14px; overscroll-behavior: contain; }
 @media (min-width: 800px) { .studio-sheet { height: min(88dvh, 980px); border-radius: 22px; margin: auto; border-bottom: 1px solid #293449; } }
+
+.thinking-accordion { width: min(720px, 92%); margin: 14px 0 0 auto; padding: 11px 13px; border: 1px solid #1B2433; border-radius: 11px; background: #0D1420; color: #AEB8C8; font-size: 11px; }
+.thinking-accordion summary { cursor: pointer; color: #AEB8C8; }
+.thinking-accordion p { margin: 9px 0 0; }
