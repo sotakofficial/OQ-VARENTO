@@ -5,7 +5,7 @@ import { PLATFORM_CAPABILITY_REGISTRY, createCapabilityProposal } from "../../..
 import { routeOwnerCommand, type OwnerCommandRouteProposal } from "../../../packages/agents/src/owner-command-router";
 import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
-type Tab = "overview" | "staff" | "workspace" | "controls";
+type Tab = "director" | "overview" | "staff" | "workspace" | "controls";
 type ControlTab = "capabilities" | "approvals" | "security";
 type Approval = { id: string; action_type: string; resource_type: string; resource_id: string | null; status: string; created_at: string; decided_at: string | null };
 type Overview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: unknown[]; evidenceSha256State: "not_attached"; sideEffects: false };
