@@ -5,7 +5,7 @@ import { PLATFORM_CAPABILITY_REGISTRY, createCapabilityProposal } from "../../..
 import { createEmployeeExpansionProposal, routeOwnerCommand, type OwnerCommandRouteProposal } from "../../../packages/agents/src/owner-command-router";
 import { checkRegistryIntegrity, toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
-type Tab = "director" | "overview" | "staff" | "workspace" | "controls";
+type Tab = "director" | "overview" | "workspace" | "controls";
 type ControlTab = "capabilities" | "approvals" | "security";
 type Approval = { id: string; action_type: string; resource_type: string; resource_id: string | null; status: string; created_at: string; decided_at: string | null };
 type Overview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: RawWorkspaceAssignment[]; evidenceSha256State: "not_attached"; sideEffects: false };
@@ -198,8 +198,6 @@ export default function App() {
         {tab === "overview" && <>
           <div className="page-title"><div><h1>مركز القيادة</h1><p className="muted">ملخص مقروء من الخادم، دون تنفيذ أو تعديل.</p></div><span className="source">D1 · {overview.generatedAt}</span></div>
           <div className="metric-grid">
-            <Metric value={EMPLOYEE_REGISTRY.length} label="الموظفون" />
-            <Metric value={PROTECTION_TEAM_MATRIX.length} label="فرق الحماية" />
             <Metric value={pending} label="موافقات معلقة" />
             <Metric value={critical + high} label="تنبيهات عالية/حرجة" />
           </div>
@@ -208,7 +206,6 @@ export default function App() {
               {events.slice(0, 8).map((item) => <div className="event-row" key={item.id}><strong>{item.eventType}</strong><span className={"severity " + item.severity}>{item.severity}</span><p className="muted">{item.resourceType} · {item.resourceId || "—"} · {item.createdAt}</p>{item.employeeAgentId && <p className="muted">الموظف: {item.employeeName || item.employeeAgentId} · المشروع: {item.projectName || item.projectId}</p>}<p className="muted">{item.impact}</p></div>)}
               {events.length === 0 && <p className="muted">لا توجد أحداث تدقيق في النافذة المعادة.</p>}
             </section>
-            <section className="surface"><h2>فرق الحماية الخمسة</h2>{PROTECTION_TEAM_MATRIX.map((team) => <div className="list-row" key={team.teamId}><strong>{team.name}</strong><span className="muted">{team.actorId}</span></div>)}</section>
           </div>
         </>}
 
