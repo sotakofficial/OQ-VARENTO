@@ -5,21 +5,21 @@ const encoder = new TextEncoder();
 const b64url = (bytes: Uint8Array) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
 };
 const encodeJson = (value: unknown) => b64url(encoder.encode(JSON.stringify(value)));
 
-async function makeKey(algorithm: "EdDSA" | "RS256" | "ES256") {
-  if (algorithm === "EdDSA") return crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  if (algorithm === "RS256") return crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
-  return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+async function makeKey(algorithm: "EdDSA" | "RS256" | "ES256"): Promise<CryptoKeyPair> {
+  if (algorithm === "EdDSA") return await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  if (algorithm === "RS256") return await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  return await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
 }
 async function signedToken(algorithm: "EdDSA" | "RS256" | "ES256", privateKey: CryptoKey, claims: Record<string, unknown> = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encodeJson({ alg: algorithm, typ: "JWT", kid: "test-key-1" });
   const payload = encodeJson({ iss: "oq-owner-auth", aud: "oq-owner-apps", sub: "owner-a", tenant_id: "tenant-a", sid: "session-a", iat: now, exp: now + 600, ...claims });
   const input = header + "." + payload;
-  const signAlgorithm: AlgorithmIdentifier | RsaPssParams | EcdsaParams =
+  const signAlgorithm: any =
     algorithm === "ES256" ? { name: "ECDSA", hash: "SHA-256" } : algorithm === "EdDSA" ? { name: "Ed25519" } : { name: "RSASSA-PKCS1-v1_5" };
   const signature = new Uint8Array(await crypto.subtle.sign(signAlgorithm, privateKey, encoder.encode(input)));
   return input + "." + b64url(signature);
