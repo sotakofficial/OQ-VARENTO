@@ -27,7 +27,7 @@ describe("manual Staging Smoke", () => {
     const result = await runStagingSmoke("https://staging.example.invalid", fakeFetch as typeof fetch);
     expect(result.ok).toBe(true);
     expect(result.origin).toBe("https://staging.example.invalid");
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(6);
     expect(calls.every((call) => call.method === "GET")).toBe(true);
   });
 
