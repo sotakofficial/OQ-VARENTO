@@ -38,6 +38,8 @@ export default function App() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [securityScan, setSecurityScan] = useState<SecurityScan | null>(null);
   const [killState, setKillState] = useState<KillState | null>(null);
+  const [twoFactor, setTwoFactor] = useState("");
+  const [stepUpStatus, setStepUpStatus] = useState("");
   const [notice, setNotice] = useState("");
 
   const events = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
@@ -95,6 +97,19 @@ export default function App() {
     const timer = window.setInterval(() => { void load(token); }, 30000);
     return () => window.clearInterval(timer);
   }, [token]);
+
+  async function verifyStepUp() {
+    if (!token) return;
+    setStepUpStatus("");
+    try {
+      const result = await api<{ stepUpVerifiedUntil: string }>("/api/v1/owner/auth/step-up", token, "POST", { type: "totp", code: twoFactor });
+      if (!result.stepUpVerifiedUntil || Date.parse(result.stepUpVerifiedUntil) <= Date.now()) throw new Error("STEP_UP_RESPONSE_INVALID");
+      setStepUpStatus("تم التحقق من الخادم حتى " + result.stepUpVerifiedUntil);
+      setTwoFactor("");
+    } catch (error) {
+      setStepUpStatus(error instanceof Error ? error.message : "رفض الخادم التحقق.");
+    }
+  }
 
   function suggestCapability(id: string) {
     try {
@@ -167,10 +182,18 @@ export default function App() {
           <div className="sub-nav">{([{ id: "capabilities", label: "القدرات والأدوات" }, { id: "approvals", label: "الموافقات" }, { id: "security", label: "الأمن وKill Switch" }] as const).map((item) => <button key={item.id} className={controlTab === item.id ? "active" : ""} onClick={() => setControlTab(item.id)}>{item.label}</button>)}</div>
           {controlTab === "capabilities" && <section className="surface"><h2>سجل القدرات القابل للتوسع</h2>{PLATFORM_CAPABILITY_REGISTRY.map((item) => <div className="capability-row" key={item.id}><div><strong>{item.label}</strong><p className="muted">{item.id} · {item.state} · {item.description}</p><p className="muted">Owner approval: {item.requiresOwnerApproval ? "yes" : "no"} · 4-Eyes: {item.requiresFourEyes ? "yes" : "policy-bound"}</p></div><button className="quiet" onClick={() => suggestCapability(item.id)}>اقتراح مراجعة</button></div>)}{notice && <p className="notice">{notice}</p>}</section>}
           {controlTab === "approvals" && <section className="surface"><h2>الموافقات</h2><p className="muted">عرض فقط في هذه الدفعة. لا نعرض أزرار اعتماد قبل ربط بيانات التوقيع ومسار 4-Eyes الكامل.</p>{approvals.map((item) => <div className="list-row" key={item.id}><div><strong>{item.action_type} · {item.resource_type}</strong><p className="muted">{item.id} · {item.created_at}</p></div><span className="state">{item.status}</span></div>)}{approvals.length === 0 && <p className="muted">لا توجد موافقات.</p>}</section>}
-          {controlTab === "security" && <div className="two-col">
+          {controlTab === "security" && <>
+            <section className="surface step-up-panel">
+              <h2>تحقق Step-up / 2FA</h2>
+              <p className="muted">يتم التحقق بواسطة الخادم. نجاح Step-up لا يمنح موافقة 4-Eyes ولا يفتح إجراءً حساسًا بمفرده.</p>
+              <div className="step-up-row"><input inputMode="numeric" autoComplete="one-time-code" value={twoFactor} onChange={(event) => setTwoFactor(event.target.value)} placeholder="رمز TOTP" /><button className="quiet" onClick={() => void verifyStepUp()} disabled={twoFactor.length < 6}>تحقق</button></div>
+              {stepUpStatus && <p className="muted">{stepUpStatus}</p>}
+            </section>
+            <div className="two-col">
             <section className="surface"><h2>حالة Kill Switch</h2>{killState ? <><p className={killState.active ? "warning" : "muted"}>{killState.active ? "مفعّل حسب الخادم" : "غير مفعّل حسب الخادم"}</p><p className="muted">{killState.reason || "لا يوجد سبب مسجل"}</p></> : <p className="warning">حالة Kill Switch غير متاحة من الخادم.</p>}<p className="muted">التفعيل والتحرير غير متاحين من هذه الشاشة؛ مسار 4-Eyes المستقل غير مثبت في هذه الدفعة.</p></section>
             <section className="surface"><h2>فحص الأمن</h2>{securityScan?.findings?.map((item) => <div className="list-row" key={item.code}><strong>{item.code}</strong><span className="severity">{item.severity}</span></div>)}{!securityScan && <p className="muted">لا توجد نتيجة فحص متاحة.</p>}</section>
-          </div>}
+            </div>
+          </>}
         </>}
       </section>
       <footer className="admin-footer">Billing Kill-Lock=true · ALLOW_PAID_FALLBACK=false · No deployment · Read-only dashboard</footer>
