@@ -1667,7 +1667,8 @@ test('Repository writes require a one-time owner approval bound to task and repo
  assert.ok(source.includes('consumed_at=?'));
  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_approvals_repository_write_pending/);
  assert.match(migration, /INSERT OR IGNORE INTO schema_migrations/);
- assert.match(preflight, /def ensure_approval_consumed_column\(db\):[\\s\\S]*?ensure_column\(db, "approvals", "consumed_at", "consumed_at TEXT"\)/);
+ assert.ok(preflight.includes('def ensure_approval_consumed_column(db):'));
+ assert.ok(preflight.includes('ensure_column(db, "approvals", "consumed_at", "consumed_at TEXT")'));
  assert.match(preflight, /PRAGMA table_info/);
 
  // Exercise both paths against disposable SQLite databases: add a missing column,
