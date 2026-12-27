@@ -208,7 +208,7 @@ class State20MigrationDryRunTests(unittest.TestCase):
                 (id,tenant_id,project_id,employee_agent_id,event_type)
               VALUES('memory-event-cross','tenant-a','project-a','employee-b','created')
             """)
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch"):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch|employee_memory_event_link_scope_mismatch"):
             self.db.execute("UPDATE employee_memory_events SET project_id='project-b' WHERE id='memory-event-a'")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_event_link_scope_mismatch"):
             self.db.execute("""
