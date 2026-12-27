@@ -11,7 +11,7 @@ import { WorkspaceExecutionStage } from "./components/WorkspaceExecutionStage";
 import { CapabilityToolManager } from "./components/CapabilityToolManager";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
 import { routeOwnerCommand } from "../../packages/agents/src/owner-command-router";
-import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../packages/owner-assistant/src/control-plane-view-model";
+import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../packages/owner-assistant/src/control-plane-view-model";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -44,7 +44,7 @@ type MainTab = "director" | "workspace" | "radar" | "controls";
 type ControlTab = "capabilities" | "approvals" | "security";
 type SourceState = "connected" | "sandbox_mock" | "missing_credential";
 type Approval = { id: string; action_type: string; resource_type: string; resource_id: string | null; status: string; created_at: string; decided_at: string | null };
-type OwnerOverview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: unknown[]; evidenceSha256State: "not_attached"; sideEffects: false };
+type OwnerOverview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: RawWorkspaceAssignment[]; evidenceSha256State: "not_attached"; sideEffects: false };
 type SecurityScan = { status: string; generatedAt: string; findings: Array<{ code: string; severity: string; count?: number; active?: number }> };
 type KillState = { active: boolean; reason?: string; activatedAt?: string | null; updatedAt?: string };
 
@@ -70,6 +70,7 @@ export default function App() {
 
   const safeEvents = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const safeRuns = useMemo(() => (overview?.runs || []).map(toSafeWorkspaceRun).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
+  const safeAssignments = useMemo(() => (overview?.assignments || []).map(toSafeWorkspaceAssignment).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const pendingCount = useMemo(() => approvals.filter((item) => item.status === "pending").length, [approvals]);
   const seenRiskEventIds = useRef(new Set<string>());
   useEffect(() => {
@@ -202,7 +203,7 @@ export default function App() {
         </View>}
 
         {tab === "workspace" && <View style={styles.panel}>
-          <WorkspaceExecutionStage sourceState={sourceState} runs={safeRuns} />
+          <WorkspaceExecutionStage sourceState={sourceState} runs={safeRuns} assignments={safeAssignments} />
         </View>}
 
         {tab === "radar" && <View style={styles.panel}>
