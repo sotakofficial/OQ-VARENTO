@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
 import type { P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
 
-const OWNER_SECRET = "owner-jwt-test-secret-0123456789abcdef";
 const APPROVAL_SECRET = "repository-approval-hmac-secret-0123456789";
 const TENANT = "tenant-1";
 const OWNER = "owner-1";
@@ -15,6 +14,9 @@ const BRANCH = "feat/p0-security-closure-clean";
 const EXPIRES = new Date(Date.now() + 5 * 60_000).toISOString();
 
 const encoder = new TextEncoder();
+const JWT_KEY_PAIR = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const JWT_PUBLIC_JWK = await crypto.subtle.exportKey("jwk", JWT_KEY_PAIR.publicKey);
+const JWT_JWKS = JSON.stringify({ keys: [{ ...JWT_PUBLIC_JWK, kid: "owner-test-key", alg: "RS256", use: "sig", key_ops: ["verify"] }] });
 const toBase64Url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -37,14 +39,13 @@ function canonicalPayload(): string {
 
 async function signedOwnerToken(overrides: Record<string, unknown> = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const header = fromText(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const header = fromText(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "owner-test-key" }));
   const claims = fromText(JSON.stringify({
     iss: "oq-owner-auth", aud: "oq-owner-apps", sub: OWNER, tenant_id: TENANT,
     sid: SESSION, iat: now, exp: now + 600, ...overrides,
   }));
   const input = header + "." + claims;
-  const key = await crypto.subtle.importKey("raw", encoder.encode(OWNER_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(input)));
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", JWT_KEY_PAIR.privateKey, encoder.encode(input)));
   return input + "." + toBase64Url(signature);
 }
 
@@ -83,7 +84,7 @@ async function fixture(options: FixtureOptions = {}) {
           } as T;
           if (sql.includes("FROM auth_trust_policies")) return {
             issuer: "oq-owner-auth", audience: "oq-owner-apps", enabled: 1,
-            allowed_algorithms_json: '["HS256"]', max_token_age_seconds: 900, clock_skew_seconds: 60,
+            allowed_algorithms_json: '["EdDSA","RS256","ES256"]', max_token_age_seconds: 900, clock_skew_seconds: 60,
           } as T;
           if (sql.includes("FROM owner_step_up_sessions")) {
             return options.freshStepUp === false ? null : { expires_at: new Date(Date.now() + 60_000).toISOString() } as T;
@@ -102,8 +103,7 @@ async function fixture(options: FixtureOptions = {}) {
   const env = {
     DB,
     GLOBAL_STATE: { async get() { return "0"; }, async put() {}, async delete() {} },
-    OWNER_JWT_HS256_SECRET: OWNER_SECRET,
-    USER_JWT_HS256_SECRET: "user-jwt-test-secret-0123456789abcdef",
+    OWNER_JWT_PUBLIC_JWKS: JWT_JWKS,
     APPROVAL_HMAC_SECRET: APPROVAL_SECRET,
     APPROVAL_HMAC_KEY_VERSION: "v1",
   } as unknown as P0Env;
