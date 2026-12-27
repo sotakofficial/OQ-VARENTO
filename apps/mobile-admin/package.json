@@ -4,6 +4,8 @@
   "private": true,
   "main": "expo/AppEntry",
   "scripts": {
+    "prestart": "node ../../scripts/sync-mobile-admin-employee-registry.mjs",
+    "preweb": "node ../../scripts/sync-mobile-admin-employee-registry.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
