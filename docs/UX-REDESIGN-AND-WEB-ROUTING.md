@@ -30,7 +30,7 @@ The common palette and font stacks are defined in `packages/sdk/src/design-token
 
 ## Owner employee registry source
 
-`packages/agents/src/registry-23.ts` remains the single source of truth. `scripts/sync-mobile-admin-employee-registry.mjs` copies it into `apps/mobile-admin/employee-registry.generated.ts` before local Expo start/web and before the owner web Docker bundle. The app renders the generated registry rather than a manually fabricated employee list. The existing Metro configuration from the earlier P1-3 package is left unchanged.
+`packages/agents/src/registry-23.ts` remains the single source of truth and `apps/mobile-admin/App.tsx` imports `EMPLOYEE_REGISTRY` directly. Metro's `watchFolders` includes the agents package, and the owner web Docker image copies `packages/agents` into its build context. The UI no longer fabricates an employee array.
 
 ## Runtime truth
 
