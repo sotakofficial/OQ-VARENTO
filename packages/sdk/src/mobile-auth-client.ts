@@ -170,7 +170,7 @@ export class MobileAuthClient {
   }
   private validateStepUpProof(proof: StepUpProof): void {
     if (proof.type === "totp") {
-      if (!/^\d{6,8}$/.test(proof.code)) throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A numeric TOTP code is required.");
+      if (!/^\\d{6,8}$/.test(proof.code)) throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A numeric TOTP code is required.");
       return;
     }
     if (!proof.challengeId || !proof.credentialId || !proof.clientDataJSON || !proof.authenticatorData || !proof.signature) {
@@ -228,7 +228,6 @@ export function createFetchTransport(baseUrl: string): MobileTransport {
       method: request.method,
       headers,
       ...(request.body === undefined ? {} : { body: request.body }),
-      credentials: "include",
       cache: "no-store"
     });
     const raw = await response.text();
