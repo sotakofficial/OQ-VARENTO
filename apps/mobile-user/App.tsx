@@ -30,6 +30,7 @@ export default function App() {
   const [notifications, setNotifications] = useState(["مرحباً بك في تطبيق OQ VARENTO.", "تذكير: راجع مهامك الشخصية."]);
   const [authStatus, setAuthStatus] = useState("SANDBOX_MOCK");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [thinkingOpen, setThinkingOpen] = useState(false);
   const channelReport = useMemo(() => channel.trim() ? "تم إعداد فحص محلي أولي للقناة. إدخال رابط القناة وحده لا يجلب إحصاءات حية؛ ربط OAuth ما زال BETA_STAGING." : "أدخل رابط القناة لبدء تجهيز الفحص.", [channel]);
   async function sendMessage() {
     if (!message.trim()) return;
@@ -56,6 +57,7 @@ export default function App() {
         <Text style={styles.heading}>المدير الشخصي</Text>
         <Text style={styles.welcome}>كيف أقدر أساعدك النهارده؟</Text>
         {conversation.map((line, index) => <View key={index} style={[styles.messageBubble, index % 2 === 1 && styles.userBubble]}><Text style={styles.chat}>{line}</Text></View>)}
+        <Pressable style={styles.thinkingAccordion} onPress={() => setThinkingOpen((value) => !value)}><Text style={styles.thinkingTitle}>تفاصيل المساعدة {thinkingOpen ? "−" : "+"}</Text>{thinkingOpen && <Text style={styles.muted}>خلاصة آمنة فقط؛ لا تُعرض خطوات التفكير الداخلية ولا يُدّعى اتصال خارجي في وضع المحاكاة.</Text>}</Pressable>
       </View>}
       {tab === "tasks" && <View style={styles.panel}><Text style={styles.heading}>المهام الشخصية</Text>{tasks.map((task) => <View key={task.id} style={styles.item}><Text style={styles.itemTitle}>{task.title}</Text><Text style={styles.muted}>{task.status}</Text></View>)}</View>}
       {tab === "channels" && <View style={styles.panel}><Text style={styles.heading}>فحص القنوات ورفع الريت</Text><TextInput value={channel} onChangeText={setChannel} placeholder="رابط القناة أو اسمها" placeholderTextColor="#7E899B" style={styles.input} autoCapitalize="none" /><Text style={styles.muted}>{channelReport}</Text><View style={styles.item}><Text style={styles.itemTitle}>مولّد السكربت</Text><Text style={styles.muted}>اقتراح Hook ثم مشكلة وحل ودعوة للتفاعل — SANDBOX_MOCK</Text></View><View style={styles.item}><Text style={styles.itemTitle}>الكابشن والهاشتاج</Text><Text style={styles.muted}>مسودات قابلة للتعديل. وصف «رائج» لا يُعرض إلا بعد مصدر ترند موثوق؛ الاقتراحات الحالية غير متحققة.</Text></View><Pressable style={styles.button} onPress={() => setNotifications((items) => ["تم تجهيز مسودة سكربت وكابشن وهاشتاجات مقترحة — SANDBOX_MOCK", ...items])}><Text style={styles.buttonText}>تجهيز حزمة محتوى تجريبية</Text></Pressable></View>}
@@ -89,6 +91,8 @@ const styles = StyleSheet.create({
   panel: { padding: 8, backgroundColor: "transparent", marginBottom: 10 },
   heading: { color: palette.text, fontSize: 20, fontWeight: "700", marginBottom: 12, fontFamily: uiFont },
   welcome: { color: palette.muted, fontSize: 14, marginBottom: 16, fontFamily: uiFont },
+  thinkingAccordion: { borderWidth: 1, borderColor: palette.line, borderRadius: 10, padding: 11, marginTop: 8, backgroundColor: "#0D1420" },
+  thinkingTitle: { color: palette.muted, fontSize: 11, fontWeight: "700" },
   messageBubble: { alignSelf: "flex-start", maxWidth: "92%", backgroundColor: "#111827", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 9 },
   userBubble: { alignSelf: "flex-end", backgroundColor: "#182131" },
   status: { color: "#A8D9B7", fontSize: 12, marginBottom: 12 },
