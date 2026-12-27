@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { LiveVoiceOrb } from "./components/LiveVoiceOrb";
 import { ThinkingAccordion } from "./components/ThinkingAccordion";
@@ -15,6 +15,8 @@ class SecureMobileStore implements MobileKeyValueStore {
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
+const uiFont = Platform.select({ web: '"IBM Plex Sans Arabic", Inter, system-ui, sans-serif', default: "System" });
+const monoFont = Platform.select({ web: '"JetBrains Mono", ui-monospace, monospace', default: "monospace" });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision; };
@@ -117,7 +119,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg, direction: "rtl" },
   header: { paddingHorizontal: 20, paddingVertical: 14, borderBottomColor: "#1B2433", borderBottomWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { color: colors.text, fontSize: 19, fontWeight: "800", letterSpacing: 1 },
-  modeBadge: { color: "#9CA8BA", fontSize: 9 },
+  modeBadge: { color: "#9CA8BA", fontSize: 9, fontFamily: monoFont },
   meta: { color: colors.muted, marginTop: 5, fontSize: 12 },
   securityBanner: { backgroundColor: "#241D0B", borderColor: colors.gold, borderWidth: 1, borderRadius: 12, margin: 12, padding: 13 },
   bannerTitle: { color: colors.gold, fontWeight: "900" },
@@ -149,7 +151,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 7, marginTop: 12, flexWrap: "wrap" },
   smallButton: { backgroundColor: colors.gold, padding: 9, borderRadius: 8 },
   smallSecondary: { borderColor: colors.gold, borderWidth: 1, padding: 9, borderRadius: 8 },
-  audit: { color: "#BAC5D6", fontSize: 11, paddingVertical: 5, borderBottomColor: colors.line, borderBottomWidth: 1 },
+  audit: { color: "#BAC5D6", fontSize: 11, fontFamily: monoFont, paddingVertical: 5, borderBottomColor: colors.line, borderBottomWidth: 1 },
   footer: { color: "#657184", textAlign: "center", fontSize: 10, marginTop: 12 },
   composer: { flexDirection: "row", alignItems: "center", gap: 7, marginHorizontal: 12, marginBottom: 7, padding: 6, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: "#0D1420" },
   composerInput: { flex: 1, minHeight: 42, maxHeight: 90, color: colors.text, paddingHorizontal: 10, textAlign: "right" },
