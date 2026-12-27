@@ -10,6 +10,7 @@ export interface RawAuditEvent {
   readonly project_name?: unknown;
   readonly employee_agent_id?: unknown;
   readonly employee_name?: unknown;
+  readonly scope_verified?: unknown;
 }
 
 export interface SafeRiskEvent {
@@ -78,7 +79,7 @@ export function toSafeRiskEvent(input: RawAuditEvent): SafeRiskEvent | null {
   const resourceId = safeText(input.resource_id, 128);
   const projectId = safeText(input.project_id, 128);
   const employeeAgentId = safeText(input.employee_agent_id, 128);
-  const hasTripleScope = Boolean(projectId && employeeAgentId);
+  const hasTripleScope = input.scope_verified === true && Boolean(projectId && employeeAgentId);
   const impact = severity === "critical"
     ? "احتمال تجاوز صلاحية أو تعارض نطاق؛ يلزم عزل المراجعة وتصعيدها بشريًا."
     : severity === "high"
@@ -104,6 +105,7 @@ export interface RawWorkspaceAssignment {
   readonly project_name?: unknown;
   readonly status?: unknown;
   readonly updated_at?: unknown;
+  readonly scope_verified?: unknown;
 }
 
 export interface SafeWorkspaceAssignment {
@@ -126,7 +128,7 @@ export function toSafeWorkspaceAssignment(input: RawWorkspaceAssignment): SafeWo
   const employeeName = safeText(input.employee_name, 100);
   const projectName = safeText(input.project_name, 100);
   const rawStatus = safeText(input.status, 32).toLowerCase();
-  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName) return null;
+  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName || input.scope_verified !== true) return null;
   return Object.freeze({
     id, employeeAgentId, projectId, employeeName, projectName,
     status: allowedAssignmentStatuses.has(rawStatus) ? rawStatus as SafeWorkspaceAssignment["status"] : "unknown",
@@ -145,7 +147,7 @@ export function toSafeWorkspaceRun(input: RawWorkspaceRun): SafeWorkspaceRun | n
   const employeeName = safeText(input.employee_name, 100);
   const projectName = safeText(input.project_name, 100);
   const rawStatus = safeText(input.status, 32).toLowerCase();
-  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName) return null;
+  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName || input.scope_verified !== true) return null;
   return Object.freeze({
     id, employeeAgentId, projectId, employeeName, projectName,
     status: allowedRunStatuses.has(rawStatus) ? rawStatus as SafeWorkspaceRun["status"] : "unknown",
