@@ -104,7 +104,7 @@ describe("OQ VARENTO indexing policy", () => {
     const html = await response?.text() ?? "";
     expect(html).toContain('<link rel="canonical" href="https://oqvarento.eu.org/public/news">');
     expect(html).toContain('property="og:image" content="https://oqvarento.eu.org/og-image.svg"');
-    const jsonLdMatch = html.match(/<script type="application\\/ld\\+json">([\\s\\S]*?)<\\/script>/);
+    const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(jsonLdMatch?.[1]).toBeTruthy();
     const publishedSchema = JSON.parse(jsonLdMatch![1]!) as { publisher: { logo: string }; about: { image: string } };
     expect(publishedSchema.publisher.logo).toBe("https://oqvarento.eu.org/og-image.svg");
