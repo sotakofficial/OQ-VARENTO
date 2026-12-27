@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { LiveVoiceOrb } from "./components/LiveVoiceOrb";
+import { ThinkingAccordion } from "./components/ThinkingAccordion";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -82,6 +84,12 @@ export default function App() {
       </View>
       {tab === "director" && <View style={styles.panel}>
         <Text style={styles.heading}>Owner Executive Director</Text>
+        <LiveVoiceOrb mode="SANDBOX" />
+        <ThinkingAccordion steps={[
+          { id: "request", label: "فهم طلب المالك", status: "completed", summary: "تم استلام الطلب في واجهة المحاكاة." },
+          { id: "plan", label: "تجهيز خطة قابلة للمراجعة", status: "completed", summary: "لا يتم تشغيل أدوات أو مهام خارجية في وضع Sandbox." },
+          { id: "approval", label: "مراجعة المالك قبل التنفيذ", status: "queued", summary: "أي إجراء مؤثر يحتاج موافقة منفصلة وصريحة." }
+        ]} />
         {messages.map((item, index) => <Text key={index} style={styles.chat}>{item}</Text>)}
         <TextInput value={command} onChangeText={setCommand} placeholder="اكتب أمر الإدارة أو المهمة..." placeholderTextColor="#778397" style={styles.input} multiline />
         <Pressable style={styles.button} onPress={sendCommand}><Text style={styles.buttonText}>تحليل وتوزيع تجريبي</Text></Pressable>
