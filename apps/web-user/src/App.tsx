@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import EmployeesStudio from "./components/EmployeesStudio";
 import GrowthAndFactoryStudio from "./components/GrowthAndFactoryStudio";
 
 type Message = { id: string; role: "assistant" | "user"; text: string };
@@ -11,8 +10,7 @@ export default function App() {
   ]);
   const [message, setMessage] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
-  const [studioTab, setStudioTab] = useState<"video" | "employees">("video");
-  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
+    const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
@@ -83,12 +81,8 @@ export default function App() {
           <div><h2 id="studio-title">استوديو الإنتاج</h2><p className="muted">يظهر عند الطلب فقط لتبقى المحادثة خفيفة.</p></div>
           <button className="quiet-button" onClick={() => setStudioOpen(false)}>إغلاق</button>
         </div>
-        <div className="studio-tabs">
-          <button className={studioTab === "video" ? "selected" : ""} onClick={() => setStudioTab("video")}>الفيديو والقنوات</button>
-          <button className={studioTab === "employees" ? "selected" : ""} onClick={() => setStudioTab("employees")}>الموظفون والذاكرة</button>
-        </div>
         <div className="studio-content">
-          {studioTab === "video" ? <GrowthAndFactoryStudio /> : <EmployeesStudio />}
+          <GrowthAndFactoryStudio />
         </div>
       </section>
     </div>}
