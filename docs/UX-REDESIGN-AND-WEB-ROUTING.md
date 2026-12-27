@@ -1,37 +1,43 @@
-# OQ VARENTO — UX refresh and web delivery map
+# OQ VARENTO — UX redesign and canonical web routing
 
-## Canonical application entry points
+## Four independent application surfaces
 
-The user-facing and owner-facing web artifacts built by the current Docker topology are Expo Web exports from:
+- User website / PWA: `apps/web-user` → Vite build → `infra/docker/web-user.Dockerfile` → Nginx port 3000 → public root `/`.
+- User mobile app: `apps/mobile-user` → independent Expo/EAS package and mobile bundle identifiers.
+- Owner web dashboard: `apps/web-admin` → Vite build → `infra/docker/web-admin.Dockerfile` → Nginx port 3001 → public `/owner/`.
+- Owner mobile app: `apps/mobile-admin` → independent Expo/EAS package and owner-specific bundle identifiers.
 
-- `apps/mobile-user` → `infra/docker/web-user.Dockerfile` → Nginx on port 3000.
-- `apps/mobile-admin` → `infra/docker/web-admin.Dockerfile` → Nginx on port 3001.
+The website builds are not Expo exports. The mobile apps remain independent native applications. Nginx strips the `/owner/` prefix when proxying to the owner web container; the owner Vite build uses `base: "/owner/"` so its assets resolve under that route.
 
-These are the canonical browser/PWA delivery paths for the current build. They share the React Native screen implementation with Android/iOS; the web Dockerfiles do not build a separate Next.js application.
+## User web studio integration
 
-## Unbundled web-user components
+The user PWA mounts `EmployeesStudio.tsx` and `GrowthAndFactoryStudio.tsx` only after the user opens the production studio and selects the corresponding view. These components are now part of the `apps/web-user` Vite build instead of being unbundled prototypes.
 
-Files under `apps/web-user/src/components/`, including `EmployeesStudio.tsx` and `GrowthAndFactoryStudio.tsx`, are separate web-oriented component prototypes. The current `web-user.Dockerfile` does not copy or compile `apps/web-user`; therefore those components are **not part of the shipped web-user container** and must not be presented as live product screens.
+`EmployeesStudio.tsx` reads employee definitions from `packages/agents/src/registry-23.ts`; it no longer maintains a second manually copied 23-person registry. Its employee trials, memory previews and creation previews remain local Sandbox actions.
 
-Do not import these DOM/Next-style components directly into the Expo React Native application. To make a feature available consistently on mobile and web, implement its presentation in the canonical Expo app or extract platform-neutral business logic into a shared package and create explicit platform-specific views. Any future standalone web app must have its own package manifest, entry point, route map, build target, tests, and health check before it is added to Docker Compose.
+The mobile user app has its own native `PersonalProductionStudio` for video Hook/script/Arabic voiceover text/Safe Zones, schedule drafts and partnership notes. It does not call live voice, video, CRM or publishing providers.
 
-## Shared design tokens
+## Owner web dashboard and mobile app
 
-The common palette and font stacks are defined in `packages/sdk/src/design-tokens.ts` and consumed by both Expo applications. The applications use `System` as their native fallback. The custom font files themselves are not bundled yet.
+The owner web dashboard is a separate React/Vite application. It authenticates against the existing owner login endpoint, keeps the returned JWT in page memory, and calls the versioned owner API with that token. It does not persist JWTs in LocalStorage.
 
-## Quiet UI design direction
+The owner mobile app uses the owner auth realm and SecureStore. It requires `EXPO_PUBLIC_API_BASE_URL` at build time for real login. Without it, the screen reports `missing_credential`. It does not create a Sandbox session to enable sensitive operations.
 
-- Base background: `#070A12`; restrained surfaces: `#111827` / `#0D1420`; fine borders: `#1B2433`.
-- Gold `#D4AF37` is reserved for the active navigation state and primary action, not repeated status banners.
-- Arabic content uses natural RTL layout. System fonts remain the safe native fallback. Web font stacks should prefer IBM Plex Sans Arabic for Arabic, Inter for Latin UI, and JetBrains Mono for technical identifiers, then fall back to system sans/monospace fonts.
-- The current repository does not bundle those three font files. The stack/fallback is a design target, not a claim that the custom fonts are already downloaded or loaded.
-- Conversation is the primary screen. One composer stays at the bottom; secondary tasks, channels, notifications, privacy, billing, approvals, and security controls are moved to navigation or focused secondary surfaces.
-- Execution detail and references remain collapsed by default. Technical state is shown once in the screen header where possible.
+The authenticated control-plane overview is read-only and returns allowlisted audit fields, approvals metadata and workspace runs joined across tenant/project/employee-agent scope. It does not expose raw outputs, secrets or stack traces.
 
-## Owner employee registry source
+## Quiet design direction
 
-`packages/agents/src/registry-23.ts` remains the single source of truth and `apps/mobile-admin/App.tsx` imports `EMPLOYEE_REGISTRY` directly. Metro's `watchFolders` includes the agents package, and the owner web Docker image copies `packages/agents` into its build context. The UI no longer fabricates an employee array.
+- Base background: `#070A12`; restrained surfaces: `#111827` / `#0D1420`; quiet borders: `#1B2433`.
+- Gold `#D4AF37` is reserved for primary actions and active navigation rather than repeated status banners.
+- Arabic content uses natural RTL. Web font stacks prefer IBM Plex Sans Arabic for Arabic, Inter for Latin UI and JetBrains Mono for technical identifiers, with system fallbacks. Custom font files are not bundled in this PR.
+- Conversation is the primary user experience. One composer stays at the bottom; the production studio appears on demand.
+- Owner approvals, Step-up and Kill Switch status are separated from the director conversation. Approval decisions and Kill Switch activation/release are not exposed until the signed 4-Eyes workflow is demonstrably complete.
+- Execution detail is collapsed by default. Technical state is shown once in the header.
 
 ## Runtime truth
 
-The interface refresh does not activate providers, employee execution, live audio, publishing, payments, or Production. Existing Sandbox/Mock indicators remain explicit. Sensitive owner operations continue to require server-side authentication and approval; local UI state is not proof of Step-up or authorization.
+- The user chat and content studio are Sandbox/local drafts; no external AI, audio, video, CRM, scheduling or publishing provider is activated by these UI changes.
+- The owner dashboard can show live server data only after successful owner login and a valid JWT session. Otherwise it remains in `missing_credential`.
+- The radar uses authenticated audit events and safe execution metadata; it does not create automatic alerts from mock data or execute remediation.
+- Capability proposals do not grant tools. External publishing, browser writes, purchases, charges and payouts remain locked.
+- No production deploy, billing update, new secret, live D1 migration or paid fallback is included.
