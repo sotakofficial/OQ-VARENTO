@@ -34,6 +34,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
+          NGINX_HTTP_HOST_PORT: "18080"
+          NGINX_HTTPS_HOST_PORT: "18443"
         run: docker compose -f infra/docker/docker-compose.yml config --quiet
       - name: Build isolated local service images
         env:
@@ -50,6 +52,9 @@ jobs:
           sh scripts/create-local-tls.sh
           docker compose -f infra/docker/docker-compose.yml up -d --wait --wait-timeout 180
           docker compose -f infra/docker/docker-compose.yml ps
+          curl --fail --silent --show-error "http://127.0.0.1:${NGINX_HTTP_HOST_PORT}/health/nginx"
+          curl --fail --silent --show-error --insecure "https://127.0.0.1:${NGINX_HTTPS_HOST_PORT}/health/nginx"
+          echo "Nginx HTTP ${NGINX_HTTP_HOST_PORT} and HTTPS ${NGINX_HTTPS_HOST_PORT} health probes passed."
       - name: Collect isolated stack diagnostics
         if: failure()
         env:
