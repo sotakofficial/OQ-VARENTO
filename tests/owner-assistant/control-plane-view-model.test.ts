@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { toSafeRiskEvent, toSafeWorkspaceRun, riskActionLabel } from "../../packages/owner-assistant/src/control-plane-view-model";
+
+describe("owner control-plane safe view models", () => {
+  it("maps only allowlisted audit fields and never returns secret payloads", () => {
+    const event = toSafeRiskEvent({
+      id: "evt-1", event_type: "owner_approval_signature_invalid", resource_type: "approval",
+      resource_id: "approval-1", created_at: "2026-12-27T10:00:00.000Z",
+      details_json: '{"password":"must-not-leak"}', stack: "private stack"
+    } as never);
+    expect(event?.severity).toBe("critical");
+    expect(event?.evidenceSha256State).toBe("not_attached");
+    expect(event && Object.keys(event).sort()).toEqual([
+      "createdAt", "eventType", "evidenceSha256State", "id", "recommendation",
+      "resourceId", "resourceType", "severity", "sourceState"
+    ].sort());
+    expect(JSON.stringify(event)).not.toContain("must-not-leak");
+    expect(riskActionLabel(event!)).toContain("عزل");
+  });
+
+  it("rejects incomplete or malformed audit records", () => {
+    expect(toSafeRiskEvent({ id: "x", event_type: "failed" })).toBeNull();
+    expect(toSafeRiskEvent({ id: "x", event_type: "failed", resource_type: "job", created_at: "not-a-date" })).toBeNull();
+  });
+
+  it("requires all three execution scope identifiers before showing a run", () => {
+    expect(toSafeWorkspaceRun({ id: "r1", employee_agent_id: "e1", project_id: null })).toBeNull();
+    const run = toSafeWorkspaceRun({
+      id: "r2", employee_agent_id: "e1", project_id: "p1", employee_name: "EMP-023",
+      project_name: "Project", status: "running", started_at: "2026-12-27T10:00:00.000Z",
+      output_json: '{"secret":"hidden"}', stack_trace: "hidden"
+    } as never);
+    expect(run?.scopeVerified).toBe(true);
+    expect(run?.status).toBe("running");
+    expect(JSON.stringify(run)).not.toContain("secret");
+    expect(JSON.stringify(run)).not.toContain("stack_trace");
+  });
+});
