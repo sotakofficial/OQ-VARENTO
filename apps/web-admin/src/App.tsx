@@ -3,7 +3,7 @@ import { EMPLOYEE_REGISTRY } from "../../../packages/agents/src/registry-23";
 import { PROTECTION_TEAM_MATRIX } from "../../../packages/security/src/protection-teams";
 import { PLATFORM_CAPABILITY_REGISTRY, createCapabilityProposal } from "../../../packages/agents/src/platform-capability-registry";
 import { routeOwnerCommand, type OwnerCommandRouteProposal } from "../../../packages/agents/src/owner-command-router";
-import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../../packages/owner-assistant/src/control-plane-view-model";
+import { checkRegistryIntegrity, toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
 type Tab = "director" | "overview" | "staff" | "workspace" | "controls";
 type ControlTab = "capabilities" | "approvals" | "security";
@@ -51,6 +51,7 @@ export default function App() {
   const critical = events.filter((item) => item.severity === "critical").length;
   const high = events.filter((item) => item.severity === "high").length;
   const pending = approvals.filter((item) => item.status === "pending").length;
+  const registryIntegrity = checkRegistryIntegrity(EMPLOYEE_REGISTRY.map((employee) => employee.code), PROTECTION_TEAM_MATRIX.map((team) => team.actorId));
 
   async function load(tokenValue: string) {
     setBusy(true);
@@ -198,6 +199,7 @@ export default function App() {
 
         {tab === "staff" && <>
           <div className="page-title"><div><h1>الموظفون وفرق الحماية</h1><p className="muted">السجل الأصلي هو registry-23.ts؛ EMP-023 مستقل عن فرق الحماية.</p></div><span className="source">{EMPLOYEE_REGISTRY.length} employees</span></div>
+          <section className="surface"><strong>فحص اتساق السجلات محليًا: </strong><span className={registryIntegrity.state === "healthy" ? "integrity-ok" : "warning"}>{registryIntegrity.state === "healthy" ? "سليم" : "تعارض"}</span>{registryIntegrity.issues.map((issue) => <p className="warning" key={issue}>{issue}</p>)}</section>
           <div className="employee-grid">{EMPLOYEE_REGISTRY.map((employee) => <article className="employee" key={employee.code}>
             <div className="list-row"><strong>{employee.code} · {employee.name}</strong><span className="state">{employee.status}</span></div>
             <p className="muted">{employee.specialty}</p><p className="muted">الأدوات: {employee.allowedTools.length ? employee.allowedTools.join("، ") : "Deny by default"}</p>
