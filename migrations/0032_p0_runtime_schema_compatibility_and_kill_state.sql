@@ -267,15 +267,25 @@ BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 -- Preserve the existing supported asymmetric algorithms and remove HS256 from every
 -- existing policy. Unknown algorithms are discarded rather than implicitly trusted.
 UPDATE auth_trust_policies
-SET allowed_algorithms_json = (
-  SELECT json_group_array(algorithm)
-  FROM (
-    SELECT DISTINCT value AS algorithm
-    FROM json_each(auth_trust_policies.allowed_algorithms_json)
+SET allowed_algorithms_json = CASE
+  WHEN EXISTS (
+    SELECT 1 FROM json_each(auth_trust_policies.allowed_algorithms_json)
     WHERE value IN ('EdDSA','RS256','ES256')
-    ORDER BY CASE value WHEN 'EdDSA' THEN 1 WHEN 'RS256' THEN 2 WHEN 'ES256' THEN 3 ELSE 4 END
+  ) THEN (
+    SELECT json_group_array(algorithm)
+    FROM (
+      SELECT DISTINCT value AS algorithm
+      FROM json_each(auth_trust_policies.allowed_algorithms_json)
+      WHERE value IN ('EdDSA','RS256','ES256')
+      ORDER BY CASE value WHEN 'EdDSA' THEN 1 WHEN 'RS256' THEN 2 WHEN 'ES256' THEN 3 ELSE 4 END
+    )
   )
-)
+  WHEN EXISTS (
+    SELECT 1 FROM json_each(auth_trust_policies.allowed_algorithms_json)
+    WHERE value='HS256'
+  ) THEN '["EdDSA","RS256","ES256"]'
+  ELSE '[]'
+END
 WHERE json_valid(allowed_algorithms_json);
 
 INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
