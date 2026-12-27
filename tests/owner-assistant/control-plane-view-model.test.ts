@@ -23,7 +23,7 @@ describe("owner control-plane safe view models", () => {
       id: "evt-scope", event_type: "agent_scope_mismatch", resource_type: "task",
       resource_id: "task-1", created_at: "2026-12-27T10:00:00.000Z",
       project_id: "project-1", project_name: "Project A",
-      employee_agent_id: "emp-023", employee_name: "EMP-023"
+      employee_agent_id: "emp-023", employee_name: "EMP-023", scope_verified: true
     });
     expect(event?.projectId).toBe("project-1");
     expect(event?.employeeAgentId).toBe("emp-023");
@@ -44,7 +44,7 @@ describe("owner control-plane safe view models", () => {
   it("maps only fully scoped assignments into the workspace stage", () => {
     const assignment = toSafeWorkspaceAssignment({
       id: "assignment-1", employee_agent_id: "EMP-023", project_id: "project-1",
-      employee_name: "EMP-023", project_name: "Security review", status: "queued",
+      employee_name: "EMP-023", project_name: "Security review", status: "queued", scope_verified: true,
       updated_at: "2026-12-27T10:00:00.000Z", instructions: "private instructions", raw_payload: "hidden"
     } as never);
     expect(assignment?.scopeVerified).toBe(true);
