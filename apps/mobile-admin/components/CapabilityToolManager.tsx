@@ -4,7 +4,7 @@ import { createCapabilityProposal, PLATFORM_CAPABILITY_REGISTRY, type PlatformCa
 import { createEmployeeExpansionProposal } from "../../../packages/agents/src/owner-command-router";
 
 const palette = { text: "#F5F1E8", muted: "#AEB8C8", gold: "#D4AF37", line: "#1B2433", surface: "#0D1420", red: "#FF8C8C" };
-const stateLabel = { sandbox_mock: "محاكاة محلية", contract_only: "عقد توسّع فقط", locked: "مقفول" } as const;
+const stateLabel = { sandbox_mock: "محاكاة محلية", contract_only: "عقد توسّع فقط", connected: "متصل", locked: "مقفول" } as const;
 
 export function CapabilityToolManager() {
   const [proposal, setProposal] = useState<string | null>(null);
