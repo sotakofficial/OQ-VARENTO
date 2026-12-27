@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS idx_employee_memories_expiry
 CREATE TABLE IF NOT EXISTS employee_memory_events (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
   employee_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
   memory_id TEXT,
   event_type TEXT NOT NULL CHECK(event_type IN ('created','read','corrected','expired','deleted','exported','consent_revoked')),
