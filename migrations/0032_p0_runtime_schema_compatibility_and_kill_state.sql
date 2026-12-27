@@ -124,6 +124,11 @@ WHEN NEW.project_id IS NULL OR NOT EXISTS (
 )
 BEGIN
   SELECT RAISE(ABORT,'employee_memory_triple_scope_mismatch');
+  SELECT CASE WHEN NEW.memory_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM employee_memories m
+    WHERE m.id=NEW.memory_id AND m.tenant_id=NEW.tenant_id
+      AND m.project_id=NEW.project_id AND m.employee_agent_id=NEW.employee_agent_id
+  ) THEN RAISE(ABORT,'employee_memory_event_link_scope_mismatch') END;
 END;
 CREATE TRIGGER IF NOT EXISTS trg_employee_memory_scope_update
 BEFORE UPDATE OF tenant_id,project_id,employee_agent_id ON employee_memory_events
@@ -136,6 +141,11 @@ WHEN NEW.project_id IS NULL OR NOT EXISTS (
 )
 BEGIN
   SELECT RAISE(ABORT,'employee_memory_triple_scope_mismatch');
+  SELECT CASE WHEN NEW.memory_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM employee_memories m
+    WHERE m.id=NEW.memory_id AND m.tenant_id=NEW.tenant_id
+      AND m.project_id=NEW.project_id AND m.employee_agent_id=NEW.employee_agent_id
+  ) THEN RAISE(ABORT,'employee_memory_event_link_scope_mismatch') END;
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_project_workspace_scope_insert
