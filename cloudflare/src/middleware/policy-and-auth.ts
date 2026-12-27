@@ -1,8 +1,8 @@
 export interface P0Env {
   DB: D1Database;
   GLOBAL_STATE?: KVNamespace;
-  USER_JWT_HS256_SECRET?: string;
-  OWNER_JWT_HS256_SECRET?: string;
+  OWNER_JWT_PUBLIC_JWKS?: string;
+  USER_JWT_PUBLIC_JWKS?: string;
   TOTP_ENCRYPTION_KEY?: string;
   BILLING_KILL_LOCK?: string;
   ALLOW_PAID_FALLBACK?: string;
@@ -25,7 +25,14 @@ export class P0PolicyError extends Error {
   constructor(public readonly code: string, message: string, public readonly status = 403) { super(message); this.name = "P0PolicyError"; }
 }
 type JwtClaims = { iss?: string; aud?: string | string[]; sub?: string; tenant_id?: string; sid?: string; iat?: number; exp?: number; jti?: string };
+type JwtHeader = { alg?: string; typ?: string; kid?: string; crit?: unknown; jku?: unknown; x5u?: unknown; b64?: unknown };
+type VerificationJwk = JsonWebKey & {
+  kid?: string; alg?: string; use?: string; key_ops?: string[];
+  d?: string; p?: string; q?: string; dp?: string; dq?: string; qi?: string; oth?: unknown; k?: string;
+};
+type VerificationJwks = { keys?: VerificationJwk[] };
 const enc = new TextEncoder();
+const SUPPORTED_JWT_ALGORITHMS = new Set(["EdDSA", "RS256", "ES256"]);
 const decodeBase64Url = (value: string): Uint8Array => {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
@@ -46,35 +53,100 @@ const equalBytes = (a: Uint8Array, b: Uint8Array): boolean => {
 };
 const decodeJsonPart = <T>(part: string): T => JSON.parse(new TextDecoder().decode(decodeBase64Url(part))) as T;
 
+async function verifyAsymmetricJwtSignature(
+  algorithm: string,
+  jwksText: string | undefined,
+  kid: string,
+  signed: Uint8Array,
+  signature: Uint8Array,
+): Promise<void> {
+  if (!jwksText) throw new P0PolicyError("jwt_verifier_unconfigured", "The public JWT verification key set is not configured for this application surface.", 503);
+  let jwks: VerificationJwks;
+  try { jwks = JSON.parse(jwksText) as VerificationJwks; }
+  catch { throw new P0PolicyError("jwt_verifier_configuration_invalid", "The public JWT verification key set is not valid JSON.", 503); }
+  if (!Array.isArray(jwks.keys) || jwks.keys.length < 1 || jwks.keys.length > 50) {
+    throw new P0PolicyError("jwt_verifier_configuration_invalid", "The public JWT verification key set must contain between 1 and 50 keys.", 503);
+  }
+  const matches = jwks.keys.filter((candidate) => candidate && candidate.kid === kid);
+  if (matches.length !== 1) throw new P0PolicyError("jwt_verification_key_unknown", "JWT key identifier is missing or is not uniquely configured.", 503);
+  const jwk = matches[0]!;
+  if ((jwk.alg && jwk.alg !== algorithm) || (jwk.use && jwk.use !== "sig") ||
+      (Array.isArray(jwk.key_ops) && !jwk.key_ops.includes("verify")) ||
+      jwk.d || jwk.p || jwk.q || jwk.dp || jwk.dq || jwk.qi || jwk.oth || jwk.k) {
+    throw new P0PolicyError("jwt_verification_key_invalid", "JWT verification JWK must be a public signing key bound to the selected algorithm.", 503);
+  }
+  let importAlgorithm: AlgorithmIdentifier | RsaHashedImportParams | EcKeyImportParams;
+  let verifyAlgorithm: AlgorithmIdentifier | RsaPssParams | EcdsaParams;
+  if (algorithm === "EdDSA" && jwk.kty === "OKP" && jwk.crv === "Ed25519") {
+    importAlgorithm = { name: "Ed25519" };
+    verifyAlgorithm = { name: "Ed25519" };
+  } else if (algorithm === "RS256" && jwk.kty === "RSA") {
+    importAlgorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+    verifyAlgorithm = { name: "RSASSA-PKCS1-v1_5" };
+  } else if (algorithm === "ES256" && jwk.kty === "EC" && jwk.crv === "P-256") {
+    importAlgorithm = { name: "ECDSA", namedCurve: "P-256" };
+    verifyAlgorithm = { name: "ECDSA", hash: "SHA-256" };
+  } else {
+    throw new P0PolicyError("jwt_verification_key_invalid", "JWT JWK type or curve does not match the selected algorithm.", 503);
+  }
+  let publicKey: CryptoKey;
+  try { publicKey = await crypto.subtle.importKey("jwk", jwk, importAlgorithm, false, ["verify"]); }
+  catch { throw new P0PolicyError("jwt_verification_key_invalid", "JWT public verification key could not be imported.", 503); }
+  let valid = false;
+  try { valid = await crypto.subtle.verify(verifyAlgorithm, publicKey, signature, signed); }
+  catch { valid = false; }
+  if (!valid) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
+}
+
 export async function verifyJwtSession(request: Request, env: P0Env, surface: "user" | "owner"): Promise<AuthenticatedPrincipal> {
   const authorization = request.headers.get("Authorization") || "";
   const match = authorization.match(/^Bearer ([A-Za-z0-9._-]+)$/);
   if (!match) throw new P0PolicyError("bearer_token_required", "A signed bearer JWT is required.", 401);
   const parts = match[1]!.split(".");
   if (parts.length !== 3) throw new P0PolicyError("jwt_malformed", "JWT structure is invalid.", 401);
-  let header: { alg?: string; typ?: string };
+  let header: JwtHeader;
   let claims: JwtClaims;
   try { header = decodeJsonPart(parts[0]!); claims = decodeJsonPart(parts[1]!); }
   catch { throw new P0PolicyError("jwt_malformed", "JWT encoding is invalid.", 401); }
-  if (header.alg !== "HS256" || header.typ !== "JWT") throw new P0PolicyError("jwt_algorithm_rejected", "Only explicitly configured HS256 JWTs are accepted.", 401);
+  if (header.typ !== "JWT" || !header.alg || !SUPPORTED_JWT_ALGORITHMS.has(header.alg) ||
+      !header.kid || !/^[A-Za-z0-9._-]{1,128}$/.test(header.kid) ||
+      header.crit !== undefined || header.jku !== undefined || header.x5u !== undefined || header.b64 !== undefined) {
+    throw new P0PolicyError("jwt_algorithm_rejected", "Only explicitly trusted EdDSA, RS256 or ES256 JWTs with a configured key identifier are accepted.", 401);
+  }
   const issuer = surface === "owner" ? "oq-owner-auth" : "oq-user-auth";
   const audience = surface === "owner" ? "oq-owner-apps" : "oq-user-apps";
   if (claims.iss !== issuer || !(claims.aud === audience || (Array.isArray(claims.aud) && claims.aud.includes(audience)))) {
     throw new P0PolicyError("jwt_issuer_audience_rejected", "JWT issuer or audience does not match the requested application surface.", 401);
   }
   const now = Math.floor(Date.now() / 1000);
-  if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || now - claims.iat! > 900 || claims.exp! <= now || claims.exp! - claims.iat! > 3600) {
+  if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || claims.exp! <= now || claims.exp! - claims.iat! > 3600) {
     throw new P0PolicyError("jwt_time_invalid", "JWT is expired or outside the permitted token age.", 401);
   }
   if (!claims.sub || !claims.tenant_id || !claims.sid || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sub) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.tenant_id) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sid)) {
     throw new P0PolicyError("jwt_scope_missing", "JWT subject, tenant and session identifiers are required.", 401);
   }
-  const secret = surface === "owner" ? env.OWNER_JWT_HS256_SECRET : env.USER_JWT_HS256_SECRET;
-  if (!secret || secret.length < 32) throw new P0PolicyError("jwt_verifier_unconfigured", "The server-side JWT verification key is not configured.", 503);
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const signature = decodeBase64Url(parts[2]!);
-  const signed = enc.encode(parts[0] + "." + parts[1]);
-  if (!(await crypto.subtle.verify("HMAC", key, signature, signed))) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
+
+  const trustSurface = surface === "owner" ? "owner" : "personal";
+  const policy = await env.DB.prepare(
+    "SELECT issuer,audience,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds,enabled FROM auth_trust_policies WHERE tenant_id=? AND session_surface=? LIMIT 1"
+  ).bind(claims.tenant_id, trustSurface).first<{
+    issuer: string; audience: string; allowed_algorithms_json: string;
+    max_token_age_seconds: number; clock_skew_seconds: number; enabled: number;
+  }>();
+  let algorithms: string[] = [];
+  try {
+    const parsed = JSON.parse(policy?.allowed_algorithms_json || "[]") as unknown;
+    if (Array.isArray(parsed) && parsed.every((value) => typeof value === "string")) algorithms = parsed;
+  } catch { algorithms = []; }
+  if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience ||
+      !algorithms.includes(header.alg) || algorithms.includes("HS256")) {
+    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and asymmetric algorithm.", 403);
+  }
+  if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
+    throw new P0PolicyError("jwt_too_old_for_trust_policy", "JWT exceeds the D1 trust-policy token age.", 401);
+  }
+  const jwksText = surface === "owner" ? env.OWNER_JWT_PUBLIC_JWKS : env.USER_JWT_PUBLIC_JWKS;
+  await verifyAsymmetricJwtSignature(header.alg, jwksText, header.kid, enc.encode(parts[0] + "." + parts[1]), decodeBase64Url(parts[2]!));
 
   const session = await env.DB.prepare(
     "SELECT u.id,u.email,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at,s.issuer,s.audience FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id AND m.tenant_id=s.tenant_id WHERE s.id=? AND s.user_id=? AND s.tenant_id=? AND s.issuer=? AND s.audience=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'"
@@ -84,22 +156,8 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
   if (!session) throw new P0PolicyError("session_not_active", "The backing D1 session is missing, expired, revoked or outside this tenant.", 401);
   if (surface === "owner" && session.role !== "owner") throw new P0PolicyError("owner_role_required", "An owner membership is required.", 403);
   if (surface === "user" && !["owner", "admin", "member", "viewer"].includes(session.role)) throw new P0PolicyError("user_role_required", "A valid user membership is required.", 403);
-
-  const trustSurface = surface === "owner" ? "owner" : "personal";
-  const policy = await env.DB.prepare(
-    "SELECT issuer,audience,allowed_algorithms_json,max_token_age_seconds,clock_skew_seconds,enabled FROM auth_trust_policies WHERE tenant_id=? AND session_surface=? LIMIT 1"
-  ).bind(session.tenant_id, trustSurface).first<{ issuer: string; audience: string; allowed_algorithms_json: string; max_token_age_seconds: number; clock_skew_seconds: number; enabled: number }>();
-  let algorithms: string[] = [];
-  try { algorithms = JSON.parse(policy?.allowed_algorithms_json || "[]") as string[]; } catch { algorithms = []; }
-  if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience || !algorithms.includes("HS256")) {
-    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and verified algorithm.", 403);
-  }
-  if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
-    throw new P0PolicyError("jwt_too_old_for_trust_policy", "JWT exceeds the D1 trust-policy token age.", 401);
-  }
   return { id: session.id, tenant_id: session.tenant_id, role: session.role, email: session.email, issuer, audience, auth_session_id: session.auth_session_id, token_iat: claims.iat! };
 }
-
 export async function enforceCentralPolicy(env: P0Env, pathname: string): Promise<void> {
   const lockOverride = env.BILLING_KILL_LOCK === "false";
   const fallbackOverride = env.ALLOW_PAID_FALLBACK === "true";
