@@ -75,8 +75,8 @@ async function verifyAsymmetricJwtSignature(
       jwk.d || jwk.p || jwk.q || jwk.dp || jwk.dq || jwk.qi || jwk.oth || jwk.k) {
     throw new P0PolicyError("jwt_verification_key_invalid", "JWT verification JWK must be a public signing key bound to the selected algorithm.", 503);
   }
-  let importAlgorithm: AlgorithmIdentifier | RsaHashedImportParams | EcKeyImportParams;
-  let verifyAlgorithm: AlgorithmIdentifier | RsaPssParams | EcdsaParams;
+  let importAlgorithm: any;
+  let verifyAlgorithm: any;
   if (algorithm === "EdDSA" && jwk.kty === "OKP" && jwk.crv === "Ed25519") {
     importAlgorithm = { name: "Ed25519" };
     verifyAlgorithm = { name: "Ed25519" };
