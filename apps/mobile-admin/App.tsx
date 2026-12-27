@@ -10,6 +10,7 @@ import { StaffRiskRadar } from "./components/StaffRiskRadar";
 import { WorkspaceExecutionStage } from "./components/WorkspaceExecutionStage";
 import { CapabilityToolManager } from "./components/CapabilityToolManager";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { routeOwnerCommand } from "../../packages/agents/src/owner-command-router";
 import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../packages/owner-assistant/src/control-plane-view-model";
 
 class SecureMobileStore implements MobileKeyValueStore {
@@ -142,7 +143,11 @@ export default function App() {
   function sendCommand() {
     const value = command.trim();
     if (!value) return;
-    setMessages((items) => [...items, { id: "owner-" + Date.now(), role: "owner", text: value }, { id: "reply-" + Date.now(), role: "assistant", text: "تم تنظيم الطلب في مسودة محلية. أستطيع اقتراح خطة وتوزيع مبدئي، لكن لم يتم تشغيل موظف أو أداة أو اتصال خارجي." }]);
+    const proposal = routeOwnerCommand(value);
+    const assigned = proposal.employeeAssignments.map((item) => item.employeeAgentId + " · " + item.employeeName + " (" + item.employeeStatus + ")");
+    const protection = proposal.independentProtectionActors.length ? "فرق الحماية المستقلة: " + proposal.independentProtectionActors.join("، ") + "." : "";
+    const reply = "مقترح التوجيه: " + proposal.intent + ". الموظفون المقترحون: " + assigned.join("؛ ") + ". القدرات: " + proposal.capabilities.join("، ") + ". " + protection + " موافقة المالك: مطلوبة. 4-Eyes: " + (proposal.requiresFourEyes ? "مطلوبة" : "حسب السياسة") + ". يلزم ربط النطاق الثلاثي من الخادم قبل أي تنفيذ. الحالة: proposal_only — لم يبدأ تنفيذ ولم تتغير الصلاحيات.";
+    setMessages((items) => [...items, { id: "owner-" + Date.now(), role: "owner", text: value }, { id: "reply-" + Date.now(), role: "assistant", text: reply }]);
     setCommand("");
   }
 
