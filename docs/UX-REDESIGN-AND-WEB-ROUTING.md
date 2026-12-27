@@ -28,6 +28,10 @@ The common palette and font stacks are defined in `packages/sdk/src/design-token
 - Conversation is the primary screen. One composer stays at the bottom; secondary tasks, channels, notifications, privacy, billing, approvals, and security controls are moved to navigation or focused secondary surfaces.
 - Execution detail and references remain collapsed by default. Technical state is shown once in the screen header where possible.
 
+## Owner employee registry source
+
+`packages/agents/src/registry-23.ts` remains the single source of truth. `scripts/sync-mobile-admin-employee-registry.mjs` copies it into `apps/mobile-admin/employee-registry.generated.ts` before local Expo start/web and before the owner web Docker bundle. The app renders the generated registry rather than a manually fabricated employee list. The existing Metro configuration from the earlier P1-3 package is left unchanged.
+
 ## Runtime truth
 
 The interface refresh does not activate providers, employee execution, live audio, publishing, payments, or Production. Existing Sandbox/Mock indicators remain explicit. Sensitive owner operations continue to require server-side authentication and approval; local UI state is not proof of Step-up or authorization.
