@@ -84,6 +84,7 @@ describe("P0 triple-memory D1 isolation", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
 
   it("rejects each missing required scope key before any storage operation", async () => {
     const { guard, statements } = createHarness();
@@ -138,6 +139,5 @@ describe("P0 triple-memory D1 isolation", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
   });
 });
