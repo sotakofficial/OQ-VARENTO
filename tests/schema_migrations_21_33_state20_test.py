@@ -10,14 +10,15 @@ import json
 import sqlite3
 import unittest
 import sys
-sys.path.insert(0, str(ROOT / 'scripts'))
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 from d1_migration_preflight import (
     table_columns as columns,
     ensure_approval_consumed_column,
     prepare_memory_project_scope,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "production-state20-schema-only.sql"
 MIGRATIONS = [
     (21, "0021_owner_assistant_persistent_conversations.sql"),
