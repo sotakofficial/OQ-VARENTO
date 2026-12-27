@@ -38,6 +38,7 @@ export interface RawWorkspaceRun {
   readonly status?: unknown;
   readonly started_at?: unknown;
   readonly finished_at?: unknown;
+  readonly scope_verified?: unknown;
 }
 
 export interface SafeWorkspaceRun {
@@ -97,6 +98,7 @@ export function toSafeRiskEvent(input: RawAuditEvent): SafeRiskEvent | null {
 
 const allowedRunStatuses = new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
 export function toSafeWorkspaceRun(input: RawWorkspaceRun): SafeWorkspaceRun | null {
+  if (input.scope_verified !== true) return null;
   const id = safeText(input.id, 128);
   const employeeAgentId = safeText(input.employee_agent_id, 128);
   const projectId = safeText(input.project_id, 128);
