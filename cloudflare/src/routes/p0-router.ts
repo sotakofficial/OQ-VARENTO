@@ -106,7 +106,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     const [approvals, events, runs, assignments] = await Promise.all([
       env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
         .bind(principal.tenant_id).all(),
-      env.DB.prepare("SELECT id,event_type,resource_type,resource_id,created_at FROM audit_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50")
+      env.DB.prepare("SELECT e.id,e.event_type,e.resource_type,e.resource_id,e.created_at,t.project_id,p.name AS project_name,t.agent_id AS employee_agent_id,a.name AS employee_name FROM audit_events e LEFT JOIN tasks t ON e.resource_type='task' AND e.resource_id=t.id AND e.tenant_id=t.tenant_id LEFT JOIN projects p ON p.id=t.project_id AND p.tenant_id=t.tenant_id LEFT JOIN agents a ON a.id=t.agent_id AND a.tenant_id=t.tenant_id WHERE e.tenant_id=? AND (t.id IS NULL OR (t.project_id IS NOT NULL AND p.id IS NOT NULL AND t.agent_id IS NOT NULL AND a.id IS NOT NULL)) ORDER BY e.created_at DESC LIMIT 50")
         .bind(principal.tenant_id).all(),
       env.DB.prepare("SELECT r.id,r.agent_id AS employee_agent_id,r.task_id,t.project_id,p.name AS project_name,a.name AS employee_name,r.status,r.started_at,r.finished_at FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN projects p ON p.id=t.project_id AND p.tenant_id=t.tenant_id JOIN agents a ON a.id=r.agent_id AND a.tenant_id=r.tenant_id WHERE r.tenant_id=? AND t.agent_id=r.agent_id AND t.project_id IS NOT NULL ORDER BY r.started_at DESC LIMIT 50")
         .bind(principal.tenant_id).all(),
@@ -119,7 +119,11 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       approvals: approvals.results || [],
       events: (events.results || []).map((event) => ({
         id: event.id, event_type: event.event_type, resource_type: event.resource_type,
-        resource_id: event.resource_id, created_at: event.created_at
+        resource_id: event.resource_id, created_at: event.created_at,
+        ...(event.project_id && event.employee_agent_id ? {
+          project_id: event.project_id, project_name: event.project_name,
+          employee_agent_id: event.employee_agent_id, employee_name: event.employee_name
+        } : {})
       })),
       runs: (runs.results || []).map((run) => ({
         id: run.id, employee_agent_id: run.employee_agent_id, project_id: run.project_id,
