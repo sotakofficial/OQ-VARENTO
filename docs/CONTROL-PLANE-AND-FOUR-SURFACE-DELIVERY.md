@@ -37,7 +37,7 @@ The web and mobile clients sanitize the response again before display. A client-
 
 ## Workspace Execution Stage
 
-Only server-returned runs with a complete, consistent tenant/project/employee-agent join are shown. The UI displays safe metadata and collapsed public execution summaries. It does not display stack traces, raw output payloads or internal reasoning.
+Only server-returned assignments and runs with a complete, consistent tenant/project/employee-agent join are shown. The Worker marks each returned record `scope_verified=true` only after the join; the client rejects records without that marker or any missing identifier. The UI displays safe metadata and collapsed public execution summaries. It does not display stack traces, raw output payloads or internal reasoning.
 
 A new task or employee is not created or executed from this screen. The current plan composer remains a proposal-only/Sandbox surface.
 
