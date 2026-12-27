@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
@@ -1654,9 +1655,9 @@ test('Owner Executive Director receives a tenant-scoped operational snapshot bef
 
 
 test('Repository writes require a one-time owner approval bound to task and repository scope', async () => {
- const { readFile } = await import('node:fs/promises');
  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
  const migration = await readFile(new URL('../migrations/0025_repository_write_approval_consumption.sql', import.meta.url), 'utf8');
+ const preflight = await readFile(new URL('../scripts/d1_migration_preflight.py', import.meta.url), 'utf8');
  assert.ok(source.includes('require_approval_for_external_actions'));
  assert.ok(source.includes('execution_scope:\"awaiting_owner_approval\"'));
  assert.ok(source.includes('repository_write_approval_requested'));
@@ -1664,7 +1665,40 @@ test('Repository writes require a one-time owner approval bound to task and repo
  assert.ok(source.includes('approval_scope_changed'));
  assert.ok(source.includes('queued_for_scheduled_execution'));
  assert.ok(source.includes('consumed_at=?'));
- assert.ok(migration.includes('ALTER TABLE approvals ADD COLUMN consumed_at TEXT'));
+ assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_approvals_repository_write_pending/);
+ assert.match(migration, /INSERT OR IGNORE INTO schema_migrations/);
+ assert.match(preflight, /def ensure_approval_consumed_column\(db\):[\\s\\S]*?ensure_column\(db, "approvals", "consumed_at", "consumed_at TEXT"\)/);
+ assert.match(preflight, /PRAGMA table_info/);
+
+ // Exercise both paths against disposable SQLite databases: add a missing column,
+ // preserve an existing column, and safely repeat the preflight/migration ledger step.
+ const probe = spawnSync('python3', ['-c', String.raw`
+import pathlib, sqlite3, subprocess, sys, tempfile
+helper = sys.argv[1]
+for initially_present in (False, True):
+    with tempfile.NamedTemporaryFile(suffix=".sqlite") as tmp:
+        db_path = tmp.name
+        conn = sqlite3.connect(db_path)
+        columns = "id TEXT, tenant_id TEXT, action_type TEXT, resource_type TEXT, resource_id TEXT, status TEXT"
+        if initially_present:
+            columns += ", consumed_at TEXT"
+        conn.execute(f"CREATE TABLE approvals ({columns})")
+        conn.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT)")
+        conn.commit()
+        conn.close()
+        for _ in range(2):
+            subprocess.run([sys.executable, helper, "--database", db_path, "--migration", "25"],
+                           check=True, capture_output=True, text=True)
+        conn = sqlite3.connect(db_path)
+        names = [row[1] for row in conn.execute("PRAGMA table_info(approvals)")]
+        assert names.count("consumed_at") == 1, names
+        indexes = [row[1] for row in conn.execute("PRAGMA index_list(approvals)")]
+        assert "idx_approvals_repository_write_pending" in indexes, indexes
+        ledger = conn.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=25").fetchone()[0]
+        assert ledger == 1, ledger
+        conn.close()
+`, new URL('../scripts/d1_migration_preflight.py', import.meta.url).pathname], { encoding: 'utf8' });
+ assert.equal(probe.status, 0, probe.stderr || probe.stdout);
 });
 
 
