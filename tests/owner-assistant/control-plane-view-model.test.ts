@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, riskActionLabel } from "../../packages/owner-assistant/src/control-plane-view-model";
+import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, checkRegistryIntegrity, riskActionLabel } from "../../packages/owner-assistant/src/control-plane-view-model";
 
 describe("owner control-plane safe view models", () => {
   it("maps only allowlisted audit fields and never returns secret payloads", () => {
@@ -39,6 +39,20 @@ describe("owner control-plane safe view models", () => {
   it("rejects incomplete or malformed audit records", () => {
     expect(toSafeRiskEvent({ id: "x", event_type: "failed" })).toBeNull();
     expect(toSafeRiskEvent({ id: "x", event_type: "failed", resource_type: "job", created_at: "not-a-date" })).toBeNull();
+  });
+
+  it("detects employee/protection registry collisions without mutating either registry", () => {
+    expect(checkRegistryIntegrity(
+      Array.from({ length: 22 }, (_, index) => "EMP-" + String(index + 1).padStart(3, "0")),
+      ["SEC-DLP-001", "SEC-COMPLIANCE-001", "SEC-REDTEAM-001", "SEC-ESCALATION-001", "SEC-HONEYPOT-001"]
+    ).issues).toContain("EMPLOYEE_COUNT_MISMATCH");
+    const healthy = checkRegistryIntegrity(
+      Array.from({ length: 23 }, (_, index) => "EMP-" + String(index + 1).padStart(3, "0")),
+      ["SEC-DLP-001", "SEC-COMPLIANCE-001", "SEC-REDTEAM-001", "SEC-ESCALATION-001", "SEC-HONEYPOT-001"]
+    );
+    expect(healthy.state).toBe("healthy");
+    const collision = checkRegistryIntegrity(["EMP-001", "EMP-023"], ["EMP-023", "SEC-2", "SEC-3", "SEC-4", "SEC-5"]);
+    expect(collision.issues).toContain("EMPLOYEE_PROTECTION_ID_COLLISION");
   });
 
   it("maps only fully scoped assignments into the workspace stage", () => {
