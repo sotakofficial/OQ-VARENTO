@@ -128,7 +128,7 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       runs: (runs.results || []).map((run) => ({
         id: run.id, employee_agent_id: run.employee_agent_id, project_id: run.project_id,
         employee_name: run.employee_name, project_name: run.project_name, status: run.status,
-        started_at: run.started_at, finished_at: run.finished_at
+        started_at: run.started_at, finished_at: run.finished_at, scope_verified: true
       })),
       assignments: (assignments.results || []).map((assignment) => ({
         id: assignment.id, project_id: assignment.project_id, employee_agent_id: assignment.employee_agent_id,
