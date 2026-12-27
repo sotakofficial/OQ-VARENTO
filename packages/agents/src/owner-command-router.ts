@@ -125,3 +125,45 @@ export function routeOwnerCommand(command: string): OwnerCommandRouteProposal {
     mode: "proposal_only"
   });
 }
+
+export interface EmployeeExpansionRequest {
+  readonly projectId: string;
+  readonly specialty: string;
+  readonly objective: string;
+}
+
+export interface EmployeeExpansionProposal {
+  readonly status: "proposal_only";
+  readonly projectId: string;
+  readonly specialty: string;
+  readonly objective: string;
+  readonly tenantBinding: "server_authenticated_session";
+  readonly employeeAgentId: "server_generated_after_approval";
+  readonly requiredScope: readonly ["tenant_id", "project_id", "employee_agent_id"];
+  readonly requiresOwnerApproval: true;
+  readonly requiresFourEyes: true;
+  readonly registryMutation: false;
+  readonly executionStarted: false;
+}
+
+export function createEmployeeExpansionProposal(request: EmployeeExpansionRequest): EmployeeExpansionProposal {
+  const projectId = request.projectId.trim();
+  const specialty = request.specialty.trim();
+  const objective = request.objective.trim();
+  if (!projectId || projectId.length > 128 || !specialty || specialty.length > 120 || !objective || objective.length > 1000) {
+    throw new Error("EMPLOYEE_EXPANSION_REQUEST_INVALID");
+  }
+  return Object.freeze({
+    status: "proposal_only",
+    projectId,
+    specialty,
+    objective,
+    tenantBinding: "server_authenticated_session",
+    employeeAgentId: "server_generated_after_approval",
+    requiredScope: Object.freeze(["tenant_id", "project_id", "employee_agent_id"] as const),
+    requiresOwnerApproval: true,
+    requiresFourEyes: true,
+    registryMutation: false,
+    executionStarted: false
+  });
+}
