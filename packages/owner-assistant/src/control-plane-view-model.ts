@@ -171,10 +171,10 @@ export interface RegistryIntegrityReport {
 
 export function checkRegistryIntegrity(employeeIds: readonly string[], protectionActorIds: readonly string[]): RegistryIntegrityReport {
   const issues: string[] = [];
-  if (employeeIds.length !== 23) issues.push("EMPLOYEE_COUNT_MISMATCH");
+  if (employeeIds.length < 23) issues.push("EMPLOYEE_COUNT_BELOW_BASELINE");
   if (new Set(employeeIds).size !== employeeIds.length) issues.push("EMPLOYEE_ID_DUPLICATE");
   if (employeeIds.filter((id) => id === "EMP-023").length !== 1) issues.push("EMP-023_IDENTITY_INVALID");
-  if (protectionActorIds.length !== 5) issues.push("PROTECTION_TEAM_COUNT_MISMATCH");
+  if (protectionActorIds.length < 5) issues.push("PROTECTION_TEAM_COUNT_BELOW_BASELINE");
   if (new Set(protectionActorIds).size !== protectionActorIds.length) issues.push("PROTECTION_ACTOR_DUPLICATE");
   if (protectionActorIds.some((id) => employeeIds.includes(id))) issues.push("EMPLOYEE_PROTECTION_ID_COLLISION");
   return Object.freeze({ state: issues.length ? "issue" : "healthy", issues: Object.freeze(issues) });
