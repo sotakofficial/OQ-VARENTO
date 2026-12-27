@@ -162,6 +162,13 @@ class State20MigrationDryRunTests(unittest.TestCase):
             1,
         )
 
+    def test_31_to_32_replaces_legacy_hs256_seed_with_asymmetric_algorithms(self):
+        rows = self.db.execute("SELECT allowed_algorithms_json FROM auth_trust_policies ORDER BY session_surface,tenant_id").fetchall()
+        self.assertGreaterEqual(len(rows), 2)
+        for (algorithms_json,) in rows:
+            algorithms = json.loads(algorithms_json)
+            self.assertEqual(algorithms, ["EdDSA", "RS256", "ES256"])
+            self.assertNotIn("HS256", algorithms)
     def test_billing_policy_and_runtime_control_schema_are_untouched(self):
         policy = self.db.execute(
             "SELECT value_json FROM system_settings WHERE key='billing_policy'"
