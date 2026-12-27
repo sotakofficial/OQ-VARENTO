@@ -109,14 +109,6 @@ services:
   web-user:
     build: { context: ../.., dockerfile: infra/docker/web-user.Dockerfile }
     restart: unless-stopped
-    environment:
-      API_BASE_URL: /api/v1/user
-      AUTH_ISSUER: oq-user-auth
-      AUTH_AUDIENCE: oq-user-apps
-      FEATURE_STATE: SANDBOX_MOCK
-      BILLING_KILL_LOCK: "true"
-      ALLOW_PAID_FALLBACK: "false"
-      GLOBAL_KILL_SWITCH: "false"
     healthcheck:
       test: ["CMD", "wget", "-S", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
       interval: 15s
@@ -126,14 +118,6 @@ services:
   web-admin:
     build: { context: ../.., dockerfile: infra/docker/web-admin.Dockerfile }
     restart: unless-stopped
-    environment:
-      API_BASE_URL: /api/v1/owner
-      AUTH_ISSUER: oq-owner-auth
-      AUTH_AUDIENCE: oq-owner-apps
-      FEATURE_STATE: LOCKED
-      BILLING_KILL_LOCK: "true"
-      ALLOW_PAID_FALLBACK: "false"
-      GLOBAL_KILL_SWITCH: "false"
     healthcheck:
       test: ["CMD", "wget", "-S", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
       interval: 15s
