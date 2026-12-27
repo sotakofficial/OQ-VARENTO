@@ -1676,6 +1676,8 @@ test('Repository writes require a one-time owner approval bound to task and repo
  const probe = spawnSync('python3', ['-c', String.raw`
 import pathlib, sqlite3, subprocess, sys, tempfile
 helper = sys.argv[1]
+migration_path = sys.argv[2]
+migration_sql = pathlib.Path(migration_path).read_text()
 for initially_present in (False, True):
     with tempfile.NamedTemporaryFile(suffix=".sqlite") as tmp:
         db_path = tmp.name
@@ -1687,10 +1689,14 @@ for initially_present in (False, True):
         conn.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT)")
         conn.commit()
         conn.close()
+        # The preflight owns only the conditional consumed_at column. The migration
+        # owns the idempotent index and ledger row, so exercise both stages in order.
         for _ in range(2):
             subprocess.run([sys.executable, helper, "--database", db_path, "--migration", "25"],
                            check=True, capture_output=True, text=True)
         conn = sqlite3.connect(db_path)
+        conn.executescript(migration_sql)
+        conn.executescript(migration_sql)
         names = [row[1] for row in conn.execute("PRAGMA table_info(approvals)")]
         assert names.count("consumed_at") == 1, names
         indexes = [row[1] for row in conn.execute("PRAGMA index_list(approvals)")]
@@ -1698,7 +1704,8 @@ for initially_present in (False, True):
         ledger = conn.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=25").fetchone()[0]
         assert ledger == 1, ledger
         conn.close()
-`, new URL('../scripts/d1_migration_preflight.py', import.meta.url).pathname], { encoding: 'utf8' });
+`, new URL('../scripts/d1_migration_preflight.py', import.meta.url).pathname,
+  new URL('../migrations/0025_repository_write_approval_consumption.sql', import.meta.url).pathname], { encoding: 'utf8' });
  assert.equal(probe.status, 0, probe.stderr || probe.stdout);
 });
 
