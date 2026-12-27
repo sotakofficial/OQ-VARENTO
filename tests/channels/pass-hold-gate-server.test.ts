@@ -48,7 +48,7 @@ function request(security: ReturnType<typeof createD1ChannelGateSecurity>, overr
 describe("Server-side Pass/Hold and 4-Eyes boundary", () => {
   it("verifies two live owner sessions and durably records audit_ref before execution", async () => {
     const { db, writes } = database();
-    const security = createD1ChannelGateSecurity(db);
+    const security = createD1ChannelGateSecurity(db as never);
     const execute = vi.fn(async () => "published");
     const result = await executeGatedChannelAction(request(security), execute);
     expect(result).toMatchObject({ gate_status: "PASS", executed: true, audit_ref: "audit:channel:server-1" });

@@ -13,14 +13,6 @@ const ZERO_HASH = "0".repeat(64);
 
 type StoredHoneypotRow = HoneypotEvidenceRecord;
 
-function assertSameScope(record: HoneypotEvidenceRecord, scope: ProtectionScope): void {
-  if (record.scope.tenant_id !== scope.tenant_id ||
-      record.scope.project_id !== scope.project_id ||
-      record.scope.employee_agent_id !== scope.employee_agent_id) {
-    throw new Error("HONEYPOT_SCOPE_CROSSOVER");
-  }
-}
-
 /**
  * Durable Cloudflare D1 adapter. append() is a single conditional INSERT, so
  * the expected head hash and next sequence are compared atomically by SQLite.
@@ -30,8 +22,9 @@ export class D1HoneypotEvidenceStore implements AppendOnlyHoneypotStore {
   constructor(private readonly db: D1DatabaseLike) {}
 
   async append(record: HoneypotEvidenceRecord, expectedPreviousHash: string): Promise<void> {
-    assertSameScope(record, record.scope);
-    if (record.previous_hash !== expectedPreviousHash || !Number.isSafeInteger(record.sequence) || record.sequence < 1) {
+    if (!record.scope.tenant_id || !record.scope.project_id || !record.scope.employee_agent_id ||
+        record.actor_id !== "SEC-HONEYPOT-001" ||
+        record.previous_hash !== expectedPreviousHash || !Number.isSafeInteger(record.sequence) || record.sequence < 1) {
       throw new Error("HONEYPOT_COMPARE_AND_APPEND_INVALID");
     }
     const result = await this.db.prepare(
