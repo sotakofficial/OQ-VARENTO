@@ -1,6 +1,8 @@
 -- P0 runtime compatibility patch for D1 installations where migration 31 was already
 -- recorded by the earlier p0_security_closure rollout. Safe to run after either
 -- the repository migration 0031 or the previously deployed schema version 31.
+-- employee_memories and employee_memory_events must have project_id before this file runs.
+-- New installs get it from 0029; legacy 0029 installs use the guarded local/deployment preflight.
 
 CREATE TABLE IF NOT EXISTS owner_step_up_challenges (
   id TEXT PRIMARY KEY,
