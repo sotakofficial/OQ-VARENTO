@@ -24,6 +24,11 @@ describe("extensible platform capability registry", () => {
     expect(EMPLOYEE_REGISTRY.some((employee) => employee.code === "EMP-023" && employee.allowedTools.includes("security:kill-switch:recommend"))).toBe(true);
   });
 
+  it("never treats an absent adapter as connected", () => {
+    expect(decidePlatformCapability("code.develop", { adapterConnected: true, ownerApproved: true, independentApprovalCount: 2 }))
+      .toEqual({ allowed: false, code: "ADAPTER_NOT_CONNECTED" });
+  });
+
   it("creates proposals without granting tools or starting execution", () => {
     expect(createCapabilityProposal("browser.read")).toEqual({
       capabilityId: "browser.read", status: "proposal_only", grantsChanged: false, executionStarted: false
