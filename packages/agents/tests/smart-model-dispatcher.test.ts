@@ -126,7 +126,8 @@ describe("P1-4 Smart Model Router", () => {
   it("does not select a paid adapter as a sandbox fallback", async () => {
     const paidSandbox = createProviderAdapter({
       id: "paid-sandbox", provider: "remote", modelId: "paid-sandbox-model", paid: true,
-      capabilities: ["text_generation"], credentialsConfigured: false, connectionVerified: false
+      capabilities: ["text_generation"], credentialsConfigured: true, connectionVerified: true,
+      invoke: async () => "must-not-run-without-paid-approval"
     });
     const router = new SmartModelDispatcher([paidSandbox]);
     await expect(router.dispatch({ capability: "text_generation", prompt: "hello", scope }, {
