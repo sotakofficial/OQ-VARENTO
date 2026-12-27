@@ -15,6 +15,10 @@ Files under `apps/web-user/src/components/`, including `EmployeesStudio.tsx` and
 
 Do not import these DOM/Next-style components directly into the Expo React Native application. To make a feature available consistently on mobile and web, implement its presentation in the canonical Expo app or extract platform-neutral business logic into a shared package and create explicit platform-specific views. Any future standalone web app must have its own package manifest, entry point, route map, build target, tests, and health check before it is added to Docker Compose.
 
+## Shared design tokens
+
+The common palette and font stacks are defined in `packages/sdk/src/design-tokens.ts` and consumed by both Expo applications. The applications use `System` as their native fallback. The custom font files themselves are not bundled yet.
+
 ## Quiet UI design direction
 
 - Base background: `#070A12`; restrained surfaces: `#111827` / `#0D1420`; fine borders: `#1B2433`.
