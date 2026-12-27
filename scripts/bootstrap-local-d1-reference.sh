@@ -66,8 +66,8 @@ done
 echo "Applying the only migration newer than the Staging reference: $MIGRATION_0032"
 npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --file "$MIGRATION_0032" --yes
 
-# Require the actual version-32 row and the objects/data introduced by 0032.
-MIGRATION_CHECK="$(npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "SELECT CASE WHEN EXISTS(SELECT 1 FROM schema_migrations WHERE version=32 AND name='p0_runtime_schema_compatibility_and_kill_state') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_step_up_challenges') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='global_kill_state') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_owner_step_up_challenges_expiry') AND EXISTS(SELECT 1 FROM global_kill_state WHERE id=1) AND EXISTS(SELECT 1 FROM system_settings WHERE key='billing_policy' AND json_valid(value_json)) THEN 'BOOTSTRAP_0032_OK' ELSE 'BOOTSTRAP_0032_FAILED' END AS result;" --yes)"
+# Require the actual version-32 row and runtime objects; billing policy is intentionally not read or written.
+MIGRATION_CHECK="$(npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "SELECT CASE WHEN EXISTS(SELECT 1 FROM schema_migrations WHERE version=32 AND name='p0_runtime_schema_compatibility_and_kill_state') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_step_up_challenges') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='global_kill_state') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_owner_step_up_challenges_expiry') AND EXISTS(SELECT 1 FROM global_kill_state WHERE id=1) THEN 'BOOTSTRAP_0032_OK' ELSE 'BOOTSTRAP_0032_FAILED' END AS result;" --yes)"
 printf '%s\n' "$MIGRATION_CHECK"
 printf '%s' "$MIGRATION_CHECK" | grep -q "BOOTSTRAP_0032_OK" || {
   echo "ERROR: migration 0032 was not verified in local D1; refusing to start core-api." >&2
