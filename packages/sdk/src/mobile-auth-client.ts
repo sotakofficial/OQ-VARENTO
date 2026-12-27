@@ -72,7 +72,7 @@ export class MobileAuthClient {
   async login(email: string, password: string): Promise<MobileSession> {
     if (!this.options.transport) throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A configured HTTPS API transport is required for real authentication.");
     const normalizedEmail = email.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail) || !password || password.length > 128) {
+    if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(normalizedEmail) || !password || password.length > 128) {
       throw new MobileAuthError("LOGIN_INPUT_INVALID", "A valid email and password are required.");
     }
     const path = this.scope.role === "owner" ? "/api/auth/login" : "/api/user/auth/login";
@@ -170,7 +170,7 @@ export class MobileAuthClient {
   }
   private validateStepUpProof(proof: StepUpProof): void {
     if (proof.type === "totp") {
-      if (!/^\\d{6,8}$/.test(proof.code)) throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A numeric TOTP code is required.");
+      if (!/^\d{6,8}$/.test(proof.code)) throw new MobileAuthError("STEP_UP_PROOF_INVALID", "A numeric TOTP code is required.");
       return;
     }
     if (!proof.challengeId || !proof.credentialId || !proof.clientDataJSON || !proof.authenticatorData || !proof.signature) {
