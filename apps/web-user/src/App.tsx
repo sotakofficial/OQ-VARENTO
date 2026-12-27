@@ -63,6 +63,7 @@ export default function App() {
       <div className="follow-up">
         <button className="quiet-button" onClick={() => setStudioOpen(true)}>افتح استوديو الإنتاج</button>
       </div>
+      <details className="thinking-accordion"><summary>تفاصيل المساعدة</summary><p className="muted">تُعرض هنا خلاصة آمنة فقط. لا توجد خطوات تفكير داخلية أو اتصالات خارجية في وضع المحاكاة.</p></details>
     </section>
 
     <form className="composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
