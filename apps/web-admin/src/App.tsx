@@ -224,7 +224,7 @@ export default function App() {
             <section className="surface step-up-panel">
               <h2>تحقق Step-up / 2FA</h2>
               <p className="muted">يتم التحقق بواسطة الخادم. نجاح Step-up لا يمنح موافقة 4-Eyes ولا يفتح إجراءً حساسًا بمفرده.</p>
-              <div className="step-up-row"><input inputMode="numeric" autoComplete="one-time-code" value={twoFactor} onChange={(event) => setTwoFactor(event.target.value)} placeholder="رمز TOTP" /><button className="quiet" onClick={() => void verifyStepUp()} disabled={twoFactor.length < 6}>تحقق</button></div>
+              <div className="step-up-row"><input type="password" inputMode="numeric" maxLength={8} autoComplete="one-time-code" value={twoFactor} onChange={(event) => setTwoFactor(event.target.value)} placeholder="رمز TOTP" /><button className="quiet" onClick={() => void verifyStepUp()} disabled={twoFactor.length < 6}>تحقق</button></div>
               {stepUpStatus && <p className="muted">{stepUpStatus}</p>}
             </section>
             <div className="two-col">
