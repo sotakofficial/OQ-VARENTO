@@ -52,7 +52,7 @@ export function generateJsonLd(page: SeoPage, config: SiteConfig): string {
     "@id": organizationId,
     name: config.siteName,
     url: origin,
-    logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png"
+    logo: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.svg"
   };
   const software = {
     "@type": "SoftwareApplication",
@@ -62,7 +62,7 @@ export function generateJsonLd(page: SeoPage, config: SiteConfig): string {
     operatingSystem: "Web",
     url: origin,
     description: page.description,
-    image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.png",
+    image: page.imageUrl && validUrl(page.imageUrl) ? page.imageUrl : origin + "/og-image.svg",
     publisher: { "@id": organizationId }
   };
   const webPage = {
