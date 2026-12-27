@@ -5,7 +5,7 @@ import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/s
 import { OQ_DESIGN_TOKENS, OQ_FONT_STACK, OQ_NATIVE_FONT_FALLBACK } from "../../packages/sdk/src/design-tokens";
 import { LiveVoiceOrb } from "./components/LiveVoiceOrb";
 import { ThinkingAccordion } from "./components/ThinkingAccordion";
-import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { EMPLOYEE_REGISTRY } from "./employee-registry.generated";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
