@@ -20,11 +20,12 @@ function makeEnv(owner: Awaited<ReturnType<typeof keyMaterial>>, user: Awaited<R
     USER_JWT_PUBLIC_JWKS: JSON.stringify({ keys: [user.publicJwk] }),
   };
 }
-async function verifyIssued(token: string, jwk: JsonWebKey & { kid: string }, issuer: string, audience: string) {
+async function verifyIssued(token: string, jwk: JsonWebKey & { kid: string }, issuer: string, audience: string, assertKid = true) {
   const [headerPart, payloadPart, signaturePart] = token.split(".");
   const header = decodeJson(headerPart!);
   const claims = decodeJson(payloadPart!);
-  expect(header).toMatchObject({ alg: "ES256", typ: "JWT", kid: jwk.kid });
+  expect(header).toMatchObject({ alg: "ES256", typ: "JWT" });
+  if (assertKid) expect(header.kid).toBe(jwk.kid);
   expect(claims).toMatchObject({ iss: issuer, aud: audience });
   const publicKey = await webcrypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   return webcrypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, decodeBytes(signaturePart!), new TextEncoder().encode(headerPart + "." + payloadPart));
@@ -38,7 +39,7 @@ describe("Staging asymmetric mobile JWT issuer", () => {
       const user = await keyMaterial("user-stage-k1");
       const token = await issueMobileAccessToken(makeEnv(owner, user), "owner-1", "oqv-stage-primary", "session-owner-1", "owner");
       expect(await verifyIssued(token.accessToken, owner.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-owner-auth", "oq-owner-apps")).toBe(true);
-      expect(await verifyIssued(token.accessToken, user.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-owner-auth", "oq-owner-apps")).toBe(false);
+      expect(await verifyIssued(token.accessToken, user.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-owner-auth", "oq-owner-apps", false)).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 
@@ -49,7 +50,7 @@ describe("Staging asymmetric mobile JWT issuer", () => {
       const user = await keyMaterial("user-stage-k1");
       const token = await issueMobileAccessToken(makeEnv(owner, user), "user-1", "tenant-user-1", "session-user-1", "user");
       expect(await verifyIssued(token.accessToken, user.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-user-auth", "oq-user-apps")).toBe(true);
-      expect(await verifyIssued(token.accessToken, owner.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-user-auth", "oq-user-apps")).toBe(false);
+      expect(await verifyIssued(token.accessToken, owner.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-user-auth", "oq-user-apps", false)).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 
