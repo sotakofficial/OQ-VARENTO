@@ -19,6 +19,7 @@ export interface LiveVoiceOrbProps {
   readonly onStopListening?: () => void;
   readonly onInterrupt?: () => void;
   readonly onUtteranceReady?: (item: VoiceQueueItem) => void;
+  readonly compact?: boolean;
 }
 
 export function LiveVoiceOrb({
@@ -29,7 +30,8 @@ export function LiveVoiceOrb({
   onStartListening,
   onStopListening,
   onInterrupt,
-  onUtteranceReady
+  onUtteranceReady,
+  compact = false
 }: LiveVoiceOrbProps) {
   const controller = useRef(new VoiceOrbController()).current;
   const seenQueueIds = useRef(new Set<string>());
@@ -88,42 +90,47 @@ export function LiveVoiceOrb({
   const badge = controller.getModeBadge(mode);
   const fallback = mode !== "LIVE";
   return (
-    <View style={styles.wrap}>
-      <View style={styles.header}>
+    <View style={[styles.wrap, compact && styles.compactWrap]}>
+      {!compact && <View style={styles.header}>
         <Text style={styles.title}>المحادثة الصوتية · {locale}</Text>
         <Text style={[styles.badge, fallback ? styles.fallback : styles.live]}>{badge}</Text>
-      </View>
+      </View>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="اضغط لبدء التحدث بالعربية"
         onPressIn={beginPress}
         onPressOut={endPress}
-        style={[styles.orb, listening && styles.orbActive]}
+        style={[styles.orb, compact && styles.compactOrb, listening && styles.orbActive]}
       >
-        <View style={[styles.core, listening && styles.coreActive]} />
-        <Text style={styles.orbText}>{listening ? "أستمع إليك…" : "اضغط للتحدث"}</Text>
+        <View style={[styles.core, compact && styles.compactCore, listening && styles.coreActive]} />
+        <Text style={styles.orbText}>{compact ? (listening ? "…" : "صوت") : (listening ? "أستمع إليك…" : "اضغط للتحدث")}</Text>
       </Pressable>
-      <Text style={styles.meta}>
-        {listening ? "التقاط الصوت · VAD" : vadReady ? "انتهت مهلة الصمت" : "جاهز"}
-        {" · "}VAD {VOICE_VAD_SILENCE_MS}ms
-      </Text>
-      {playbackActive && <Text style={styles.meta}>Barge-In {VOICE_BARGE_IN_MS}ms {bargeReady ? "· متاح" : "· انتظار"}</Text>}
-      <Text style={styles.meta}>طابور FIFO: {queueCount}</Text>
-      {fallback && <Text style={styles.warning}>لا يوجد مزود صوت حي متصل — {mode === "SANDBOX" ? "محاكاة Sandbox" : "وضع Fallback"}</Text>}
+      {!compact && <>
+        <Text style={styles.meta}>
+          {listening ? "التقاط الصوت · VAD" : vadReady ? "انتهت مهلة الصمت" : "جاهز"}
+          {" · "}VAD {VOICE_VAD_SILENCE_MS}ms
+        </Text>
+        {playbackActive && <Text style={styles.meta}>Barge-In {VOICE_BARGE_IN_MS}ms {bargeReady ? "· متاح" : "· انتظار"}</Text>}
+        <Text style={styles.meta}>طابور FIFO: {queueCount}</Text>
+        {fallback && <Text style={styles.warning}>لا يوجد مزود صوت حي متصل — {mode === "SANDBOX" ? "محاكاة Sandbox" : "وضع Fallback"}</Text>}
+      </>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { backgroundColor: "#0B1220", borderColor: "#293449", borderWidth: 1, borderRadius: 14, padding: 13, marginVertical: 8 },
+  compactWrap: { backgroundColor: "transparent", borderWidth: 0, padding: 0, marginVertical: 0, width: 48, alignItems: "center", justifyContent: "center" },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   title: { color: palette.text, fontWeight: "900", fontSize: 15 },
   badge: { overflow: "hidden", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, fontSize: 10, fontWeight: "900" },
   fallback: { color: "#FFE4A3", backgroundColor: "#493711" },
   live: { color: "#082014", backgroundColor: palette.green },
   orb: { alignSelf: "center", width: 116, height: 116, borderRadius: 58, borderWidth: 2, borderColor: palette.gold, backgroundColor: palette.ink, alignItems: "center", justifyContent: "center", marginVertical: 12 },
+  compactOrb: { width: 42, height: 42, borderRadius: 21, marginVertical: 0, borderWidth: 1 },
   orbActive: { backgroundColor: "#2A210B", borderWidth: 4 },
   core: { width: 32, height: 32, borderRadius: 16, backgroundColor: palette.gold, marginBottom: 7 },
+  compactCore: { width: 9, height: 9, borderRadius: 5, marginBottom: 2 },
   coreActive: { transform: [{ scale: 1.25 }] },
   orbText: { color: palette.text, fontWeight: "800", fontSize: 11 },
   meta: { color: palette.muted, fontSize: 11, textAlign: "center", marginTop: 4 },
