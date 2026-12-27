@@ -26,6 +26,8 @@ jobs:
         run: npm run generate:mobile-icons
       - name: Verify PNG signatures, dimensions and real file sizes
         run: npm run verify:mobile-icons
+      - name: Generate deterministic OpenGraph PNG
+        run: npm run generate:og-image
       - name: Run Vitest unit and performance regression suite
         run: npm test
       - name: Validate isolated Docker Compose topology
@@ -82,12 +84,15 @@ jobs:
           python3 tests/schema_migration_0030_test.py
           python3 tests/schema_migration_0031_test.py
           python3 tests/schema_migration_0032_test.py
+          python3 tests/schema_migration_0033_test.py
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
         run: node scripts/prepare-production.mjs
       - name: Check production Worker syntax
         run: node --check cloudflare/worker-production.js
+      - name: Compile typed SEO modules for Worker runtime
+        run: npm run compile:seo-runtime
       - name: Run Worker runtime tests
         run: node --test tests/worker-runtime.test.mjs
 

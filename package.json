@@ -10,18 +10,21 @@
     "prepare:production": "node scripts/prepare-production.mjs",
     "generate:mobile-icons": "node scripts/generate-mobile-icons.mjs",
     "verify:mobile-icons": "node scripts/verify-mobile-icons.mjs",
-    "check:worker": "node --check cloudflare/worker-staging.js && npm run prepare:production && node --check cloudflare/worker-production.js",
+    "check:worker": "npm run compile:seo-runtime && node --check cloudflare/worker-staging.js && npm run prepare:production && node --check cloudflare/worker-production.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "deploy:staging": "npm run check:worker && wrangler deploy --config wrangler.staging.toml",
-    "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml"
+    "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml",
+    "generate:og-image": "node scripts/generate-og-image.mjs",
+    "compile:seo-runtime": "node scripts/compile-seo-runtime.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4",
-    "wrangler": "4.177.0"
+    "wrangler": "4.177.0",
+    "@types/node": "^20.19.0"
   },
   "overrides": {
     "workerd": "1.20261223.1"
