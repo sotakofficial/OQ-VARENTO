@@ -61,6 +61,12 @@ class Migration0032Tests(unittest.TestCase):
             VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256","ES256"]',1);
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
             VALUES('trust-user','tenant-a','personal','oq-user-auth','oq-user-apps','["EdDSA","RS256","ES256"]',1);
+          -- Migration 0031 seeds legacy HS256-only rows for every tenant; 0032 must
+          -- replace them with the asymmetric default rather than an empty policy.
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('legacy-owner','tenant-b','owner','oq-owner-auth','oq-owner-apps','["HS256"]',1);
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('legacy-user','tenant-b','personal','oq-user-auth','oq-user-apps','["HS256"]',1);
           INSERT INTO system_settings(key,value_json) VALUES('billing_policy','{"mode":"paid","paid_services_allowed":true,"automatic_upgrades_allowed":true}');
         """)
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
