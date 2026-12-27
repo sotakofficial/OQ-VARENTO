@@ -48,6 +48,13 @@ export interface GatedChannelActionContext<TPayload = unknown> {
   audit_ref: string;
 }
 
+export interface ChannelReviewerPrincipal {
+  /** Values come only from the server's validated owner-session principal, never from request JSON. */
+  readonly user_id: string;
+  readonly tenant_id: string;
+  readonly auth_session_id: string;
+}
+
 export interface ChannelGateAuditEvent {
   event_type: "channel_gate_decision";
   action: ChannelActionKind;
@@ -57,6 +64,8 @@ export interface ChannelGateAuditEvent {
   reason_codes: readonly string[];
   reviewed_by: string;
   four_eyes_reviewer_id: string;
+  primary_reviewer_session_id: string;
+  secondary_reviewer_session_id: string;
   created_at: string;
 }
 
@@ -65,6 +74,14 @@ export interface GatedActionRequest<TPayload = unknown> {
   scope: ChannelTripleScope;
   payload: TPayload;
   gate: PassHoldGateRecord;
+  /** Server-derived identities from two independently authenticated reviewer sessions. */
+  reviewers: {
+    readonly primary: ChannelReviewerPrincipal;
+    readonly secondary: ChannelReviewerPrincipal;
+  };
+  /** Must query the authoritative session, active user, tenant membership, and scoped project/employee. */
+  verifyReviewer: (reviewer: ChannelReviewerPrincipal, scope: Readonly<ChannelTripleScope>) => Promise<boolean>;
+  /** Must be a durable append-only writer; ephemeral/in-memory callbacks are not valid in server routes. */
   writeAudit: (event: ChannelGateAuditEvent) => Promise<void>;
 }
 
@@ -147,6 +164,38 @@ function validateGate(gate: PassHoldGateRecord): string[] {
   return [...new Set(reasons)];
 }
 
+async function validateServerReviewers<TPayload>(
+  request: GatedActionRequest<TPayload>
+): Promise<string[]> {
+  const reasons: string[] = [];
+  const primary = request?.reviewers?.primary;
+  const secondary = request?.reviewers?.secondary;
+  if (!primary || !secondary) return ["REVIEWER_AUTHENTICATION_CONTEXT_MISSING"];
+  for (const [label, reviewer] of [["PRIMARY", primary], ["SECONDARY", secondary]] as const) {
+    if (!isNonEmpty(reviewer.user_id) || !isNonEmpty(reviewer.tenant_id) || !isNonEmpty(reviewer.auth_session_id)) {
+      reasons.push("REVIEWER_" + label + "_IDENTITY_INCOMPLETE");
+    }
+    if (reviewer.tenant_id !== request.scope?.tenant_id) reasons.push("REVIEWER_" + label + "_TENANT_MISMATCH");
+  }
+  if (primary.user_id === secondary.user_id) reasons.push("FOUR_EYES_REVIEWER_NOT_INDEPENDENT");
+  if (primary.auth_session_id === secondary.auth_session_id) reasons.push("FOUR_EYES_SESSION_NOT_INDEPENDENT");
+  if (primary.user_id !== request.gate?.reviewed_by) reasons.push("PRIMARY_REVIEWER_IDENTITY_MISMATCH");
+  if (secondary.user_id !== request.gate?.four_eyes_reviewer_id) reasons.push("SECONDARY_REVIEWER_IDENTITY_MISMATCH");
+  if (reasons.length > 0) return [...new Set(reasons)];
+  if (typeof request.verifyReviewer !== "function") return ["REVIEWER_SERVER_VERIFIER_MISSING"];
+  try {
+    const [primaryValid, secondaryValid] = await Promise.all([
+      request.verifyReviewer(primary, request.scope),
+      request.verifyReviewer(secondary, request.scope)
+    ]);
+    if (primaryValid !== true) reasons.push("PRIMARY_REVIEWER_SESSION_INVALID");
+    if (secondaryValid !== true) reasons.push("SECONDARY_REVIEWER_SESSION_INVALID");
+  } catch {
+    reasons.push("REVIEWER_SERVER_VERIFICATION_FAILED");
+  }
+  return [...new Set(reasons)];
+}
+
 /**
  * The single fail-closed execution boundary for channel scheduling, publishing,
  * and monetization requests. The caller must supply a tenant/project/employee
@@ -160,14 +209,15 @@ export async function executeGatedChannelAction<TPayload, TResult>(
   const auditRef = isNonEmpty(request?.gate?.audit_ref) ? request.gate.audit_ref.trim() : "";
   const scopeReasons = validateScope(request?.scope);
   const gateReasons = validateGate(request?.gate);
-  const reasons = [...new Set([...scopeReasons, ...gateReasons])];
+  const reviewerReasons = await validateServerReviewers(request);
+  const reasons = [...new Set([...scopeReasons, ...gateReasons, ...reviewerReasons])];
 
   if (!["schedule", "publish", "monetization_request"].includes(action)) {
     reasons.push("CHANNEL_ACTION_UNSUPPORTED");
   }
 
   const gateStatus: GateStatus = reasons.length === 0 ? "PASS" : "HOLD";
-  if (scopeReasons.length > 0) {
+  if (scopeReasons.length > 0 || reviewerReasons.length > 0) {
     return { action, gate_status: "HOLD", executed: false, audit_ref: auditRef, reason_codes: reasons };
   }
 
@@ -185,6 +235,8 @@ export async function executeGatedChannelAction<TPayload, TResult>(
     reason_codes: reasons,
     reviewed_by: isNonEmpty(request.gate?.reviewed_by) ? request.gate.reviewed_by.trim() : "",
     four_eyes_reviewer_id: isNonEmpty(request.gate?.four_eyes_reviewer_id) ? request.gate.four_eyes_reviewer_id.trim() : "",
+    primary_reviewer_session_id: request.reviewers.primary.auth_session_id,
+    secondary_reviewer_session_id: request.reviewers.secondary.auth_session_id,
     created_at: new Date().toISOString()
   };
 

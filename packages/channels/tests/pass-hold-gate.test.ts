@@ -40,6 +40,11 @@ function request(overrides: Partial<GatedActionRequest<{ title: string }>> = {})
     scope,
     payload: { title: "Approved content" },
     gate: completeGate(),
+    reviewers: {
+      primary: { user_id: "reviewer-primary", tenant_id: "tenant-a", auth_session_id: "session-primary" },
+      secondary: { user_id: "reviewer-independent", tenant_id: "tenant-a", auth_session_id: "session-secondary" }
+    },
+    verifyReviewer: vi.fn(async () => true),
     writeAudit: vi.fn(async (_event: ChannelGateAuditEvent) => {}),
     ...overrides
   };
