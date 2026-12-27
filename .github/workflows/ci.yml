@@ -20,10 +20,68 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Type-check TypeScript foundation
         run: npm run typecheck
-      - name: Run Vitest unit suite
+      - name: Verify committed mobile PNG assets
+        run: npm run verify:mobile-icons
+      - name: Generate deterministic mobile PNG assets
+        run: npm run generate:mobile-icons
+      - name: Verify PNG signatures, dimensions and real file sizes
+        run: npm run verify:mobile-icons
+      - name: Run Vitest unit and performance regression suite
         run: npm test
-      - name: Validate additive D1 migration and tenant isolation
-        run: python3 tests/schema_migration_0029_test.py
+      - name: Validate isolated Docker Compose topology
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml config --quiet
+      - name: Build isolated local service images
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml build
+      - name: Bootstrap reference D1 and start/health-check the isolated local stack
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: |
+          sh scripts/create-local-tls.sh
+          docker compose -f infra/docker/docker-compose.yml up -d --wait --wait-timeout 180
+          docker compose -f infra/docker/docker-compose.yml ps
+      - name: Collect isolated stack diagnostics
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: |
+          docker compose -f infra/docker/docker-compose.yml logs --no-color --tail=100 || true
+          for service in web-user web-admin; do
+            container_id="$(docker compose -f infra/docker/docker-compose.yml ps -aq "$service" | head -n 1)"
+            if [ -n "$container_id" ]; then
+              echo "=== $service Docker health state ==="
+              docker inspect --format '{{json .State.Health}}' "$container_id" || true
+              echo "=== $service active Nginx listeners and routes ==="
+              docker compose -f infra/docker/docker-compose.yml exec -T "$service" nginx -T 2>&1 | grep -E 'listen|server_name|root|location' || true
+              echo "=== $service direct health endpoint probe ==="
+              case "$service" in
+                web-user) port=3000 ;;
+                web-admin) port=3001 ;;
+              esac
+              docker compose -f infra/docker/docker-compose.yml exec -T "$service" wget -S -O /dev/null "http://127.0.0.1:$port/health" 2>&1 || true
+            fi
+          done
+      - name: Stop isolated local stack
+        if: always()
+        env:
+          POSTGRES_PASSWORD: local-compose-validation-only
+          REDIS_PASSWORD: local-compose-validation-only
+        run: docker compose -f infra/docker/docker-compose.yml down -v || true
+      - name: Validate AI engine and tenant-scoped worker Python syntax
+        run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py services/workers/worker.py
+      - name: Validate additive D1 migrations and tenant isolation
+        run: |
+          python3 tests/schema_migration_0029_test.py
+          python3 tests/schema_migration_0030_test.py
+          python3 tests/schema_migration_0031_test.py
+          python3 tests/schema_migration_0032_test.py
       - name: Check staging Worker syntax
         run: node --check cloudflare/worker-staging.js
       - name: Prepare production Worker
@@ -32,6 +90,30 @@ jobs:
         run: node --check cloudflare/worker-production.js
       - name: Run Worker runtime tests
         run: node --test tests/worker-runtime.test.mjs
+
+
+  mobile-apps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [mobile-user, mobile-admin]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package.json
+      - name: Install isolated Expo application dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Type-check React Native app and shared SDK
+        run: npm run typecheck
+      - name: Validate Expo configuration
+        run: npx expo config --type public --json
 
   staging-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

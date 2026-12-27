@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "skipLibCheck": true
+  },
+  "include": ["App.tsx", "../../packages/sdk/src/**/*.ts"]
+}

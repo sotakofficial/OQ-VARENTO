@@ -84,3 +84,6 @@ Production and staging are separate databases. Never copy credentials, sessions,
 - Secret values are never stored in D1; only opaque secret-manager references are modeled.
 - The migration has automated SQLite execution and cross-tenant negative tests in `tests/schema_migration_0029_test.py`; TypeScript API request parsers have Vitest coverage.
 - **Applied to Staging D1 on 2026-12-26 after CI passed.** Read-back confirms schema version 29, 91 tables, 104 triggers, and 46 ordered unverified catalog rows. Production remains unchanged.
+
+
+- 0030_security_trust_financial_signed_approvals.sql: adds separate owner/personal issuer-audience trust policies, a default-locked billing kill-lock, the EMP-023 least-privilege security role catalog entry, and exact-scope signed repository approvals. Applied to Staging D1 on 2026-12-26 after CI run #51989053886 passed. Read-back confirms schema version 30 and the expected objects/default lock. Production remains unchanged. Runtime enforcement and route handlers are not yet complete; see docs/PHASE_5_SECURITY_FINANCIAL_EXECUTION_CONTROLS.md.
