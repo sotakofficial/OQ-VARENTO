@@ -77,8 +77,10 @@ export function routeOwnerCommand(command: string): OwnerCommandRouteProposal {
     capabilities = ["browser.read"];
   }
 
-  const definitions = capabilities.map((id) => PLATFORM_CAPABILITY_REGISTRY.find((item) => item.id === id)).filter((item) => item !== undefined);
-  if (definitions.some((item) => item.state === "locked" || item.requiresFourEyes)) requiresFourEyes = true;
+  if (capabilities.some((id) => {
+    const definition = PLATFORM_CAPABILITY_REGISTRY.find((item) => item.id === id);
+    return definition?.state === "locked" || definition?.requiresFourEyes === true;
+  })) requiresFourEyes = true;
 
   return Object.freeze({
     intent,
