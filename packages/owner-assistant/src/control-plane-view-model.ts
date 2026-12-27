@@ -6,6 +6,10 @@ export interface RawAuditEvent {
   readonly resource_type?: unknown;
   readonly resource_id?: unknown;
   readonly created_at?: unknown;
+  readonly project_id?: unknown;
+  readonly project_name?: unknown;
+  readonly employee_agent_id?: unknown;
+  readonly employee_name?: unknown;
 }
 
 export interface SafeRiskEvent {
@@ -14,6 +18,11 @@ export interface SafeRiskEvent {
   readonly resourceType: string;
   readonly resourceId: string | null;
   readonly createdAt: string;
+  readonly projectId: string | null;
+  readonly projectName: string | null;
+  readonly employeeAgentId: string | null;
+  readonly employeeName: string | null;
+  readonly impact: string;
   readonly severity: RiskSeverity;
   readonly evidenceSha256State: "not_attached";
   readonly sourceState: "connected";
@@ -66,9 +75,23 @@ export function toSafeRiskEvent(input: RawAuditEvent): SafeRiskEvent | null {
     ? "isolate_and_escalate"
     : /approval|signature|step_up/.test(kind) ? "verify_approval" : "review";
   const resourceId = safeText(input.resource_id, 128);
+  const projectId = safeText(input.project_id, 128);
+  const employeeAgentId = safeText(input.employee_agent_id, 128);
+  const hasTripleScope = Boolean(projectId && employeeAgentId);
+  const impact = severity === "critical"
+    ? "احتمال تجاوز صلاحية أو تعارض نطاق؛ يلزم عزل المراجعة وتصعيدها بشريًا."
+    : severity === "high"
+      ? "رفض أو فشل أمني مسجل؛ راجع السبب وسجل الاعتماد."
+      : severity === "medium"
+        ? "حدث سياسة أو موافقة يحتاج مراجعة سياقه."
+        : "حدث تدقيق معلوماتي؛ لا توجد إشارة خطر مصنفة.";
   return Object.freeze({
-    id, eventType, resourceType, resourceId: resourceId || null, createdAt, severity,
-    evidenceSha256State: "not_attached", sourceState: "connected", recommendation
+    id, eventType, resourceType, resourceId: resourceId || null, createdAt,
+    projectId: hasTripleScope ? projectId : null,
+    projectName: hasTripleScope ? safeText(input.project_name, 100) || null : null,
+    employeeAgentId: hasTripleScope ? employeeAgentId : null,
+    employeeName: hasTripleScope ? safeText(input.employee_name, 100) || null : null,
+    impact, severity, evidenceSha256State: "not_attached", sourceState: "connected", recommendation
   });
 }
 
