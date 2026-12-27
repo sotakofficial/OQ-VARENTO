@@ -85,8 +85,7 @@ export default function App() {
           { id: "approval", label: "مراجعة المالك قبل التنفيذ", status: "queued", summary: "أي إجراء مؤثر يحتاج موافقة منفصلة وصريحة." }
         ]} />
         {messages.map((item, index) => <Text key={index} style={styles.chat}>{item}</Text>)}
-        <TextInput value={command} onChangeText={setCommand} placeholder="اكتب أمر الإدارة أو المهمة..." placeholderTextColor="#778397" style={styles.input} multiline />
-        <Pressable style={styles.button} onPress={sendCommand}><Text style={styles.buttonText}>تحليل وتوزيع تجريبي</Text></Pressable>
+        
         <Pressable style={styles.employeeToggle} onPress={() => setEmployeesExpanded((value) => !value)}><Text style={styles.employeeToggleText}>فريق العمل · {employees.length} موظفًا</Text><Text style={styles.meta}>{employeesExpanded ? "إخفاء" : "عرض القائمة"}</Text></Pressable>
         {employeesExpanded && employees.map((employee) => <View key={employee.code} style={styles.row}><Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text><Text style={styles.status}>{employee.status}</Text></View>)}
       </View>}
