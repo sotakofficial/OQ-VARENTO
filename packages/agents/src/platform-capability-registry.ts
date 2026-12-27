@@ -56,9 +56,9 @@ export function decidePlatformCapability(id: string, context: CapabilityExecutio
   const capability = PLATFORM_CAPABILITY_REGISTRY.find((item) => item.id === id);
   if (!capability) return { allowed: false, code: "CAPABILITY_UNKNOWN" };
   if (capability.state === "locked") return { allowed: false, code: "CAPABILITY_LOCKED" };
-  if (capability.adapter === "none" || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
   if (capability.requiresOwnerApproval && !context.ownerApproved) return { allowed: false, code: "OWNER_APPROVAL_REQUIRED" };
   if (capability.requiresFourEyes && context.independentApprovalCount < 2) return { allowed: false, code: "FOUR_EYES_REQUIRED" };
+  if (capability.adapter === "none" || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
   return { allowed: true, mode: capability.state };
 }
 
