@@ -1,0 +1,100 @@
+export type EmployeeStatus = "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
+export type EmployeeCode = `EMP-${string}`;
+
+export interface EmployeeDefinition {
+  code: EmployeeCode;
+  name: string;
+  specialty: string;
+  allowedTools: readonly string[];
+  defaultQuota: Readonly<{ tasksPerDay: number; maxParallel: number; maxRuntimeSeconds: number; maxTokens: number }>;
+  requiresOwnerApproval: boolean;
+  status: EmployeeStatus;
+}
+
+const quota = (tasksPerDay: number, maxParallel: number, maxRuntimeSeconds: number, maxTokens: number) =>
+  Object.freeze({ tasksPerDay, maxParallel, maxRuntimeSeconds, maxTokens });
+
+const denyByDefault = Object.freeze([] as string[]);
+
+export const EMPLOYEE_REGISTRY: readonly EmployeeDefinition[] = Object.freeze([
+  { code: "EMP-001", name: "Strategy Lead", specialty: "Channel strategy and operating plans", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 300, 12000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-002", name: "Trend and Research Analyst", specialty: "Trend discovery, source research, evidence synthesis", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-003", name: "Content Planner", specialty: "Editorial calendars and content planning", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-004", name: "Scriptwriter and Story Editor", specialty: "Scripts, story structure, dialogue and narrative editing", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 300, 14000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-005", name: "Creative Producer", specialty: "Creative direction, production briefs and shot plans", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 300, 12000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-006", name: "Video and Audio Editor", specialty: "Video and audio edit planning and quality review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 12000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-007", name: "Thumbnail and Design Specialist", specialty: "Thumbnail, graphic and visual design briefs", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 300, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-008", name: "SEO and Metadata Specialist", specialty: "Search optimization, metadata and structured content", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 180, 8000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-009", name: "Publishing and Scheduling Operator", specialty: "Publishing packages and schedule preparation", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 6000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-010", name: "Community Manager", specialty: "Community response drafts and moderation triage", allowedTools: denyByDefault, defaultQuota: quota(12, 2, 180, 8000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-011", name: "Analytics and Growth Analyst", specialty: "Performance analysis, measurement and growth experiments", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-012", name: "Safety, Copyright and Policy Reviewer", specialty: "Safety, rights, policy and claims review", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "BETA_STAGING" },
+  { code: "EMP-013", name: "Monetization and Partnerships Analyst", specialty: "Monetization analysis and partnership research", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 8000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-014", name: "Repurposing and Localization Specialist", specialty: "Content adaptation, translation and localization", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-015", name: "Channel QA Auditor", specialty: "Independent channel deliverable quality audits", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 180, 8000), requiresOwnerApproval: true, status: "BETA_STAGING" },
+  { code: "EMP-016", name: "Software Engineering Specialist", specialty: "Application engineering and code review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 16000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-017", name: "Quality Assurance Engineer", specialty: "Test design, regression analysis and acceptance validation", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 360, 12000), requiresOwnerApproval: true, status: "BETA_STAGING" },
+  { code: "EMP-018", name: "Data Engineering Specialist", specialty: "Data modelling, pipelines and data quality", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 360, 12000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-019", name: "Finance Operations Specialist", specialty: "Financial operations analysis and reconciliation preparation", allowedTools: denyByDefault, defaultQuota: quota(3, 1, 180, 6000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-020", name: "Operations Specialist", specialty: "Operational planning, process design and service readiness", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 240, 9000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-021", name: "Research Specialist", specialty: "Cross-domain research and evidence validation", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-022", name: "Trend Intelligence Specialist", specialty: "Trend signals, forecasting and opportunity analysis", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-023", name: "Autonomous Security and Vulnerability Patcher", specialty: "Threat modelling, security review, tenant-isolation verification, approved security tests and patch preparation", allowedTools: Object.freeze(["security:evidence:read", "security:test:approved", "security:patch:prepare", "security:kill-switch:recommend"]), defaultQuota: quota(2, 1, 300, 8000), requiresOwnerApproval: true, status: "BETA_STAGING" }
+]);
+
+const registryByCode = new Map(EMPLOYEE_REGISTRY.map((employee) => [employee.code, employee]));
+const forbiddenCapabilities = new Set([
+  "billing:unlock", "billing:charge", "billing:subscription:create", "billing:rent",
+  "marketplace:payout", "wallet:withdraw", "secrets:read", "credentials:grant",
+  "owner:impersonate", "owner:approval:sign", "repository:merge", "production:deploy",
+  "production:write", "policy:escalate", "tools:grant", "tools:escalate"
+]);
+
+export function getEmployee(code: string): EmployeeDefinition | undefined {
+  return registryByCode.get(code as EmployeeCode);
+}
+
+export function canUseTool(code: string, tool: string, statusOverride?: EmployeeStatus): boolean {
+  const employee = getEmployee(code);
+  if (!employee || forbiddenCapabilities.has(tool)) return false;
+  const status = statusOverride ?? employee.status;
+  if (status === "LOCKED") return false;
+  return employee.allowedTools.includes(tool);
+}
+
+export function assertToolAllowed(code: string, tool: string, statusOverride?: EmployeeStatus): void {
+  if (!canUseTool(code, tool, statusOverride)) {
+    throw new Error("EMPLOYEE_TOOL_DENIED_BY_DEFAULT");
+  }
+}
+
+export function assertNoToolEscalation(
+  code: string,
+  requestedTools: readonly string[],
+  approvedTools: readonly string[]
+): void {
+  const employee = getEmployee(code);
+  if (!employee) throw new Error("UNKNOWN_EMPLOYEE");
+  const approved = new Set(approvedTools);
+  for (const tool of requestedTools) {
+    if (!approved.has(tool) || !employee.allowedTools.includes(tool) || forbiddenCapabilities.has(tool)) {
+      throw new Error("AUTOMATIC_TOOL_ESCALATION_BLOCKED");
+    }
+  }
+}
+
+export function listEmployeesForUser(): readonly EmployeeDefinition[] {
+  return EMPLOYEE_REGISTRY.filter((employee) => employee.status !== "LOCKED");
+}
+
+export function assertRegistryIntegrity(): void {
+  if (EMPLOYEE_REGISTRY.length !== 23) throw new Error("EMPLOYEE_REGISTRY_MUST_CONTAIN_23");
+  const codes = new Set(EMPLOYEE_REGISTRY.map((employee) => employee.code));
+  if (codes.size !== 23 || !codes.has("EMP-023")) throw new Error("EMPLOYEE_REGISTRY_CODE_COLLISION");
+  for (const employee of EMPLOYEE_REGISTRY) {
+    if (employee.allowedTools.some((tool) => forbiddenCapabilities.has(tool))) {
+      throw new Error("FORBIDDEN_TOOL_IN_EMPLOYEE_REGISTRY");
+    }
+    if (!employee.requiresOwnerApproval) throw new Error("OWNER_APPROVAL_REQUIRED_FOR_EMPLOYEES");
+  }
+}
