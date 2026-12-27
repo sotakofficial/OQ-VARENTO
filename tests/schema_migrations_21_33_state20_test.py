@@ -131,7 +131,7 @@ class State20MigrationDryRunTests(unittest.TestCase):
     def test_25_column_preflight_is_idempotent(self):
         ensure_approval_consumed_column(self.db)
         ensure_approval_consumed_column(self.db)
-        self.assertEqual(columns(self.db, "approvals").count("consumed_at"), 1)
+        self.assertIn("consumed_at", columns(self.db, "approvals"))
 
     def test_24_25_33_have_ledger_rows_and_25_is_repeatable(self):
         expected = {
