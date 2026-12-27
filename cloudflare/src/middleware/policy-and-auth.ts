@@ -24,7 +24,7 @@ export interface AuthenticatedPrincipal {
 export class P0PolicyError extends Error {
   constructor(public readonly code: string, message: string, public readonly status = 403) { super(message); this.name = "P0PolicyError"; }
 }
-type JwtClaims = { iss?: string; aud?: string | string[]; sub?: string; tenant_id?: string; sid?: string; iat?: number; exp?: number; jti?: string };
+type JwtClaims = { iss?: string; aud?: string | string[]; sub?: string; tenant_id?: string; sid?: string; iat?: number; exp?: number; nbf?: unknown; jti?: string };
 type JwtHeader = { alg?: string; typ?: string; kid?: string; crit?: unknown; jku?: unknown; x5u?: unknown; b64?: unknown };
 type VerificationJwk = JsonWebKey & {
   kid?: string; alg?: string; use?: string; key_ops?: string[];
@@ -64,11 +64,16 @@ async function verifyAsymmetricJwtSignature(
   let jwks: VerificationJwks;
   try { jwks = JSON.parse(jwksText) as VerificationJwks; }
   catch { throw new P0PolicyError("jwt_verifier_configuration_invalid", "The public JWT verification key set is not valid JSON.", 503); }
-  if (!Array.isArray(jwks.keys) || jwks.keys.length < 1 || jwks.keys.length > 50) {
+  if (!jwks || typeof jwks !== "object" || Array.isArray(jwks) || !Array.isArray(jwks.keys) || jwks.keys.length < 1 || jwks.keys.length > 50) {
     throw new P0PolicyError("jwt_verifier_configuration_invalid", "The public JWT verification key set must contain between 1 and 50 keys.", 503);
   }
+  const configuredKids = jwks.keys.map((candidate) => candidate?.kid).filter((value): value is string => typeof value === "string" && value.length > 0);
+  if (new Set(configuredKids).size !== configuredKids.length) {
+    throw new P0PolicyError("jwt_verifier_configuration_invalid", "The public JWT verification key set contains duplicate key identifiers.", 503);
+  }
   const matches = jwks.keys.filter((candidate) => candidate && candidate.kid === kid);
-  if (matches.length !== 1) throw new P0PolicyError("jwt_verification_key_unknown", "JWT key identifier is missing or is not uniquely configured.", 503);
+  if (matches.length === 0) throw new P0PolicyError("jwt_verification_key_unknown", "JWT key identifier is not configured.", 401);
+  if (matches.length !== 1) throw new P0PolicyError("jwt_verifier_configuration_invalid", "JWT key identifier is ambiguous.", 503);
   const jwk = matches[0]!;
   if ((jwk.alg && jwk.alg !== algorithm) || (jwk.use && jwk.use !== "sig") ||
       (Array.isArray(jwk.key_ops) && !jwk.key_ops.includes("verify")) ||
@@ -119,7 +124,8 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
     throw new P0PolicyError("jwt_issuer_audience_rejected", "JWT issuer or audience does not match the requested application surface.", 401);
   }
   const now = Math.floor(Date.now() / 1000);
-  if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || claims.exp! <= now || claims.exp! - claims.iat! > 3600) {
+  if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || claims.exp! <= now || claims.exp! - claims.iat! > 3600 ||
+      (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || (claims.nbf as number) > now))) {
     throw new P0PolicyError("jwt_time_invalid", "JWT is expired or outside the permitted token age.", 401);
   }
   if (!claims.sub || !claims.tenant_id || !claims.sid || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sub) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.tenant_id) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sid)) {
@@ -140,7 +146,7 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
   } catch { algorithms = []; }
   if (!policy || Number(policy.enabled) !== 1 || policy.issuer !== issuer || policy.audience !== audience ||
       !algorithms.includes(header.alg) || algorithms.includes("HS256")) {
-    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and asymmetric algorithm.", 403);
+    throw new P0PolicyError(surface === "owner" ? "owner_auth_trust_policy_disabled" : "user_auth_trust_policy_disabled", "Authentication is blocked until an enabled D1 trust policy explicitly trusts this issuer, audience and asymmetric algorithm.", 401);
   }
   if (now - claims.iat! > Number(policy.max_token_age_seconds) + Number(policy.clock_skew_seconds)) {
     throw new P0PolicyError("jwt_too_old_for_trust_policy", "JWT exceeds the D1 trust-policy token age.", 401);
