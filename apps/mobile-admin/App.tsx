@@ -193,6 +193,11 @@ export default function App() {
         {tab === "director" && <View style={styles.panel}>
           <Text style={styles.heading}>المدير التنفيذي</Text>
           <Text style={styles.welcome}>نناقش، نخطط، ونراجع قبل التنفيذ.</Text>
+          <Pressable style={styles.riskNotice} onPress={() => setTab("radar")}>
+            <Text style={styles.riskNoticeText}>{safeEvents.filter((event) => event.severity === "critical" || event.severity === "high").length > 0
+              ? "يوجد " + safeEvents.filter((event) => event.severity === "critical" || event.severity === "high").length + " حدث عالي/حرج في سجل الخادم — افتح الرادار للمراجعة."
+              : "لا توجد أحداث عالية/حرجة في أحدث نافذة تدقيق من الخادم."}</Text>
+          </Pressable>
           <ThinkingAccordion steps={[
             { id: "understand", label: "فهم طلب المالك", status: "completed", summary: "تُعرض الخلاصة فقط؛ لا تُكشف خطوات التفكير الداخلية." },
             { id: "plan", label: "خطة قابلة للمراجعة", status: "completed", summary: "تجهيز مقترح دون تشغيل أداة أو موظف." },
@@ -279,6 +284,8 @@ const styles = StyleSheet.create({
   loginPanel: { backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 14 },
   heading: { color: colors.text, fontWeight: "700", fontSize: 19, marginBottom: 10, fontFamily: uiFont },
   welcome: { color: colors.muted, fontSize: 12, marginBottom: 12, fontFamily: uiFont },
+  riskNotice: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 8, marginBottom: 10 },
+  riskNoticeText: { color: colors.muted, fontSize: 10, lineHeight: 17, fontFamily: uiFont },
   muted: { color: colors.muted, lineHeight: 20, marginTop: 5, fontSize: 11, fontFamily: uiFont },
   input: { backgroundColor: "#080D17", color: colors.text, borderWidth: 1, borderColor: colors.line, borderRadius: 9, padding: 11, marginTop: 9, textAlign: "right", fontFamily: uiFont },
   primaryButton: { backgroundColor: colors.gold, borderRadius: 9, padding: 12, alignItems: "center", marginTop: 12 },
