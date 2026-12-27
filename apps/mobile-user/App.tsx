@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { OQ_DESIGN_TOKENS, OQ_FONT_STACK, OQ_NATIVE_FONT_FALLBACK } from "../../packages/sdk/src/design-tokens";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -15,9 +16,9 @@ I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore() });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
-const uiFont = Platform.select({ web: '"IBM Plex Sans Arabic", Inter, system-ui, sans-serif', default: "System" });
-const monoFont = Platform.select({ web: '"JetBrains Mono", ui-monospace, monospace', default: "monospace" });
-const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
+const uiFont = Platform.select({ web: OQ_FONT_STACK.arabic, default: OQ_NATIVE_FONT_FALLBACK });
+const monoFont = Platform.select({ web: OQ_FONT_STACK.mono, default: "monospace" });
+const palette = { bg: OQ_DESIGN_TOKENS.background, panel: OQ_DESIGN_TOKENS.surface, gold: OQ_DESIGN_TOKENS.gold, text: OQ_DESIGN_TOKENS.text, muted: OQ_DESIGN_TOKENS.muted, line: OQ_DESIGN_TOKENS.border };
 const initialTasks = [{ id: "task-1", title: "مراجعة خطة المحتوى", status: "قيد التنفيذ" }, { id: "task-2", title: "تجهيز سكربت الفيديو القادم", status: "مجدولة" }, { id: "task-3", title: "مراجعة أداء القناة", status: "مكتملة" }];
 export default function App() {
   const [tab, setTab] = useState<Tab>("assistant");
