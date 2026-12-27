@@ -1,0 +1,98 @@
+export type RiskSeverity = "critical" | "high" | "medium" | "info";
+
+export interface RawAuditEvent {
+  readonly id?: unknown;
+  readonly event_type?: unknown;
+  readonly resource_type?: unknown;
+  readonly resource_id?: unknown;
+  readonly created_at?: unknown;
+}
+
+export interface SafeRiskEvent {
+  readonly id: string;
+  readonly eventType: string;
+  readonly resourceType: string;
+  readonly resourceId: string | null;
+  readonly createdAt: string;
+  readonly severity: RiskSeverity;
+  readonly evidenceSha256State: "not_attached";
+  readonly sourceState: "connected";
+  readonly recommendation: "review" | "isolate_and_escalate" | "verify_approval";
+}
+
+export interface RawWorkspaceRun {
+  readonly id?: unknown;
+  readonly employee_agent_id?: unknown;
+  readonly project_id?: unknown;
+  readonly employee_name?: unknown;
+  readonly project_name?: unknown;
+  readonly status?: unknown;
+  readonly started_at?: unknown;
+  readonly finished_at?: unknown;
+}
+
+export interface SafeWorkspaceRun {
+  readonly id: string;
+  readonly employeeAgentId: string;
+  readonly projectId: string;
+  readonly employeeName: string;
+  readonly projectName: string;
+  readonly status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown";
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  readonly scopeVerified: true;
+  readonly sourceState: "connected";
+}
+
+const safeText = (value: unknown, max = 160): string => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "";
+const isoOrNull = (value: unknown): string | null => {
+  const text = safeText(value, 40);
+  return text && Number.isFinite(Date.parse(text)) ? text : null;
+};
+
+export function toSafeRiskEvent(input: RawAuditEvent): SafeRiskEvent | null {
+  const id = safeText(input.id, 128);
+  const eventType = safeText(input.event_type, 120);
+  const resourceType = safeText(input.resource_type, 80);
+  const createdAt = isoOrNull(input.created_at);
+  if (!id || !eventType || !resourceType || !createdAt) return null;
+  const kind = eventType.toLowerCase();
+  const severity: RiskSeverity = /bypass|scope_mismatch|tenant_mismatch|signature_invalid|replay|unauthorized|kill_switch_activated/.test(kind)
+    ? "critical"
+    : /denied|rejected|failed|security|step_up/.test(kind)
+      ? "high"
+      : /approval|policy|mfa/.test(kind) ? "medium" : "info";
+  const recommendation: SafeRiskEvent["recommendation"] = severity === "critical"
+    ? "isolate_and_escalate"
+    : /approval|signature|step_up/.test(kind) ? "verify_approval" : "review";
+  const resourceId = safeText(input.resource_id, 128);
+  return Object.freeze({
+    id, eventType, resourceType, resourceId: resourceId || null, createdAt, severity,
+    evidenceSha256State: "not_attached", sourceState: "connected", recommendation
+  });
+}
+
+const allowedRunStatuses = new Set(["queued", "running", "succeeded", "failed", "cancelled"]);
+export function toSafeWorkspaceRun(input: RawWorkspaceRun): SafeWorkspaceRun | null {
+  const id = safeText(input.id, 128);
+  const employeeAgentId = safeText(input.employee_agent_id, 128);
+  const projectId = safeText(input.project_id, 128);
+  const employeeName = safeText(input.employee_name, 100);
+  const projectName = safeText(input.project_name, 100);
+  const rawStatus = safeText(input.status, 32).toLowerCase();
+  if (!id || !employeeAgentId || !projectId || !employeeName || !projectName) return null;
+  return Object.freeze({
+    id, employeeAgentId, projectId, employeeName, projectName,
+    status: allowedRunStatuses.has(rawStatus) ? rawStatus as SafeWorkspaceRun["status"] : "unknown",
+    startedAt: isoOrNull(input.started_at),
+    finishedAt: isoOrNull(input.finished_at),
+    scopeVerified: true,
+    sourceState: "connected"
+  });
+}
+
+export function riskActionLabel(event: SafeRiskEvent): string {
+  if (event.recommendation === "isolate_and_escalate") return "عزل ومراجعة مستقلة — لا يُنفّذ تلقائيًا";
+  if (event.recommendation === "verify_approval") return "التحقق من الموافقة والتوقيع";
+  return "مراجعة الأدلة والسياق";
+}
