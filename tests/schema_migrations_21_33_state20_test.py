@@ -81,7 +81,8 @@ class State20MigrationDryRunTests(unittest.TestCase):
         self.db.executemany(
             "INSERT INTO projects(id,tenant_id,name) VALUES(?,?,?)",
             [("project-a", "tenant-a", "Project A"),
-             ("project-b", "tenant-b", "Project B")],
+             ("project-b", "tenant-b", "Project B"),
+             ("project-c", "tenant-a", "Project C")],
         )
         self.db.executemany(
             "INSERT INTO agents(id,tenant_id,name,role,status) VALUES(?,?,?,'software_engineering','active')",
@@ -96,7 +97,8 @@ class State20MigrationDryRunTests(unittest.TestCase):
         self.db.executemany(
             "INSERT INTO manager_project_access(id,tenant_id,manager_id,project_id,granted_by,access_level) VALUES(?,?,?,?,?,'work')",
             [("access-a", "tenant-a", "manager-a", "project-a", "owner-a"),
-             ("access-b", "tenant-b", "manager-b", "project-b", "owner-b")],
+             ("access-b", "tenant-b", "manager-b", "project-b", "owner-b"),
+             ("access-c", "tenant-a", "manager-a", "project-c", "owner-a")],
         )
         self.db.execute("""
           INSERT INTO tasks(id,tenant_id,project_id,agent_id,title,description,status,priority)
@@ -107,6 +109,12 @@ class State20MigrationDryRunTests(unittest.TestCase):
             (id,tenant_id,manager_id,project_id,task_id,employee_agent_id,instructions,status)
           VALUES('assignment-a','tenant-a','manager-a','project-a','task-a','employee-a',
                  'Manager-approved task instructions for state-20 dry-run','queued')
+        """)
+        self.db.execute("""
+          INSERT INTO manager_assignments
+            (id,tenant_id,manager_id,project_id,employee_agent_id,instructions,status)
+          VALUES('assignment-c','tenant-a','manager-a','project-c','employee-a',
+                 'Second project assignment for event-link scope test','queued')
         """)
         self.db.execute(
             "INSERT INTO agent_runtime_controls(tenant_id) VALUES('tenant-a')"
@@ -202,6 +210,12 @@ class State20MigrationDryRunTests(unittest.TestCase):
             """)
         with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_triple_scope_mismatch"):
             self.db.execute("UPDATE employee_memory_events SET project_id='project-b' WHERE id='memory-event-a'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "employee_memory_event_link_scope_mismatch"):
+            self.db.execute("""
+              INSERT INTO employee_memory_events
+                (id,tenant_id,project_id,employee_agent_id,memory_id,event_type)
+              VALUES('memory-event-wrong-link','tenant-a','project-c','employee-a','memory-a','read')
+            """)
 
     def test_legacy_memory_scope_backfill_is_unambiguous_or_fails_closed(self):
         # A legacy 0029 table without project_id is upgraded by the same preflight used before 0032.
