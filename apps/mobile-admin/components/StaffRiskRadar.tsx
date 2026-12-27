@@ -2,7 +2,7 @@ import React from "react";
 import { Text, View, StyleSheet } from "react-native";
 import { EMPLOYEE_REGISTRY } from "../../../packages/agents/src/registry-23";
 import { PROTECTION_TEAM_MATRIX } from "../../../packages/security/src/protection-teams";
-import { riskActionLabel, type SafeRiskEvent } from "../../../packages/owner-assistant/src/control-plane-view-model";
+import { checkRegistryIntegrity, riskActionLabel, type SafeRiskEvent } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
 export interface StaffRiskRadarProps {
   readonly sourceState: "connected" | "sandbox_mock" | "missing_credential";
@@ -15,6 +15,7 @@ const sourceLabel = { connected: "مصدر خادم موثّق", sandbox_mock: "
 export function StaffRiskRadar({ sourceState, events }: StaffRiskRadarProps) {
   const critical = events.filter((event) => event.severity === "critical").length;
   const high = events.filter((event) => event.severity === "high").length;
+  const registryIntegrity = checkRegistryIntegrity(EMPLOYEE_REGISTRY.map((employee) => employee.code), PROTECTION_TEAM_MATRIX.map((team) => team.actorId));
   return <View style={styles.panel}>
     <View style={styles.header}>
       <Text style={styles.title}>رادار الموظفين والمخاطر</Text>
@@ -26,6 +27,11 @@ export function StaffRiskRadar({ sourceState, events }: StaffRiskRadarProps) {
       <View style={styles.metric}><Text style={[styles.number, critical ? styles.danger : null]}>{critical}</Text><Text style={styles.caption}>حرج</Text></View>
       <View style={styles.metric}><Text style={[styles.number, high ? styles.warning : null]}>{high}</Text><Text style={styles.caption}>مرتفع</Text></View>
     </View>
+    <View style={styles.integrityRow}>
+      <Text style={styles.meta}>فحص اتساق السجلات محليًا</Text>
+      <Text style={[styles.integrityState, registryIntegrity.state === "healthy" ? styles.healthy : styles.danger]}>{registryIntegrity.state === "healthy" ? "سليم" : "تعارض"}</Text>
+    </View>
+    {registryIntegrity.issues.map((issue) => <Text key={issue} style={styles.danger}>{issue}</Text>)}
     <Text style={styles.section}>فرق الحماية المستقلة</Text>
     {PROTECTION_TEAM_MATRIX.map((team) => <View key={team.teamId} style={styles.teamRow}>
       <View style={styles.teamCopy}><Text style={styles.teamName}>{team.name}</Text><Text style={styles.meta}>{team.actorId} · {team.environments.join(" / ")}</Text></View>
@@ -55,6 +61,9 @@ const styles = StyleSheet.create({
   metric: { flex: 1, backgroundColor: palette.surface, borderRadius: 10, padding: 10, alignItems: "center" },
   number: { color: palette.gold, fontSize: 20, fontWeight: "800" },
   caption: { color: palette.muted, fontSize: 10, marginTop: 3 },
+  integrityRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.line },
+  integrityState: { fontSize: 10, fontWeight: "700" },
+  healthy: { color: "#91D6A9" },
   section: { color: palette.muted, fontSize: 12, fontWeight: "700", marginTop: 14, marginBottom: 7 },
   teamRow: { borderBottomColor: palette.line, borderBottomWidth: 1, paddingVertical: 9, flexDirection: "row", justifyContent: "space-between", gap: 10 },
   teamCopy: { flex: 1 },
