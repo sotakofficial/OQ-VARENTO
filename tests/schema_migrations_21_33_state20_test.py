@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated dry-run of migrations 21-33 on a schema-only Production state-20 fixture.
+"""Isolated dry-run of migrations 21-34 on a schema-only Production state-20 fixture.
 
 The fixture contains Production DDL and migration-ledger metadata only. It deliberately
 contains no Production rows, credentials, sessions, or business data. Synthetic tenant
@@ -34,6 +34,7 @@ MIGRATIONS = [
     (31, "0031_p0_server_auth_mfa_global_kill_and_signed_approval_replay.sql"),
     (32, "0032_p0_runtime_schema_compatibility_and_kill_state.sql"),
     (33, "0033_public_seo_pages.sql"),
+    (34, "0034_append_only_security_evidence_and_channel_gate_audit.sql"),
 ]
 
 
@@ -128,11 +129,11 @@ class State20MigrationDryRunTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_full_chain_records_21_through_33_without_fabricating_14_or_15(self):
+    def test_full_chain_records_21_through_34_without_fabricating_14_or_15(self):
         versions = {row[0] for row in self.db.execute(
             "SELECT version FROM schema_migrations"
         )}
-        self.assertTrue(set(range(21, 34)).issubset(versions))
+        self.assertTrue(set(range(21, 35)).issubset(versions))
         self.assertNotIn(14, versions)
         self.assertNotIn(15, versions)
 
@@ -146,6 +147,7 @@ class State20MigrationDryRunTests(unittest.TestCase):
             24: "personal_director_tasks",
             25: "repository_write_approval_consumption",
             33: "public_seo_pages",
+            34: "append_only_security_evidence_and_channel_gate_audit",
         }
         for version, name in expected.items():
             self.assertEqual(

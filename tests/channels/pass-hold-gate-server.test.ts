@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CHANNEL_GATE_CRITERIA, PASS_HOLD_CHECKLIST_ID, executeGatedChannelAction } from "../../packages/channels/src/gates/passHoldGate";
-import { createD1ChannelGateSecurity } from "../../packages/channels/src/gates/passHoldGateD1";
+import { createD1ChannelGateSecurity, executeServerGatedChannelAction } from "../../packages/channels/src/gates/passHoldGateD1";
 import type { ChannelGateAuditEvent, ChannelReviewerPrincipal, GatedActionRequest, PassHoldGateRecord } from "../../packages/channels/src/gates/passHoldGate";
 
 const scope = { tenant_id: "tenant-a", project_id: "project-a", employee_agent_id: "employee-a" };
@@ -48,9 +48,11 @@ function request(security: ReturnType<typeof createD1ChannelGateSecurity>, overr
 describe("Server-side Pass/Hold and 4-Eyes boundary", () => {
   it("verifies two live owner sessions and durably records audit_ref before execution", async () => {
     const { db, writes } = database();
-    const security = createD1ChannelGateSecurity(db as never);
     const execute = vi.fn(async () => "published");
-    const result = await executeGatedChannelAction(request(security), execute);
+    const result = await executeServerGatedChannelAction(db as never, {
+      action: "publish", scope, payload: { title: "Approved" }, gate: gate(),
+      reviewers: { primary, secondary }
+    }, execute);
     expect(result).toMatchObject({ gate_status: "PASS", executed: true, audit_ref: "audit:channel:server-1" });
     expect(writes).toHaveLength(1);
     const write = writes[0] as { sql: string; values: unknown[] };
