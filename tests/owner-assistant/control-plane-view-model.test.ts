@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSafeRiskEvent, toSafeWorkspaceRun, riskActionLabel } from "../../packages/owner-assistant/src/control-plane-view-model";
+import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, riskActionLabel } from "../../packages/owner-assistant/src/control-plane-view-model";
 
 describe("owner control-plane safe view models", () => {
   it("maps only allowlisted audit fields and never returns secret payloads", () => {
@@ -39,6 +39,18 @@ describe("owner control-plane safe view models", () => {
   it("rejects incomplete or malformed audit records", () => {
     expect(toSafeRiskEvent({ id: "x", event_type: "failed" })).toBeNull();
     expect(toSafeRiskEvent({ id: "x", event_type: "failed", resource_type: "job", created_at: "not-a-date" })).toBeNull();
+  });
+
+  it("maps only fully scoped assignments into the workspace stage", () => {
+    const assignment = toSafeWorkspaceAssignment({
+      id: "assignment-1", employee_agent_id: "EMP-023", project_id: "project-1",
+      employee_name: "EMP-023", project_name: "Security review", status: "queued",
+      updated_at: "2026-12-27T10:00:00.000Z", instructions: "private instructions", raw_payload: "hidden"
+    } as never);
+    expect(assignment?.scopeVerified).toBe(true);
+    expect(assignment?.status).toBe("queued");
+    expect(JSON.stringify(assignment)).not.toContain("private instructions");
+    expect(toSafeWorkspaceAssignment({ id: "assignment-2", project_id: "p1", employee_agent_id: null })).toBeNull();
   });
 
   it("requires all three execution scope identifiers before showing a run", () => {
