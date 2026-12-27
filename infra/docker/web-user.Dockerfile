@@ -1,4 +1,5 @@
 FROM node:20-alpine AS build
+# Canonical web-user build: Expo Web from apps/mobile-user. apps/web-user/src/components are not bundled here.
 WORKDIR /app
 COPY apps/mobile-user/package.json ./apps/mobile-user/package.json
 WORKDIR /app/apps/mobile-user
