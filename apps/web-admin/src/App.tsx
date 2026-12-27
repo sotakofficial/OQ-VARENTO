@@ -164,6 +164,7 @@ export default function App() {
           <div className="page-title"><div><h1>المدير التنفيذي</h1><p className="muted">مناقشة وتوجيه ديناميكي للموظفين والفرق — مقترحات فقط، دون تشغيل تلقائي.</p></div><span className="source">proposal_only</span></div>
           <section className="surface director-surface">
             <div className="director-message"><strong>المدير التنفيذي</strong><p className="muted">اكتب هدفك. سأقترح الموظفين والقدرات وفرق الحماية المناسبة من السجلات المعتمدة. ربط النطاق الثلاثي وموافقة المالك و4-Eyes مطلوبة قبل أي تنفيذ.</p></div>
+            <div className="risk-summary"><span className="muted">{critical + high > 0 ? "يوجد " + (critical + high) + " حدث عالي/حرج في أحدث سجل تدقيق." : "لا توجد أحداث عالية/حرجة في أحدث نافذة تدقيق."}</span><button className="quiet" onClick={() => setTab("overview")}>عرض الرادار</button></div>
             <form className="director-composer" onSubmit={proposeDirectorRoute}>
               <input value={directorCommand} onChange={(event) => setDirectorCommand(event.target.value)} placeholder="اكتب توجيهًا أو فكرة تطوير..." aria-label="توجيه المدير" />
               <button className="primary" disabled={!directorCommand.trim()}>اقتراح التوجيه</button>
