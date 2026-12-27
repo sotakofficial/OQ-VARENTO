@@ -90,11 +90,23 @@ const INJECTION_PATTERNS: RegExp[] = [
 ];
 
 function requireScope(scope: MemoryScope): void {
-  for (const [name, value] of Object.entries(scope)) {
-    if (name === "userId" && value === undefined) continue;
+  if (!scope || typeof scope !== "object") {
+    throw new MemoryGuardError("INVALID_MEMORY_SCOPE", "Memory scope is incomplete or invalid.");
+  }
+  const required: Array<keyof Pick<MemoryScope, "tenantId" | "projectId" | "employeeId">> = [
+    "tenantId",
+    "projectId",
+    "employeeId"
+  ];
+  for (const name of required) {
+    const value = scope[name];
     if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value)) {
       throw new MemoryGuardError("INVALID_MEMORY_SCOPE", "Memory scope is incomplete or invalid.");
     }
+  }
+  if (scope.userId !== undefined &&
+      (typeof scope.userId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(scope.userId))) {
+    throw new MemoryGuardError("INVALID_MEMORY_SCOPE", "Memory scope is incomplete or invalid.");
   }
 }
 
@@ -246,7 +258,7 @@ export class TripleMemoryGuard {
         "DELETE FROM employee_memories WHERE tenant_id = ? AND project_id = ? AND employee_agent_id = ? AND memory_tier = 'episodic' AND namespace_key = ?"
       ).bind(scope.tenantId, scope.projectId, scope.employeeId, namespaceFor(scope)).run();
       await this.d1.prepare(
-        "INSERT INTO employee_memory_events (id, tenant_id, employee_agent_id, event_type, metadata_json) VALUES (?, ?, ?, 'deleted', ?)"
+        "INSERT INTO employee_memory_events (id, tenant_id, project_id, employee_agent_id, event_type, metadata_json) VALUES (?, ?, ?, ?, 'deleted', ?)"
       ).bind(crypto.randomUUID(), scope.tenantId, scope.projectId, scope.employeeId, JSON.stringify({ project_namespace: namespaceFor(scope), all: true })).run();
     }
     await this.audit.append({ id: crypto.randomUUID(), tenantId: scope.tenantId, projectId: scope.projectId, employeeId: scope.employeeId, action: "DELETE", layer, keyHash, createdAt: new Date().toISOString() });
