@@ -9,6 +9,13 @@ from pathlib import Path
 import json
 import sqlite3
 import unittest
+import sys
+sys.path.insert(0, str(ROOT / 'scripts'))
+from d1_migration_preflight import (
+    table_columns as columns,
+    ensure_approval_consumed_column,
+    prepare_memory_project_scope,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "production-state20-schema-only.sql"
@@ -29,74 +36,6 @@ MIGRATIONS = [
 ]
 
 
-def columns(db, table):
-    return {row[1] for row in db.execute(f'PRAGMA table_info("{table}")')}
-
-
-def ensure_column(db, table, column, ddl):
-    if column not in columns(db, table):
-        db.execute(f'ALTER TABLE "{table}" ADD COLUMN {ddl}')
-
-
-def prepare_memory_project_scope(db):
-    """Upgrade old 0029 installations, backfill only unambiguous scopes, fail closed."""
-    ensure_column(
-        db, "employee_memories", "project_id",
-        "project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT",
-    )
-    ensure_column(
-        db, "employee_memory_events", "project_id",
-        "project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT",
-    )
-
-    db.execute("""
-      UPDATE employee_memories
-      SET project_id = (
-        SELECT MIN(ma.project_id)
-        FROM manager_assignments ma
-        WHERE ma.tenant_id=employee_memories.tenant_id
-          AND ma.employee_agent_id=employee_memories.employee_agent_id
-          AND ma.status!='cancelled'
-        GROUP BY ma.tenant_id,ma.employee_agent_id
-        HAVING COUNT(DISTINCT ma.project_id)=1
-      )
-      WHERE project_id IS NULL
-        AND (SELECT COUNT(DISTINCT ma.project_id)
-             FROM manager_assignments ma
-             WHERE ma.tenant_id=employee_memories.tenant_id
-               AND ma.employee_agent_id=employee_memories.employee_agent_id
-               AND ma.status!='cancelled')=1
-    """)
-    db.execute("""
-      UPDATE employee_memory_events
-      SET project_id = COALESCE(
-        (SELECT m.project_id FROM employee_memories m
-         WHERE m.id=employee_memory_events.memory_id
-           AND m.tenant_id=employee_memory_events.tenant_id
-           AND m.employee_agent_id=employee_memory_events.employee_agent_id),
-        (SELECT MIN(ma.project_id)
-         FROM manager_assignments ma
-         WHERE ma.tenant_id=employee_memory_events.tenant_id
-           AND ma.employee_agent_id=employee_memory_events.employee_agent_id
-           AND ma.status!='cancelled'
-         GROUP BY ma.tenant_id,ma.employee_agent_id
-         HAVING COUNT(DISTINCT ma.project_id)=1)
-      )
-      WHERE project_id IS NULL
-    """)
-    unresolved_memories = db.execute(
-        "SELECT COUNT(*) FROM employee_memories WHERE project_id IS NULL"
-    ).fetchone()[0]
-    unresolved_events = db.execute(
-        "SELECT COUNT(*) FROM employee_memory_events WHERE project_id IS NULL"
-    ).fetchone()[0]
-    if unresolved_memories or unresolved_events:
-        raise RuntimeError(
-            "Fail-closed: cannot infer project scope for "
-            f"{unresolved_memories} employee memories and {unresolved_events} memory events"
-        )
-
-
 def apply_chain(db):
     for version, filename in MIGRATIONS:
         already = db.execute(
@@ -105,7 +44,7 @@ def apply_chain(db):
         if already:
             continue
         if version == 25:
-            ensure_column(db, "approvals", "consumed_at", "consumed_at TEXT")
+            ensure_approval_consumed_column(db)
         if version == 32:
             prepare_memory_project_scope(db)
         db.executescript((ROOT / "migrations" / filename).read_text(encoding="utf-8"))
