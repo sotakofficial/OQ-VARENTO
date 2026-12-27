@@ -128,6 +128,11 @@ class State20MigrationDryRunTests(unittest.TestCase):
         self.assertNotIn(14, versions)
         self.assertNotIn(15, versions)
 
+    def test_25_column_preflight_is_idempotent(self):
+        ensure_approval_consumed_column(self.db)
+        ensure_approval_consumed_column(self.db)
+        self.assertEqual(columns(self.db, "approvals").count("consumed_at"), 1)
+
     def test_24_25_33_have_ledger_rows_and_25_is_repeatable(self):
         expected = {
             24: "personal_director_tasks",
@@ -217,6 +222,26 @@ class State20MigrationDryRunTests(unittest.TestCase):
         prepare_memory_project_scope(legacy)
         self.assertEqual(legacy.execute("SELECT project_id FROM employee_memories").fetchone()[0], "p1")
         self.assertEqual(legacy.execute("SELECT project_id FROM employee_memory_events").fetchone()[0], "p1")
+        legacy.close()
+
+    def test_ambiguous_legacy_memory_scope_fails_closed(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.execute("PRAGMA foreign_keys=ON")
+        legacy.executescript("""
+          CREATE TABLE projects(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
+          CREATE TABLE agents(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL);
+          CREATE TABLE manager_assignments(tenant_id TEXT,project_id TEXT,employee_agent_id TEXT,status TEXT);
+          CREATE TABLE employee_memories(id TEXT PRIMARY KEY,tenant_id TEXT,employee_agent_id TEXT);
+          CREATE TABLE employee_memory_events(id TEXT PRIMARY KEY,tenant_id TEXT,employee_agent_id TEXT,memory_id TEXT);
+          INSERT INTO projects VALUES('p1','t1'),('p2','t1');
+          INSERT INTO agents VALUES('a1','t1');
+          INSERT INTO manager_assignments VALUES('t1','p1','a1','queued');
+          INSERT INTO manager_assignments VALUES('t1','p2','a1','running');
+          INSERT INTO employee_memories VALUES('m1','t1','a1');
+          INSERT INTO employee_memory_events VALUES('e1','t1','a1','m1');
+        """)
+        with self.assertRaisesRegex(RuntimeError, "Fail-closed"):
+            prepare_memory_project_scope(legacy)
         legacy.close()
 
     def test_foreign_key_check_is_clean_after_chain_and_writes(self):
