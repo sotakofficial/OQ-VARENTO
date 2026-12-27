@@ -55,6 +55,8 @@ button { cursor: pointer; }
 .thinking summary { cursor: pointer; color: #AEB8C8; font-size: 12px; }
 .thinking p { margin-bottom: 0; }
 .run-row { align-items: center; }
+.step-up-row { display: flex; gap: 8px; max-width: 440px; }
+.step-up-row input { flex: 1; min-width: 0; background: #080D17; color: #F5F1E8; border: 1px solid #293449; border-radius: 9px; padding: 10px; }
 .warning { color: #E5C36A; font-size: 11px; line-height: 1.8; }
 .admin-footer { color: #657184; text-align: center; font-size: 10px; padding: 18px; }
 @media (max-width: 760px) { .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .two-col { grid-template-columns: 1fr; } .page-title h1 { font-size: 20px; } .admin-header { padding: 14px; } }
