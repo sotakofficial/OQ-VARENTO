@@ -37,6 +37,8 @@ export function StaffRiskRadar({ sourceState, events }: StaffRiskRadarProps) {
       : events.slice(0, 20).map((event) => <View key={event.id} style={styles.event}>
         <View style={styles.eventTop}><Text style={styles.eventName}>{event.eventType}</Text><Text style={[styles.severity, event.severity === "critical" ? styles.danger : event.severity === "high" ? styles.warning : null]}>{event.severity}</Text></View>
         <Text style={styles.meta}>{event.resourceType}{event.resourceId ? " · " + event.resourceId : ""} · {event.createdAt}</Text>
+        {event.employeeAgentId && <Text style={styles.meta}>الموظف: {event.employeeName || event.employeeAgentId} · المشروع: {event.projectName || event.projectId}</Text>}
+        <Text style={styles.impact}>{event.impact}</Text>
         <Text style={styles.recommendation}>{riskActionLabel(event)}</Text>
         <Text style={styles.meta}>SHA-256: {event.evidenceSha256State === "not_attached" ? "غير مرفق بالمصدر الحالي" : "غير متحقق"}</Text>
       </View>)}
@@ -65,6 +67,7 @@ const styles = StyleSheet.create({
   severity: { color: palette.muted, fontSize: 10 },
   danger: { color: palette.red },
   warning: { color: palette.amber },
+  impact: { color: palette.muted, fontSize: 11, lineHeight: 17, marginTop: 6 },
   recommendation: { color: palette.gold, fontSize: 11, marginTop: 6 },
   disclaimer: { color: palette.muted, fontSize: 10, lineHeight: 17, marginTop: 14 }
 });
