@@ -63,6 +63,10 @@ button { cursor: pointer; }
 .director-composer input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #F5F1E8; padding: 9px; }
 .director-composer .primary { width: auto; margin: 0; white-space: nowrap; }
 .proposal-card { border-top: 1px solid #1B2433; margin-top: 15px; padding-top: 12px; }
+.employee-proposal-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.employee-proposal-form input, .employee-proposal-form textarea { width: 100%; min-width: 0; background: #080D17; color: #F5F1E8; border: 1px solid #293449; border-radius: 9px; padding: 10px; font: inherit; font-size: 11px; }
+.employee-proposal-form textarea { min-height: 70px; grid-column: 1 / -1; }
+.employee-proposal-form button { justify-self: start; }
 .step-up-row { display: flex; gap: 8px; max-width: 440px; }
 .step-up-row input { flex: 1; min-width: 0; background: #080D17; color: #F5F1E8; border: 1px solid #293449; border-radius: 9px; padding: 10px; }
 .integrity-ok { color: #91D6A9; font-size: 11px; }
