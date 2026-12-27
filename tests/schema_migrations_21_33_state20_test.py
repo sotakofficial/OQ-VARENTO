@@ -180,9 +180,18 @@ class State20MigrationDryRunTests(unittest.TestCase):
         indexes = {row[0] for row in self.db.execute(
             "SELECT name FROM sqlite_master WHERE type='index'"
         )}
-        self.assertIn("idx_employee_memories_project_scope", indexes)
-        self.assertIn("idx_employee_memory_events_project_scope", indexes)
+        self.assertIn("idx_employee_memories_triple", indexes)
+        self.assertIn("idx_employee_memory_events_triple", indexes)
 
+    def test_memory_project_foreign_keys_use_cascade_and_preserve_scope_index_prefixes(self):
+        memory_fk = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memories)") if row[3] == "project_id"]
+        event_fk = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memory_events)") if row[3] == "project_id"]
+        self.assertEqual(memory_fk[0][6], "CASCADE")
+        self.assertEqual(event_fk[0][6], "CASCADE")
+        memory_index = self.db.execute("SELECT sql FROM sqlite_master WHERE name='idx_employee_memories_triple'").fetchone()[0]
+        event_index = self.db.execute("SELECT sql FROM sqlite_master WHERE name='idx_employee_memory_events_triple'").fetchone()[0]
+        self.assertIn("tenant_id,project_id,employee_agent_id,memory_tier,namespace_key,updated_at DESC", memory_index)
+        self.assertIn("tenant_id,project_id,employee_agent_id,created_at DESC", event_index)
     def test_real_memory_insert_and_update_enforce_triple_scope(self):
         self.db.execute("""
           INSERT INTO employee_memories
