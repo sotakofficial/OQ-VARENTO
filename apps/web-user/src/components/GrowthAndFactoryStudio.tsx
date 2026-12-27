@@ -21,23 +21,23 @@ const statusLabel: Record<Status, string> = {
   LOCKED: "LOCKED"
 };
 const styles: Record<string, React.CSSProperties> = {
-  shell: { minHeight: "100%", padding: 20, color: "#F5F1E8", background: "#070A12", direction: "rtl", fontFamily: "Inter, system-ui, sans-serif" },
+  shell: { minHeight: "100%", padding: 20, color: "#F5F1E8", background: "#070A12", direction: "rtl", fontFamily: "\"IBM Plex Sans Arabic\", Inter, system-ui, sans-serif" },
   header: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20 },
-  title: { color: "#D4AF37", margin: 0, fontSize: 24 },
+  title: { color: "#F5F1E8", margin: 0, fontSize: 22 },
   subtitle: { color: "#AEB8C8", margin: "8px 0 0", lineHeight: 1.7 },
-  panel: { background: "rgba(18,25,40,.78)", border: "1px solid rgba(212,175,55,.24)", borderRadius: 16, padding: 16, marginBottom: 14, backdropFilter: "blur(14px)" },
+  panel: { background: "#0D1420", border: "1px solid #1B2433", borderRadius: 14, padding: 16, marginBottom: 12 },
   tabs: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 },
-  tab: { background: "#111827", border: "1px solid #354154", color: "#D7DCE5", borderRadius: 10, padding: "10px 14px", cursor: "pointer" },
+  tab: { background: "#0D1420", border: "1px solid #1B2433", color: "#AEB8C8", borderRadius: 9, padding: "9px 12px", cursor: "pointer" },
   activeTab: { background: "#D4AF37", border: "1px solid #D4AF37", color: "#070A12", borderRadius: 10, padding: "10px 14px", cursor: "pointer", fontWeight: 800 },
-  label: { display: "block", color: "#D4AF37", fontSize: 13, margin: "12px 0 6px" },
+  label: { display: "block", color: "#AEB8C8", fontSize: 12, margin: "12px 0 6px" },
   input: { width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 9, background: "#090F1B", border: "1px solid #354154", color: "#F5F1E8", outline: "none" },
   textarea: { width: "100%", minHeight: 112, boxSizing: "border-box", padding: 11, borderRadius: 9, background: "#090F1B", border: "1px solid #354154", color: "#F5F1E8", outline: "none", resize: "vertical" },
   button: { background: "#D4AF37", color: "#070A12", border: 0, borderRadius: 9, padding: "10px 15px", cursor: "pointer", fontWeight: 800, margin: "10px 6px 0 0" },
-  secondary: { background: "#172033", color: "#D4AF37", border: "1px solid #665727", borderRadius: 9, padding: "10px 15px", cursor: "pointer", margin: "10px 6px 0 0" },
+  secondary: { background: "#111827", color: "#AEB8C8", border: "1px solid #293449", borderRadius: 9, padding: "9px 13px", cursor: "pointer", margin: "10px 6px 0 0" },
   muted: { color: "#9CA8B9", fontSize: 13, lineHeight: 1.7 },
-  card: { background: "#0B1220", border: "1px solid #273449", borderRadius: 12, padding: 13, marginTop: 10 },
+  card: { background: "#0B1220", border: "1px solid #1B2433", borderRadius: 10, padding: 12, marginTop: 9 },
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 10 },
-  badge: { display: "inline-block", borderRadius: 999, border: "1px solid #8B7530", color: "#D4AF37", padding: "3px 9px", fontSize: 11, letterSpacing: ".03em" },
+  badge: { display: "inline-block", borderRadius: 7, border: "1px solid #293449", color: "#AEB8C8", padding: "2px 7px", fontSize: 10 },
   error: { color: "#FF9C9C", background: "rgba(120,20,20,.18)", border: "1px solid #713B3B", padding: 10, borderRadius: 9, marginTop: 10 },
   success: { color: "#A9E6C1", background: "rgba(20,100,60,.14)", border: "1px solid #286747", padding: 10, borderRadius: 9, marginTop: 10 }
 };

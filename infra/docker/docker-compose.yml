@@ -110,10 +110,6 @@ services:
     build: { context: ../.., dockerfile: infra/docker/web-user.Dockerfile }
     restart: unless-stopped
     environment:
-      API_BASE_URL: /api/v1/user
-      AUTH_ISSUER: oq-user-auth
-      AUTH_AUDIENCE: oq-user-apps
-      FEATURE_STATE: SANDBOX_MOCK
       BILLING_KILL_LOCK: "true"
       ALLOW_PAID_FALLBACK: "false"
       GLOBAL_KILL_SWITCH: "false"
@@ -127,10 +123,6 @@ services:
     build: { context: ../.., dockerfile: infra/docker/web-admin.Dockerfile }
     restart: unless-stopped
     environment:
-      API_BASE_URL: /api/v1/owner
-      AUTH_ISSUER: oq-owner-auth
-      AUTH_AUDIENCE: oq-owner-apps
-      FEATURE_STATE: LOCKED
       BILLING_KILL_LOCK: "true"
       ALLOW_PAID_FALLBACK: "false"
       GLOBAL_KILL_SWITCH: "false"
@@ -143,7 +135,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    ports: ["${NGINX_HTTP_HOST_PORT:-80}:80", "${NGINX_HTTPS_HOST_PORT:-443}:443"]
     volumes:
       - ../nginx/oq-varento.conf:/etc/nginx/conf.d/default.conf:ro
       - ${TLS_CERT_PATH:-./certs/fullchain.pem}:/etc/nginx/tls/fullchain.pem:ro

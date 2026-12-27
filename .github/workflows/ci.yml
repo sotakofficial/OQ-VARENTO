@@ -34,6 +34,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
+          NGINX_HTTP_HOST_PORT: "18080"
+          NGINX_HTTPS_HOST_PORT: "18443"
         run: docker compose -f infra/docker/docker-compose.yml config --quiet
       - name: Build isolated local service images
         env:
@@ -44,15 +46,22 @@ jobs:
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
+          NGINX_HTTP_HOST_PORT: "18080"
+          NGINX_HTTPS_HOST_PORT: "18443"
         run: |
           sh scripts/create-local-tls.sh
           docker compose -f infra/docker/docker-compose.yml up -d --wait --wait-timeout 180
           docker compose -f infra/docker/docker-compose.yml ps
+          curl --fail --silent --show-error "http://127.0.0.1:${NGINX_HTTP_HOST_PORT}/health/nginx"
+          curl --fail --silent --show-error --insecure "https://127.0.0.1:${NGINX_HTTPS_HOST_PORT}/health/nginx"
+          echo "Nginx HTTP ${NGINX_HTTP_HOST_PORT} and HTTPS ${NGINX_HTTPS_HOST_PORT} health probes passed."
       - name: Collect isolated stack diagnostics
         if: failure()
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
+          NGINX_HTTP_HOST_PORT: "18080"
+          NGINX_HTTPS_HOST_PORT: "18443"
         run: |
           docker compose -f infra/docker/docker-compose.yml logs --no-color --tail=100 || true
           for service in web-user web-admin; do
@@ -75,6 +84,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: local-compose-validation-only
           REDIS_PASSWORD: local-compose-validation-only
+          NGINX_HTTP_HOST_PORT: "18080"
+          NGINX_HTTPS_HOST_PORT: "18443"
         run: docker compose -f infra/docker/docker-compose.yml down -v || true
       - name: Validate AI engine and tenant-scoped worker Python syntax
         run: python3 -m py_compile services/ai-engine/app/orchestrator/workforce_engine.py services/workers/worker.py
@@ -120,6 +131,27 @@ jobs:
         run: npm run typecheck
       - name: Validate Expo configuration
         run: npx expo config --type public --json
+
+  web-apps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web-user, web-admin]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package.json
+      - name: Install isolated web application dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Type-check and build independent web application
+        run: npm run build
 
   staging-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

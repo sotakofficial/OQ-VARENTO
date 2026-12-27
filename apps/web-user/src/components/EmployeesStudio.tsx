@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { EMPLOYEE_REGISTRY } from "../../../../packages/agents/src/registry-23";
 
 type EmployeeStatus = "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
 type Employee = {
@@ -12,31 +13,14 @@ type Employee = {
   defaultQuota: { tasksPerDay: number; maxParallel: number };
 };
 
-const employees: Employee[] = [
-  { code: "EMP-001", name: "Strategy Lead", specialty: "Channel strategy and operating plans", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-002", name: "Trend and Research Analyst", specialty: "Trend discovery and evidence synthesis", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-003", name: "Content Planner", specialty: "Editorial calendars and planning", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-004", name: "Scriptwriter and Story Editor", specialty: "Scripts and narrative editing", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 10, maxParallel: 2 } },
-  { code: "EMP-005", name: "Creative Producer", specialty: "Creative direction and production briefs", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 6, maxParallel: 2 } },
-  { code: "EMP-006", name: "Video and Audio Editor", specialty: "Media edit planning", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-007", name: "Thumbnail and Design Specialist", specialty: "Visual design briefs", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-008", name: "SEO and Metadata Specialist", specialty: "SEO and metadata", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 10, maxParallel: 2 } },
-  { code: "EMP-009", name: "Publishing and Scheduling Operator", specialty: "Publishing preparation", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-010", name: "Community Manager", specialty: "Community response drafts", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 12, maxParallel: 2 } },
-  { code: "EMP-011", name: "Analytics and Growth Analyst", specialty: "Performance analysis", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 6, maxParallel: 2 } },
-  { code: "EMP-012", name: "Safety, Copyright and Policy Reviewer", specialty: "Safety and rights review", status: "BETA_STAGING", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-013", name: "Monetization and Partnerships Analyst", specialty: "Monetization research", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-014", name: "Repurposing and Localization Specialist", specialty: "Localization", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 10, maxParallel: 2 } },
-  { code: "EMP-015", name: "Channel QA Auditor", specialty: "Independent quality audit", status: "BETA_STAGING", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-016", name: "Software Engineering Specialist", specialty: "Application engineering", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-017", name: "Quality Assurance Engineer", specialty: "Test design and regression", status: "BETA_STAGING", allowedTools: [], defaultQuota: { tasksPerDay: 6, maxParallel: 2 } },
-  { code: "EMP-018", name: "Data Engineering Specialist", specialty: "Data modelling and quality", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 4, maxParallel: 1 } },
-  { code: "EMP-019", name: "Finance Operations Specialist", specialty: "Reconciliation preparation", status: "LOCKED", allowedTools: [], defaultQuota: { tasksPerDay: 3, maxParallel: 1 } },
-  { code: "EMP-020", name: "Operations Specialist", specialty: "Operational planning", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 6, maxParallel: 2 } },
-  { code: "EMP-021", name: "Research Specialist", specialty: "Evidence validation", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-022", name: "Trend Intelligence Specialist", specialty: "Trend signals and forecasting", status: "SANDBOX_MOCK", allowedTools: [], defaultQuota: { tasksPerDay: 8, maxParallel: 2 } },
-  { code: "EMP-023", name: "Autonomous Security and Vulnerability Patcher", specialty: "Security evidence and patch preparation", status: "BETA_STAGING", allowedTools: ["security:evidence:read", "security:test:approved", "security:patch:prepare"], defaultQuota: { tasksPerDay: 2, maxParallel: 1 } }
-];
+const employees: Employee[] = EMPLOYEE_REGISTRY.map((employee) => ({
+  code: employee.code,
+  name: employee.name,
+  specialty: employee.specialty,
+  status: employee.status,
+  allowedTools: [...employee.allowedTools],
+  defaultQuota: { tasksPerDay: employee.defaultQuota.tasksPerDay, maxParallel: employee.defaultQuota.maxParallel }
+}));
 
 const marketplaceItems = [
   { id: "market-001", name: "Research Assistant", detail: "Research and source synthesis", status: "SANDBOX_MOCK" as const },
@@ -45,16 +29,16 @@ const marketplaceItems = [
 ];
 
 const styles: Record<string, React.CSSProperties> = {
-  shell: { background: "#070A12", color: "#F4F1E8", minHeight: "100%", padding: 20, direction: "rtl", fontFamily: "Inter, sans-serif" },
-  panel: { background: "#0F1422", border: "1px solid rgba(212,175,55,.24)", borderRadius: 16, padding: 16, marginBottom: 16 },
-  heading: { color: "#D4AF37", margin: "0 0 12px" },
+  shell: { background: "#070A12", color: "#F4F1E8", minHeight: "100%", padding: 20, direction: "rtl", fontFamily: "\"IBM Plex Sans Arabic\", Inter, system-ui, sans-serif" },
+  panel: { background: "#0D1420", border: "1px solid #1B2433", borderRadius: 14, padding: 16, marginBottom: 14 },
+  heading: { color: "#F5F1E8", margin: "0 0 12px" },
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12 },
-  item: { background: "#111827", border: "1px solid #263244", borderRadius: 12, padding: 12 },
+  item: { background: "#0B1220", border: "1px solid #1B2433", borderRadius: 10, padding: 12 },
   button: { background: "#D4AF37", color: "#070A12", border: 0, borderRadius: 9, padding: "9px 13px", cursor: "pointer", fontWeight: 700 },
-  secondary: { background: "transparent", color: "#D4AF37", border: "1px solid #8B7430", borderRadius: 9, padding: "8px 12px", cursor: "pointer" },
+  secondary: { background: "transparent", color: "#AEB8C8", border: "1px solid #293449", borderRadius: 9, padding: "8px 12px", cursor: "pointer" },
   input: { display: "block", width: "100%", boxSizing: "border-box", margin: "6px 0 12px", padding: 10, borderRadius: 8, border: "1px solid #334155", background: "#070A12", color: "#F4F1E8" },
   muted: { color: "#9CA3AF", fontSize: 13 },
-  tag: { display: "inline-block", border: "1px solid #8B7430", color: "#D4AF37", borderRadius: 20, padding: "3px 8px", fontSize: 11, marginInlineStart: 8 }
+  tag: { display: "inline-block", border: "1px solid #293449", color: "#AEB8C8", borderRadius: 8, padding: "2px 7px", fontSize: 10, marginInlineStart: 6 }
 };
 
 export default function EmployeesStudio() {

@@ -101,6 +101,44 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       .bind(principal.tenant_id).all();
     return safeJson({ approvals: rows.results || [] });
   }
+  if (url.pathname === "/api/v1/owner/control-plane/overview") {
+    if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    const [approvals, events, runs, assignments] = await Promise.all([
+      env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT e.id,e.event_type,e.resource_type,e.resource_id,e.created_at,t.project_id,p.name AS project_name,t.agent_id AS employee_agent_id,a.name AS employee_name FROM audit_events e LEFT JOIN tasks t ON e.resource_type='task' AND e.resource_id=t.id AND e.tenant_id=t.tenant_id LEFT JOIN projects p ON p.id=t.project_id AND p.tenant_id=t.tenant_id LEFT JOIN agents a ON a.id=t.agent_id AND a.tenant_id=t.tenant_id WHERE e.tenant_id=? AND (t.id IS NULL OR (t.project_id IS NOT NULL AND p.id IS NOT NULL AND t.agent_id IS NOT NULL AND a.id IS NOT NULL)) ORDER BY e.created_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT r.id,r.agent_id AS employee_agent_id,r.task_id,t.project_id,p.name AS project_name,a.name AS employee_name,r.status,r.started_at,r.finished_at FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN projects p ON p.id=t.project_id AND p.tenant_id=t.tenant_id JOIN agents a ON a.id=r.agent_id AND a.tenant_id=r.tenant_id WHERE r.tenant_id=? AND t.agent_id=r.agent_id AND t.project_id IS NOT NULL ORDER BY r.started_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT ma.id,ma.project_id,ma.employee_agent_id,ma.status,ma.updated_at,p.name AS project_name,a.name AS employee_name FROM manager_assignments ma JOIN projects p ON p.id=ma.project_id AND p.tenant_id=ma.tenant_id JOIN agents a ON a.id=ma.employee_agent_id AND a.tenant_id=ma.tenant_id WHERE ma.tenant_id=? AND ma.employee_agent_id IS NOT NULL ORDER BY ma.updated_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+    ]);
+    return safeJson({
+      sourceState: "connected",
+      generatedAt: new Date().toISOString(),
+      approvals: approvals.results || [],
+      events: (events.results || []).map((event) => ({
+        id: event.id, event_type: event.event_type, resource_type: event.resource_type,
+        resource_id: event.resource_id, created_at: event.created_at,
+        ...(event.project_id && event.employee_agent_id ? {
+          project_id: event.project_id, project_name: event.project_name,
+          employee_agent_id: event.employee_agent_id, employee_name: event.employee_name, scope_verified: true
+        } : {})
+      })),
+      runs: (runs.results || []).map((run) => ({
+        id: run.id, employee_agent_id: run.employee_agent_id, project_id: run.project_id,
+        employee_name: run.employee_name, project_name: run.project_name, status: run.status,
+        started_at: run.started_at, finished_at: run.finished_at, scope_verified: true
+      })),
+      assignments: (assignments.results || []).map((assignment) => ({
+        id: assignment.id, project_id: assignment.project_id, employee_agent_id: assignment.employee_agent_id,
+        employee_name: assignment.employee_name, project_name: assignment.project_name,
+        status: assignment.status, updated_at: assignment.updated_at, scope_verified: true
+      })),
+      evidenceSha256State: "not_attached",
+      sideEffects: false
+    });
+  }
   const approval = await handleOwnerApprovalDecision(request, env, principal);
   if (approval) return approval;
   const kill = await handleOwnerKillSwitch(request, env, principal);
@@ -173,8 +211,8 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       { code: "AGENT_JOB_TENANT_SCOPE", severity: Number(jobScope?.count || 0) ? "critical" : "pass", count: Number(jobScope?.count || 0) },
       { code: "MANAGER_PROJECT_TENANT_SCOPE", severity: Number(assignmentScope?.count || 0) ? "critical" : "pass", count: Number(assignmentScope?.count || 0) },
       { code: "UNVERIFIED_ENABLED_PROVIDERS", severity: Number(enabledUnverified?.count || 0) ? "high" : "pass", count: Number(enabledUnverified?.count || 0) },
-      { code: "OWNER_AUTH_TRUST_POLICY", severity: policy?.enabled === 1 && policy.issuer === "oq-owner-auth" && policy.audience === "oq-owner-apps" && JSON.parse(policy.allowed_algorithms_json).includes("HS256") ? "pass" : "critical", enabled: Number(policy?.enabled || 0) },
-      { code: "USER_AUTH_TRUST_POLICY", severity: userPolicy?.enabled === 1 && userPolicy.issuer === "oq-user-auth" && userPolicy.audience === "oq-user-apps" && JSON.parse(userPolicy.allowed_algorithms_json).includes("HS256") ? "pass" : "critical", enabled: Number(userPolicy?.enabled || 0) },
+      { code: "OWNER_AUTH_TRUST_POLICY", severity: policy?.enabled === 1 && policy.issuer === "oq-owner-auth" && policy.audience === "oq-owner-apps" && (() => { try { const algorithms = JSON.parse(policy.allowed_algorithms_json) as string[]; return ["EdDSA","RS256","ES256"].every((algorithm) => algorithms.includes(algorithm)) && !algorithms.includes("HS256"); } catch { return false; } })() ? "pass" : "critical", enabled: Number(policy?.enabled || 0) },
+      { code: "USER_AUTH_TRUST_POLICY", severity: userPolicy?.enabled === 1 && userPolicy.issuer === "oq-user-auth" && userPolicy.audience === "oq-user-apps" && (() => { try { const algorithms = JSON.parse(userPolicy.allowed_algorithms_json) as string[]; return ["EdDSA","RS256","ES256"].every((algorithm) => algorithms.includes(algorithm)) && !algorithms.includes("HS256"); } catch { return false; } })() ? "pass" : "critical", enabled: Number(userPolicy?.enabled || 0) },
       { code: "GLOBAL_KILL_SWITCH", severity: Number(kill?.active || 0) ? "warning" : "pass", active: Number(kill?.active || 0) },
       { code: "BILLING_KILL_LOCK", severity: billing?.mode === "free-only" && billing.paid_services_allowed === false && billing.automatic_upgrades_allowed === false ? "pass" : "critical", billingKillLock: true, allowPaidFallback: false },
     ];

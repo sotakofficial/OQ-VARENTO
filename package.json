@@ -17,7 +17,8 @@
     "deploy:staging": "npm run check:worker && wrangler deploy --config wrangler.staging.toml",
     "deploy:production": "npm run check:worker && npm run typecheck && npm test && wrangler deploy --config wrangler.production.toml",
     "generate:og-image": "node scripts/generate-og-image.mjs",
-    "compile:seo-runtime": "node scripts/compile-seo-runtime.mjs"
+    "compile:seo-runtime": "node scripts/compile-seo-runtime.mjs",
+    "smoke:staging": "node scripts/staging-smoke.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",

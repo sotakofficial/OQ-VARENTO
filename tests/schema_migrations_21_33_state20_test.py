@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated dry-run of migrations 21-33 on a schema-only Production state-20 fixture.
+"""Isolated dry-run of migrations 21-34 on a schema-only Production state-20 fixture.
 
 The fixture contains Production DDL and migration-ledger metadata only. It deliberately
 contains no Production rows, credentials, sessions, or business data. Synthetic tenant
@@ -34,6 +34,7 @@ MIGRATIONS = [
     (31, "0031_p0_server_auth_mfa_global_kill_and_signed_approval_replay.sql"),
     (32, "0032_p0_runtime_schema_compatibility_and_kill_state.sql"),
     (33, "0033_public_seo_pages.sql"),
+    (34, "0034_append_only_security_evidence_and_channel_gate_audit.sql"),
 ]
 
 
@@ -128,11 +129,11 @@ class State20MigrationDryRunTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_full_chain_records_21_through_33_without_fabricating_14_or_15(self):
+    def test_full_chain_records_21_through_34_without_fabricating_14_or_15(self):
         versions = {row[0] for row in self.db.execute(
             "SELECT version FROM schema_migrations"
         )}
-        self.assertTrue(set(range(21, 34)).issubset(versions))
+        self.assertTrue(set(range(21, 35)).issubset(versions))
         self.assertNotIn(14, versions)
         self.assertNotIn(15, versions)
 
@@ -146,6 +147,7 @@ class State20MigrationDryRunTests(unittest.TestCase):
             24: "personal_director_tasks",
             25: "repository_write_approval_consumption",
             33: "public_seo_pages",
+            34: "append_only_security_evidence_and_channel_gate_audit",
         }
         for version, name in expected.items():
             self.assertEqual(
@@ -162,6 +164,13 @@ class State20MigrationDryRunTests(unittest.TestCase):
             1,
         )
 
+    def test_31_to_32_replaces_legacy_hs256_seed_with_asymmetric_algorithms(self):
+        rows = self.db.execute("SELECT allowed_algorithms_json FROM auth_trust_policies ORDER BY session_surface,tenant_id").fetchall()
+        self.assertGreaterEqual(len(rows), 2)
+        for (algorithms_json,) in rows:
+            algorithms = json.loads(algorithms_json)
+            self.assertEqual(algorithms, ["EdDSA", "RS256", "ES256"])
+            self.assertNotIn("HS256", algorithms)
     def test_billing_policy_and_runtime_control_schema_are_untouched(self):
         policy = self.db.execute(
             "SELECT value_json FROM system_settings WHERE key='billing_policy'"
@@ -180,9 +189,18 @@ class State20MigrationDryRunTests(unittest.TestCase):
         indexes = {row[0] for row in self.db.execute(
             "SELECT name FROM sqlite_master WHERE type='index'"
         )}
-        self.assertIn("idx_employee_memories_project_scope", indexes)
-        self.assertIn("idx_employee_memory_events_project_scope", indexes)
+        self.assertIn("idx_employee_memories_triple", indexes)
+        self.assertIn("idx_employee_memory_events_triple", indexes)
 
+    def test_memory_project_foreign_keys_use_cascade_and_preserve_scope_index_prefixes(self):
+        memory_fk = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memories)") if row[3] == "project_id"]
+        event_fk = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memory_events)") if row[3] == "project_id"]
+        self.assertEqual(memory_fk[0][6], "CASCADE")
+        self.assertEqual(event_fk[0][6], "CASCADE")
+        memory_index = self.db.execute("SELECT sql FROM sqlite_master WHERE name='idx_employee_memories_triple'").fetchone()[0]
+        event_index = self.db.execute("SELECT sql FROM sqlite_master WHERE name='idx_employee_memory_events_triple'").fetchone()[0]
+        self.assertIn("tenant_id,project_id,employee_agent_id,memory_tier,namespace_key,updated_at DESC", memory_index)
+        self.assertIn("tenant_id,project_id,employee_agent_id,created_at DESC", event_index)
     def test_real_memory_insert_and_update_enforce_triple_scope(self):
         self.db.execute("""
           INSERT INTO employee_memories

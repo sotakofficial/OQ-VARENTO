@@ -2,7 +2,7 @@
   "cli": { "version": ">= 16.17.0", "appVersionSource": "local" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_API_BASE_URL": "https://oq-varento-staging.sotakofficial1.workers.dev" }, "android": { "buildType": "apk" } },
     "production": { "autoIncrement": true, "android": { "buildType": "app-bundle" }, "ios": {} }
   },
   "submit": { "production": {} }

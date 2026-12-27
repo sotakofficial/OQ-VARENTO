@@ -58,9 +58,15 @@ class Migration0032Tests(unittest.TestCase):
           INSERT INTO agents VALUES('employee-a','tenant-a'),('employee-b','tenant-b');
           INSERT INTO manager_assignments VALUES('assignment-a','tenant-a','project-a','employee-a','queued');
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-            VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256"]',1);
+            VALUES('trust-owner','tenant-a','owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256","ES256"]',1);
           INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-            VALUES('trust-user','tenant-a','personal','oq-user-auth','oq-user-apps','["EdDSA","RS256"]',1);
+            VALUES('trust-user','tenant-a','personal','oq-user-auth','oq-user-apps','["EdDSA","RS256","ES256"]',1);
+          -- Migration 0031 seeds legacy HS256-only rows for every tenant; 0032 must
+          -- replace them with the asymmetric default rather than an empty policy.
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('legacy-owner','tenant-b','owner','oq-owner-auth','oq-owner-apps','["HS256"]',1);
+          INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+            VALUES('legacy-user','tenant-b','personal','oq-user-auth','oq-user-apps','["HS256"]',1);
           INSERT INTO system_settings(key,value_json) VALUES('billing_policy','{"mode":"paid","paid_services_allowed":true,"automatic_upgrades_allowed":true}');
         """)
         self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
@@ -68,18 +74,30 @@ class Migration0032Tests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_existing_auth_trust_policies_keep_enabled_and_add_hs256(self):
+    def test_existing_auth_trust_policies_keep_asymmetric_algorithms_and_remove_hs256(self):
         rows = self.db.execute("SELECT session_surface,allowed_algorithms_json,enabled FROM auth_trust_policies ORDER BY session_surface").fetchall()
         self.assertEqual(len(rows), 4)
         self.assertEqual({surface for surface, _, _ in rows}, {"owner", "personal"})
         for surface, algorithms_json, enabled in rows:
             self.assertEqual(enabled, 1)
-            self.assertIn("HS256", json.loads(algorithms_json))
+            self.assertEqual(json.loads(algorithms_json), ["EdDSA", "RS256", "ES256"])
+            self.assertNotIn("HS256", json.loads(algorithms_json))
 
     def test_missing_runtime_tables_are_created_and_kill_state_defaults_off(self):
         self.assertEqual(self.db.execute("SELECT active FROM global_kill_state WHERE id=1").fetchone()[0], 0)
         names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertIn("owner_step_up_challenges", names)
+
+    def test_step_up_challenge_stores_only_hash_and_expiry_metadata(self):
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(owner_step_up_challenges)")}
+        self.assertIn("challenge_hash", columns)
+        self.assertIn("expires_at", columns)
+        self.assertNotIn("challenge", columns)
+
+    def test_existing_global_kill_state_is_never_reset_by_compatibility_migration(self):
+        self.db.execute("UPDATE global_kill_state SET active=1,reason='incident' WHERE id=1")
+        self.db.executescript(MIGRATION_32.read_text(encoding="utf-8"))
+        self.assertEqual(self.db.execute("SELECT active,reason FROM global_kill_state WHERE id=1").fetchone(), (1, "incident"))
 
     def test_billing_policy_is_not_modified_by_runtime_migration(self):
         row = self.db.execute("SELECT value_json FROM system_settings WHERE key='billing_policy'").fetchone()

@@ -7,6 +7,7 @@ export const USER_API = Object.freeze({
 } as const);
 
 export const OWNER_API = Object.freeze({
+  controlPlaneOverview: "/api/v1/owner/control-plane/overview",
   approvals: "/api/v1/owner/approvals",
   approvalDecision: "/api/v1/owner/approvals/decision",
   killSwitch: "/api/v1/owner/kill-switch",
@@ -24,6 +25,7 @@ export type UserApiPath =
   | typeof USER_API.channelAudit;
 
 export type OwnerApiPath =
+  | typeof OWNER_API.controlPlaneOverview
   | typeof OWNER_API.approvals
   | typeof OWNER_API.approvalDecision
   | typeof OWNER_API.killSwitch

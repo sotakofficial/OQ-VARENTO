@@ -73,18 +73,39 @@ describe("P0 API contracts and mobile boundary", () => {
     })).rejects.toMatchObject({ code: "SESSION_SCOPE_MISMATCH" });
   });
 
-  it("rejects a user-realm JWT on an owner route before touching D1", async () => {
-    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-    const token = [encode({ alg: "HS256", typ: "JWT" }), encode({
+  it("denies a cryptographically valid user-realm JWT on every current and reserved owner API surface before touching D1", async () => {
+    const encodeJson = (value: unknown) => btoa(JSON.stringify(value)).split("=").join("").split("+").join("-").split("/").join("_");
+    const encodeBytes = (value: Uint8Array) => btoa(String.fromCharCode(...value)).split("=").join("").split("+").join("-").split("/").join("_");
+    const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as CryptoKeyPair;
+    const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey) as JsonWebKey;
+    const header = encodeJson({ alg: "EdDSA", typ: "JWT", kid: "user-realm-test-key" });
+    const payload = encodeJson({
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
       sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
-    }), "AA"].join(".");
-    const { db } = statementDb((sql) => { if (sql.includes("system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) }; throw new Error("D1 must not be queried for a wrong issuer"); });
-    const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
-      method: "GET", headers: { Authorization: "Bearer " + token },
-    }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
-    expect(response?.status).toBe(401);
-    expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
+    });
+    const signingInput = header + "." + payload;
+    const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", keyPair.privateKey, new TextEncoder().encode(signingInput)));
+    const token = signingInput + "." + encodeBytes(signature);
+    expect(publicJwk.kty).toBe("OKP");
+    const { db } = statementDb(() => { throw new Error("D1 must not be queried when a valid user-realm token targets an owner route"); });
+    const ownerReadAndControlSurfaces = [
+      "/api/v1/owner/approvals",
+      "/api/v1/owner/control-plane/overview",
+      "/api/v1/owner/security/scan",
+      "/api/v1/owner/policies/billing-lock",
+      "/api/v1/owner/agents",
+      "/api/v1/owner/employees",
+      "/api/v1/owner/audit",
+      "/api/v1/owner/summary",
+      "/api/v1/owner/auth/step-up/challenge",
+    ];
+    for (const path of ownerReadAndControlSurfaces) {
+      const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test" + path, {
+        method: "GET", headers: { Authorization: "Bearer " + token },
+      }), fakeEnv(db, { USER_JWT_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "user-realm-test-key", alg: "EdDSA", use: "sig" }] }) }));
+      expect(response?.status, path).toBe(401);
+      expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
+    }
   });
 
   it("matches the RFC 6238 SHA-1 eight-digit test vector", async () => {

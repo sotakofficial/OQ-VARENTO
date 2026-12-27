@@ -33,6 +33,7 @@ export interface MobileAuthOptions {
   role: MobileRole;
   storage: MobileKeyValueStore;
   transport?: MobileTransport;
+  apiOrigin?: string;
   now?: () => number;
 }
 export class MobileAuthError extends Error {
@@ -68,6 +69,28 @@ export class MobileAuthClient {
     this.session = candidate;
     return candidate;
   }
+  async login(email: string, password: string): Promise<MobileSession> {
+    if (!this.options.transport) throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A configured HTTPS API transport is required for real authentication.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !password || password.length > 128) {
+      throw new MobileAuthError("LOGIN_INPUT_INVALID", "A valid email and password are required.");
+    }
+    const path = this.scope.role === "owner" ? "/api/auth/login" : "/api/user/auth/login";
+    const response = await this.options.transport({
+      method: "POST",
+      path,
+      headers: {
+        "Content-Type": "application/json",
+        ...(this.options.apiOrigin ? { Origin: this.options.apiOrigin } : {})
+      },
+      body: JSON.stringify({ email: normalizedEmail, password })
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new MobileAuthError("LOGIN_REJECTED", "The authentication server rejected the login request.");
+    }
+    return this.acceptLoginResponse(response.body);
+  }
+
   async establishSandboxSession(subject: string): Promise<MobileSession> {
     if (this.options.transport) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are available only without a backend transport.");
     if (!subject.trim()) throw new MobileAuthError("SUBJECT_REQUIRED", "A non-empty subject is required.");
@@ -187,3 +210,31 @@ export const MOBILE_AUTH_REALMS = Object.freeze({
   billingKillLock: true,
   paidFallbackAllowed: false
 });
+
+export function createFetchTransport(baseUrl: string): MobileTransport {
+  let base: URL;
+  try { base = new URL(baseUrl); }
+  catch { throw new MobileAuthError("API_BASE_URL_INVALID", "The API base URL must be an absolute HTTPS URL."); }
+  if (base.protocol !== "https:" && base.hostname !== "localhost" && base.hostname !== "127.0.0.1") {
+    throw new MobileAuthError("API_HTTPS_REQUIRED", "The mobile API transport requires HTTPS outside local development.");
+  }
+  const origin = base.origin;
+  return async (request) => {
+    const url = new URL(request.path, base);
+    if (url.origin !== origin) throw new MobileAuthError("API_ORIGIN_MISMATCH", "API requests must remain on the configured origin.");
+    const headers = new Headers(request.headers);
+    if (!headers.has("Origin")) headers.set("Origin", origin);
+    const response = await fetch(url.toString(), {
+      method: request.method,
+      headers,
+      ...(request.body === undefined ? {} : { body: request.body }),
+    });
+    const raw = await response.text();
+    let body: unknown = null;
+    if (raw) {
+      try { body = JSON.parse(raw) as unknown; }
+      catch { body = { error: "non_json_response" }; }
+    }
+    return { status: response.status, body };
+  };
+}

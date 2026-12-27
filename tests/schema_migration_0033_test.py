@@ -30,5 +30,9 @@ for path in ("/admin", "/owner/secret", "/api/private", "/app/private"):
         continue
     raise AssertionError(f"Private path unexpectedly accepted: {path}")
 
+connection.execute("INSERT INTO public_seo_pages(path,title,description) VALUES(?,?,?)", ("/public/draft-defaults", "Draft", "Not public until approved"))
+defaults = connection.execute("SELECT publication_status,visibility,indexable FROM public_seo_pages WHERE path='/public/draft-defaults'").fetchone()
+assert defaults == ("draft", "private", 0), f"Unsafe public SEO defaults: {defaults}"
+
 assert connection.execute("SELECT name FROM schema_migrations WHERE version=33").fetchone() == ("public_seo_pages",)
 print("P2 public SEO migration and ledger checks passed.")

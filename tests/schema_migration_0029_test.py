@@ -71,6 +71,31 @@ class Migration0029Tests(unittest.TestCase):
           VALUES ('mem-ok','t1','a1','semantic','t1:a1','approved memory','u1')""")
         self.assertEqual(self.db.execute("SELECT tenant_id FROM employee_memories WHERE id='mem-ok'").fetchone()[0], "t1")
 
+    def test_employee_memory_project_scope_uses_cascade_and_matching_triple_indexes(self):
+        fk_memory = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memories)") if row[3] == "project_id"]
+        fk_events = [row for row in self.db.execute("PRAGMA foreign_key_list(employee_memory_events)") if row[3] == "project_id"]
+        self.assertEqual(len(fk_memory), 1)
+        self.assertEqual(len(fk_events), 1)
+        self.assertEqual(fk_memory[0][6], "CASCADE")
+        self.assertEqual(fk_events[0][6], "CASCADE")
+        indexes = {row[0]: row[1] for row in self.db.execute("SELECT name,sql FROM sqlite_master WHERE type='index'")}
+        self.assertIn("idx_employee_memories_triple", indexes)
+        self.assertIn("idx_employee_memory_events_triple", indexes)
+        self.assertNotIn("idx_employee_memories_project_scope", indexes)
+        self.assertNotIn("idx_employee_memory_events_project_scope", indexes)
+        self.assertIn("tenant_id,project_id,employee_agent_id,memory_tier,namespace_key,updated_at DESC", indexes["idx_employee_memories_triple"])
+        self.assertIn("tenant_id,project_id,employee_agent_id,created_at DESC", indexes["idx_employee_memory_events_triple"])
+
+    def test_project_deletion_cascades_project_scoped_memory_and_event_rows(self):
+        self.db.execute("""INSERT INTO employee_memories
+          (id,tenant_id,project_id,employee_agent_id,memory_tier,namespace_key,content_text)
+          VALUES ('mem-delete','t1','p1','a1','semantic','t1:a1','project scoped')""")
+        self.db.execute("""INSERT INTO employee_memory_events
+          (id,tenant_id,project_id,employee_agent_id,memory_id,event_type)
+          VALUES ('event-delete','t1','p1','a1','mem-delete','created')""")
+        self.db.execute("DELETE FROM projects WHERE id='p1'")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM employee_memories WHERE id='mem-delete'").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM employee_memory_events WHERE id='event-delete'").fetchone()[0], 0)
     def test_employee_tool_grant_rejects_cross_tenant_connection(self):
         self.db.execute("""INSERT INTO tenant_tool_connections
           (id,tenant_id,provider_key,connection_scope,connection_state)
