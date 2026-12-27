@@ -101,6 +101,40 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       .bind(principal.tenant_id).all();
     return safeJson({ approvals: rows.results || [] });
   }
+  if (url.pathname === "/api/v1/owner/control-plane/overview") {
+    if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    const [approvals, events, runs, assignments] = await Promise.all([
+      env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT id,event_type,resource_type,resource_id,created_at FROM audit_events WHERE tenant_id=? ORDER BY created_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT r.id,r.agent_id AS employee_agent_id,r.task_id,t.project_id,p.name AS project_name,a.name AS employee_name,r.status,r.started_at,r.finished_at FROM agent_runs r JOIN tasks t ON t.id=r.task_id AND t.tenant_id=r.tenant_id JOIN projects p ON p.id=t.project_id AND p.tenant_id=t.tenant_id JOIN agents a ON a.id=r.agent_id AND a.tenant_id=r.tenant_id WHERE r.tenant_id=? AND t.agent_id=r.agent_id AND t.project_id IS NOT NULL ORDER BY r.started_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+      env.DB.prepare("SELECT ma.id,ma.project_id,ma.employee_agent_id,ma.status,ma.updated_at,p.name AS project_name,a.name AS employee_name FROM manager_assignments ma JOIN projects p ON p.id=ma.project_id AND p.tenant_id=ma.tenant_id JOIN agents a ON a.id=ma.employee_agent_id AND a.tenant_id=ma.tenant_id WHERE ma.tenant_id=? AND ma.employee_agent_id IS NOT NULL ORDER BY ma.updated_at DESC LIMIT 50")
+        .bind(principal.tenant_id).all(),
+    ]);
+    return safeJson({
+      sourceState: "connected",
+      generatedAt: new Date().toISOString(),
+      approvals: approvals.results || [],
+      events: (events.results || []).map((event) => ({
+        id: event.id, event_type: event.event_type, resource_type: event.resource_type,
+        resource_id: event.resource_id, created_at: event.created_at
+      })),
+      runs: (runs.results || []).map((run) => ({
+        id: run.id, employee_agent_id: run.employee_agent_id, project_id: run.project_id,
+        employee_name: run.employee_name, project_name: run.project_name, status: run.status,
+        started_at: run.started_at, finished_at: run.finished_at
+      })),
+      assignments: (assignments.results || []).map((assignment) => ({
+        id: assignment.id, project_id: assignment.project_id, employee_agent_id: assignment.employee_agent_id,
+        employee_name: assignment.employee_name, project_name: assignment.project_name,
+        status: assignment.status, updated_at: assignment.updated_at
+      })),
+      evidenceSha256State: "not_attached",
+      sideEffects: false
+    });
+  }
   const approval = await handleOwnerApprovalDecision(request, env, principal);
   if (approval) return approval;
   const kill = await handleOwnerKillSwitch(request, env, principal);
