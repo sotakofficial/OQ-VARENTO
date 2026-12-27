@@ -29,7 +29,7 @@ The web and mobile clients sanitize the response again before display. A client-
 ## Staff & Risk Radar
 
 - Employee definitions come from `packages/agents/src/registry-23.ts` (EMP-001 through EMP-023).
-- The five independent protection teams come from `packages/security/src/protection-teams.ts`; they are not counted as employees.
+- The five independent protection teams come from `packages/security/src/protection-teams.ts`; they are not counted as employees. The radar also runs a local read-only integrity check for counts, duplicate IDs and EMP-023/protection-actor collisions; any such local finding is labeled local validation, not a server-originated operational alert.
 - EMP-023 remains a distinct security employee identity.
 - The mobile radar polls the authenticated owner overview every 30 seconds while the screen is active; the web dashboard refreshes on the same interval. This is polling, not push delivery or a guaranteed instant alert.
 - Severity and response suggestions are advisory. No automatic pause, isolation, escalation, approval or Kill Switch action is performed.
