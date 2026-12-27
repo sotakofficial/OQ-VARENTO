@@ -53,6 +53,16 @@ if [ ! -f "$MIGRATION_0032" ]; then
   exit 1
 fi
 
+# The historical Staging 0031 reference predates project_id on employee memories.
+# Add the columns only when absent, before migration 0032 installs the triple-scope triggers.
+for table in employee_memories employee_memory_events; do
+  scope_check="$(npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "SELECT CASE WHEN EXISTS(SELECT 1 FROM pragma_table_info('$table') WHERE name='project_id') THEN 'PROJECT_SCOPE_PRESENT' ELSE 'PROJECT_SCOPE_MISSING' END AS status;" --yes)"
+  if printf '%s' "$scope_check" | grep -q "PROJECT_SCOPE_MISSING"; then
+    echo "Adding missing local-only project_id column to $table before migration 0032."
+    npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --command "ALTER TABLE $table ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE RESTRICT;" --yes
+  fi
+done
+
 echo "Applying the only migration newer than the Staging reference: $MIGRATION_0032"
 npx wrangler d1 execute "$DB_NAME" --local --persist-to "$PERSIST_DIR" --config "$CONFIG" --file "$MIGRATION_0032" --yes
 
