@@ -121,16 +121,16 @@ describe("P0 triple-memory D1 isolation", () => {
       const expected = [foreignScopes[i]!.tenantId, foreignScopes[i]!.projectId, foreignScopes[i]!.employeeId];
       const [read, exportStatement, deletion, deletionEvent] = statements.slice(i * 4, i * 4 + 4);
 
-      expect(read!.sql).toMatch(/^SELECT .* FROM employee_memories WHERE tenant_id = \\? AND project_id = \\? AND employee_agent_id = \\?/);
+      expect(read!.sql).toMatch(/^SELECT .* FROM employee_memories WHERE tenant_id = \? AND project_id = \? AND employee_agent_id = \?/);
       expect(read!.values.slice(0, 3)).toEqual(expected);
 
-      expect(exportStatement!.sql).toMatch(/^SELECT .* FROM employee_memories WHERE tenant_id = \\? AND project_id = \\? AND employee_agent_id = \\?/);
+      expect(exportStatement!.sql).toMatch(/^SELECT .* FROM employee_memories WHERE tenant_id = \? AND project_id = \? AND employee_agent_id = \?/);
       expect(exportStatement!.values.slice(0, 3)).toEqual(expected);
 
-      expect(deletion!.sql).toMatch(/^DELETE FROM employee_memories WHERE tenant_id = \\? AND project_id = \\? AND employee_agent_id = \\?/);
+      expect(deletion!.sql).toMatch(/^DELETE FROM employee_memories WHERE tenant_id = \? AND project_id = \? AND employee_agent_id = \?/);
       expect(deletion!.values.slice(0, 3)).toEqual(expected);
 
-      expect(deletionEvent!.sql).toMatch(/^INSERT INTO employee_memory_events \\(id, tenant_id, project_id, employee_agent_id, event_type, metadata_json\\) VALUES \\(\\?, \\?, \\?, \\?, 'deleted', \\?\\)$/);
+      expect(deletionEvent!.sql).toMatch(/^INSERT INTO employee_memory_events \(id, tenant_id, project_id, employee_agent_id, event_type, metadata_json\) VALUES \(\?, \?, \?, \?, 'deleted', \?\)$/);
       expect(deletionEvent!.values.slice(1, 4)).toEqual(expected);
     }
   });
