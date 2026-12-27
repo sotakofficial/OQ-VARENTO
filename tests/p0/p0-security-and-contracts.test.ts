@@ -73,13 +73,21 @@ describe("P0 API contracts and mobile boundary", () => {
     })).rejects.toMatchObject({ code: "SESSION_SCOPE_MISMATCH" });
   });
 
-  it("denies a user-realm JWT on every current and reserved owner API surface before touching D1", async () => {
-    const encode = (value: unknown) => btoa(JSON.stringify(value)).split("=").join("").split("+").join("-").split("/").join("_");
-    const token = [encode({ alg: "RS256", typ: "JWT", kid: "user-realm-test-key" }), encode({
+  it("denies a cryptographically valid user-realm JWT on every current and reserved owner API surface before touching D1", async () => {
+    const encodeJson = (value: unknown) => btoa(JSON.stringify(value)).split("=").join("").split("+").join("-").split("/").join("_");
+    const encodeBytes = (value: Uint8Array) => btoa(String.fromCharCode(...value)).split("=").join("").split("+").join("-").split("/").join("_");
+    const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const publicJwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+    const header = encodeJson({ alg: "EdDSA", typ: "JWT", kid: "user-realm-test-key" });
+    const payload = encodeJson({
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
       sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
-    }), "AA"].join(".");
-    const { db } = statementDb(() => { throw new Error("D1 must not be queried when a user-realm token targets an owner route"); });
+    });
+    const signingInput = header + "." + payload;
+    const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", keyPair.privateKey, new TextEncoder().encode(signingInput)));
+    const token = signingInput + "." + encodeBytes(signature);
+    expect(publicJwk.kty).toBe("OKP");
+    const { db } = statementDb(() => { throw new Error("D1 must not be queried when a valid user-realm token targets an owner route"); });
     const ownerReadAndControlSurfaces = [
       "/api/v1/owner/approvals",
       "/api/v1/owner/control-plane/overview",
@@ -94,7 +102,7 @@ describe("P0 API contracts and mobile boundary", () => {
     for (const path of ownerReadAndControlSurfaces) {
       const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test" + path, {
         method: "GET", headers: { Authorization: "Bearer " + token },
-      }), fakeEnv(db));
+      }), fakeEnv(db, { USER_JWT_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "user-realm-test-key", alg: "EdDSA", use: "sig" }] }) }));
       expect(response?.status, path).toBe(401);
       expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
     }
