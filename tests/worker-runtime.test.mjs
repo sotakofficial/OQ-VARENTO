@@ -2306,3 +2306,56 @@ test("owner global navigation exposes the protected tool catalog page", async ()
   const source = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
   assert.ok(source.includes('<a href="/owner/tools">الأدوات والاتصالات</a>'));
 });
+
+
+test("ordinary user session tokens are denied by every legacy owner read API on Staging and Production", async () => {
+  const paths = [
+    "/api/owner/summary",
+    "/api/owner/runtime-controls",
+    "/api/owner/jobs",
+    "/api/owner/agents",
+    "/api/owner/tasks",
+    "/api/owner/approvals",
+    "/api/owner/wallet",
+    "/api/owner/audit",
+    "/api/owner/managers",
+    "/api/owner/projects",
+    "/api/owner/environments",
+    "/api/owner/manager-access",
+    "/api/owner/workspaces",
+  ];
+  for (const [name, worker, ownerCookie] of [
+    ["staging", stagingWorker, "__Host-oqv_stage_session"],
+    ["production", productionWorker, "__Host-oqv_prod_session"],
+  ]) {
+    for (const path of paths) {
+      const queries = [];
+      const env = {
+        DB: {
+          prepare(sql) {
+            queries.push(sql);
+            const statement = {
+              bind() { return statement; },
+              async first() { return null; },
+              async all() { throw new Error("owner data query must not execute for an ordinary user token: " + sql); },
+              async run() { throw new Error("owner write must not execute for an ordinary user token: " + sql); },
+            };
+            return statement;
+          },
+        },
+      };
+      const request = new Request("https://example.test" + path, {
+        method: "GET",
+        headers: {
+          Origin: "https://example.test",
+          Cookie: ownerCookie + "=" + testUserToken + "; __Host-oqv_user_session=" + testUserToken,
+        },
+      });
+      const response = await worker.fetch(request, env, {});
+      assert.equal(response.status, 401, name + " " + path);
+      assert.ok(queries.length > 0, name + " " + path + ": expected owner-session lookup");
+      assert.ok(queries.every(sql => sql.includes("FROM auth_sessions") && sql.includes("m.role='owner'")),
+        name + " " + path + ": attempted non-auth owner data query: " + queries.join(" | "));
+    }
+  }
+});
