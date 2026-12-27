@@ -122,7 +122,7 @@ describe("OQ VARENTO indexing policy", () => {
 
     const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(match?.[1]).toBeTruthy();
-    const schema = JSON.parse(match![1]!) as { "@type": string; publisher: { "@type": string }; about: { "@type": string }; hasPart: { "@type": string } };
+    const schema = JSON.parse(match![1]!) as { "@type": string; publisher: { "@type": string; logo: string }; about: { "@type": string; image: string }; hasPart: { "@type": string } };
     expect(schema["@type"]).toBe("WebSite");
     expect(schema.publisher["@type"]).toBe("Organization");
     expect(schema.about["@type"]).toBe("SoftwareApplication");
