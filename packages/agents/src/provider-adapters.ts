@@ -63,6 +63,13 @@ export function assertRouterScope(scope: RouterScope): void {
   }
 }
 
+/**
+ * Builds an adapter from caller-supplied configuration. `connectionVerified` is an
+ * attestation from the integration layer, not a network probe performed here.
+ * Supplying an invoke callback does not by itself prove that a remote provider is
+ * reachable; sandbox/mock integrations must use createLocalSimulationAdapter so
+ * results remain explicitly marked as local_simulation / sandbox_mock.
+ */
 export function createProviderAdapter(config: ProviderAdapterConfig): ProviderAdapter {
   if (!config.id.trim() || !config.provider.trim() || !config.modelId.trim() || config.capabilities.length === 0) {
     throw new ProviderAdapterError("INVALID_PROVIDER_ADAPTER_CONFIG");
