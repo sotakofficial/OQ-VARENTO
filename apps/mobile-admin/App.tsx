@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { OQ_DESIGN_TOKENS, OQ_FONT_STACK, OQ_NATIVE_FONT_FALLBACK } from "../../packages/sdk/src/design-tokens";
 import { LiveVoiceOrb } from "./components/LiveVoiceOrb";
 import { ThinkingAccordion } from "./components/ThinkingAccordion";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
@@ -15,9 +16,9 @@ class SecureMobileStore implements MobileKeyValueStore {
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
-const uiFont = Platform.select({ web: '"IBM Plex Sans Arabic", Inter, system-ui, sans-serif', default: "System" });
-const monoFont = Platform.select({ web: '"JetBrains Mono", ui-monospace, monospace', default: "monospace" });
-const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
+const uiFont = Platform.select({ web: OQ_FONT_STACK.arabic, default: OQ_NATIVE_FONT_FALLBACK });
+const monoFont = Platform.select({ web: OQ_FONT_STACK.mono, default: "monospace" });
+const colors = { bg: OQ_DESIGN_TOKENS.background, panel: OQ_DESIGN_TOKENS.surface, gold: OQ_DESIGN_TOKENS.gold, text: OQ_DESIGN_TOKENS.text, muted: OQ_DESIGN_TOKENS.muted, line: OQ_DESIGN_TOKENS.border, red: OQ_DESIGN_TOKENS.danger, green: OQ_DESIGN_TOKENS.success };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision; };
 const initialApprovals: Approval[] = [
