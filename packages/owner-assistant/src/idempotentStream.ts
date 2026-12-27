@@ -45,7 +45,7 @@ export class IdempotentStream {
   private readonly lastSeq = new Map<string, number>();
   private readonly pending = new Map<string, Map<number, SafeOwnerStreamEvent>>();
   private readonly seen = new Set<string>();
-  private readonly onEvent?: (event: SafeOwnerStreamEvent) => void;
+  private readonly onEvent: ((event: SafeOwnerStreamEvent) => void) | undefined;
   private readonly allowCode: boolean;
   private closed: "open" | "finalized" | "aborted" = "open";
   private latestEventId: string | null = null;
