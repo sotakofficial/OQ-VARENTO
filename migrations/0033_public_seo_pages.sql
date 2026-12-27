@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS public_seo_pages (
 
 CREATE INDEX IF NOT EXISTS idx_public_seo_pages_published
 ON public_seo_pages(publication_status, visibility, indexable, path);
+
+INSERT OR IGNORE INTO schema_migrations(version,name)
+VALUES(33,'public_seo_pages');

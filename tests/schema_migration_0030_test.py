@@ -33,8 +33,10 @@ class Migration0030Tests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_billing_kill_lock_defaults_to_deny(self):
-        self.assertEqual(self.db.execute("SELECT billing_kill_lock_enabled FROM agent_runtime_controls ORDER BY tenant_id").fetchall(), [(1,), (1,)])
+    def test_billing_columns_are_not_added_by_security_migration(self):
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(agent_runtime_controls)")}
+        self.assertNotIn("billing_kill_lock_enabled", columns)
+        self.assertNotIn("billing_lock_reason", columns)
 
     def test_auth_surfaces_have_separate_issuer_and_audience(self):
         self.db.execute("INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,created_by) VALUES ('owner','t1','owner','https://issuer.example/owner','oq-owner','u1')")

@@ -2,12 +2,6 @@
 -- D1/SQLite migration 0030. Additive only; do not introduce a parallel PostgreSQL database.
 -- Cryptographic signing keys remain in the Worker secret manager; D1 stores signatures and evidence only.
 
-ALTER TABLE agent_runtime_controls
-  ADD COLUMN billing_kill_lock_enabled INTEGER NOT NULL DEFAULT 1
-  CHECK (billing_kill_lock_enabled IN (0,1));
-ALTER TABLE agent_runtime_controls
-  ADD COLUMN billing_lock_reason TEXT NOT NULL DEFAULT 'default_deny';
-
 CREATE TABLE IF NOT EXISTS auth_trust_policies (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

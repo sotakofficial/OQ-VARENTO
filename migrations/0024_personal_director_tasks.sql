@@ -25,3 +25,6 @@ CREATE TABLE IF NOT EXISTS user_personal_task_events (
 );
 CREATE INDEX IF NOT EXISTS idx_user_personal_task_events_owner
   ON user_personal_task_events(tenant_id,user_id,task_id,created_at DESC);
+
+INSERT OR IGNORE INTO schema_migrations(version,name)
+VALUES(24,'personal_director_tasks');

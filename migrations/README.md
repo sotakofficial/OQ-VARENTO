@@ -87,3 +87,10 @@ Production and staging are separate databases. Never copy credentials, sessions,
 
 
 - 0030_security_trust_financial_signed_approvals.sql: adds separate owner/personal issuer-audience trust policies, a default-locked billing kill-lock, the EMP-023 least-privilege security role catalog entry, and exact-scope signed repository approvals. Applied to Staging D1 on 2026-12-26 after CI run #51989053886 passed. Read-back confirms schema version 30 and the expected objects/default lock. Production remains unchanged. Runtime enforcement and route handlers are not yet complete; see docs/PHASE_5_SECURITY_FINANCIAL_EXECUTION_CONTROLS.md.
+
+
+## 2026-12-27 — Migration 21–33 safety repair review
+
+A dedicated review branch corrects the 0024/0025/0033 ledger entries, makes the 0025 column preflight conditional, adds project scope to employee memories/events, removes duplicate 0032 memory triggers, and removes billing-policy/column writes from the 0030/0032 application path. See `docs/D1-MIGRATIONS-21-33-REPAIR.md`.
+
+The Production state-20 test fixture is schema-only (no live data). The migration chain is dry-run against that exact schema plus synthetic test records. A full data export was intentionally not started because D1 export locks the source database and requires D1 Write permission; Production remains untouched. The branch is not a Production migration approval.
