@@ -47,15 +47,15 @@ export function ThinkingAccordion({ steps, references = [], onOpenReference }: T
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: "#111827", borderColor: "#293449", borderWidth: 1, borderRadius: 12, padding: 12, marginVertical: 8 },
+  panel: { backgroundColor: "transparent", borderColor: "#1B2433", borderWidth: 1, borderRadius: 10, padding: 11, marginVertical: 8 },
   heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { color: "#D4AF37", fontWeight: "900", fontSize: 14 },
-  toggle: { color: "#F5F1E8", fontWeight: "800" },
+  title: { color: "#AEB8C8", fontWeight: "700", fontSize: 13 },
+  toggle: { color: "#9CA8BA", fontWeight: "600", fontSize: 11 },
   step: { borderTopColor: "#293449", borderTopWidth: 1, paddingVertical: 9 },
   stepTitle: { color: "#F5F1E8", fontWeight: "800" },
   status: { color: "#91D6A9", fontSize: 10, marginTop: 3, textTransform: "uppercase" },
   summary: { color: "#AEB8C8", fontSize: 12, marginTop: 5, lineHeight: 18 },
-  section: { color: "#D4AF37", fontWeight: "900", marginTop: 10, marginBottom: 5 },
+  section: { color: "#AEB8C8", fontWeight: "700", marginTop: 10, marginBottom: 5 },
   reference: { paddingVertical: 7, borderTopColor: "#293449", borderTopWidth: 1 },
   referenceText: { color: "#F5F1E8", fontSize: 12 },
   referenceHint: { color: "#91D6A9", fontSize: 10, marginTop: 2 },
