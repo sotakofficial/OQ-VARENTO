@@ -80,7 +80,7 @@ export default function App() {
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST", credentials: "include", cache: "no-store",
-        headers: { "Content-Type": "application/json", Origin: window.location.origin },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim().toLowerCase(), password })
       });
       const data = await response.json() as { accessToken?: string; issuer?: string; audience?: string; error?: string };
