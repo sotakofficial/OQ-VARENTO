@@ -358,6 +358,22 @@ test('user and owner login surfaces render on both Staging and Production', asyn
   }
 });
 
+async function configureTestJwtSigner(env, surface) {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  );
+  const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const kid = 'runtime-test-' + surface;
+  Object.assign(privateJwk, { kid, alg: 'ES256', use: 'sig', key_ops: ['sign'] });
+  Object.assign(publicJwk, { kid, alg: 'ES256', use: 'sig', key_ops: ['verify'] });
+  const prefix = surface === 'owner' ? 'OWNER' : 'USER';
+  env[prefix + '_JWT_PRIVATE_JWK'] = JSON.stringify(privateJwk);
+  env[prefix + '_JWT_PUBLIC_JWKS'] = JSON.stringify({ keys: [publicJwk] });
+}
+
 test('valid owner and user credentials establish separate secure sessions on both Workers', async () => {
   for (const [name, worker, ownerCookie] of [
     ['staging', stagingWorker, '__Host-oqv_stage_session'],
@@ -368,8 +384,7 @@ test('valid owner and user credentials establish separate secure sessions on bot
       ['/api/user/auth/login', '__Host-oqv_user_session'],
     ]) {
       const env = mockAuthEnv();
-      env.OWNER_JWT_HS256_SECRET = 'owner-test-signing-secret-'.repeat(2);
-      env.USER_JWT_HS256_SECRET = 'user-test-signing-secret-'.repeat(2);
+      await configureTestJwtSigner(env, path === '/api/auth/login' ? 'owner' : 'user');
       const response = await worker.fetch(new Request('https://example.test' + path, {
         method: 'POST',
         headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
@@ -393,6 +408,28 @@ test('valid owner and user credentials establish separate secure sessions on bot
       assert.match(cookie, /Secure/);
       assert.match(cookie, /SameSite=Strict/);
     }
+  }
+});
+
+test('owner and user login fail closed when ES256 signing configuration is missing or malformed', async () => {
+  for (const [path, surface] of [['/api/auth/login', 'OWNER'], ['/api/user/auth/login', 'USER']]) {
+    const missing = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
+    }), mockAuthEnv(), {});
+    assert.equal(missing.status, 503, path + ': missing signer must fail closed');
+
+    const malformedEnv = mockAuthEnv();
+    malformedEnv[surface + '_JWT_PRIVATE_JWK'] = '{';
+    malformedEnv[surface + '_JWT_PUBLIC_JWKS'] = '{"keys":[]}';
+    const malformed = await stagingWorker.fetch(new Request('https://example.test' + path, {
+      method: 'POST',
+      headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
+    }), malformedEnv, {});
+    assert.equal(malformed.status, 503, path + ': malformed signer must fail closed');
+    assert.equal(malformed.headers.get('set-cookie'), null);
   }
 });
 
