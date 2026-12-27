@@ -39,4 +39,4 @@ CREATE TABLE IF NOT EXISTS user_personal_memory_events (
 );
 CREATE INDEX IF NOT EXISTS idx_user_personal_memory_events_owner
   ON user_personal_memory_events(tenant_id,user_id,created_at DESC);
-INSERT INTO schema_migrations(version,name) VALUES(28,'personal_director_opt_in_memory');
+INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(28,'personal_director_opt_in_memory');
