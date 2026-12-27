@@ -1,7 +1,10 @@
-import type {
-  ChannelGateAuditEvent,
-  ChannelReviewerPrincipal,
-  ChannelTripleScope
+import {
+  executeGatedChannelAction,
+  type ChannelActionExecutor,
+  type ChannelGateAuditEvent,
+  type ChannelReviewerPrincipal,
+  type ChannelTripleScope,
+  type GatedActionRequest
 } from "./passHoldGate";
 
 interface D1StatementLike {
@@ -56,4 +59,18 @@ export function createD1ChannelGateSecurity(db: D1DatabaseLike) {
   };
 
   return Object.freeze({ verifyReviewer, writeAudit });
+}
+
+/**
+ * Preferred server entry point: it wires authoritative D1 session verification
+ * and durable audit persistence itself. The caller must derive reviewers from
+ * two separately validated owner-session principals, not client JSON.
+ */
+export async function executeServerGatedChannelAction<TPayload, TResult>(
+  db: D1DatabaseLike,
+  request: Omit<GatedActionRequest<TPayload>, "verifyReviewer" | "writeAudit">,
+  execute: ChannelActionExecutor<TPayload, TResult>
+) {
+  const security = createD1ChannelGateSecurity(db);
+  return executeGatedChannelAction({ ...request, ...security }, execute);
 }

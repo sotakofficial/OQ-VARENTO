@@ -158,6 +158,11 @@ describe("P1-1 Pass/Hold channel gate", () => {
         scope,
         payload: { title: "Approved content" },
         gate: completeGate(),
+        reviewers: {
+          primary: { user_id: "reviewer-primary", tenant_id: "tenant-a", auth_session_id: "session-primary" },
+          secondary: { user_id: "reviewer-independent", tenant_id: "tenant-a", auth_session_id: "session-secondary" }
+        },
+        verifyReviewer: vi.fn(async () => true),
         writeAudit: audit
       });
       expect(result.gate_status).toBe("PASS");
