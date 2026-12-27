@@ -55,6 +55,13 @@ button { cursor: pointer; }
 .thinking summary { cursor: pointer; color: #AEB8C8; font-size: 12px; }
 .thinking p { margin-bottom: 0; }
 .run-row { align-items: center; }
+.director-surface { max-width: 900px; }
+.director-message { max-width: 720px; background: #111827; border: 1px solid #1B2433; border-radius: 15px; padding: 14px; margin-bottom: 14px; }
+.director-message p { margin-bottom: 0; }
+.director-composer { display: flex; gap: 8px; border: 1px solid #293449; border-radius: 13px; padding: 7px; background: #080D17; }
+.director-composer input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #F5F1E8; padding: 9px; }
+.director-composer .primary { width: auto; margin: 0; white-space: nowrap; }
+.proposal-card { border-top: 1px solid #1B2433; margin-top: 15px; padding-top: 12px; }
 .step-up-row { display: flex; gap: 8px; max-width: 440px; }
 .step-up-row input { flex: 1; min-width: 0; background: #080D17; color: #F5F1E8; border: 1px solid #293449; border-radius: 9px; padding: 10px; }
 .warning { color: #E5C36A; font-size: 11px; line-height: 1.8; }
