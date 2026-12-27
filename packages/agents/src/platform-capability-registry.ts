@@ -19,7 +19,7 @@ export interface PlatformCapabilityDefinition {
   readonly label: string;
   readonly domain: "engineering" | "browser" | "design" | "growth" | "commerce" | "media" | "finance";
   readonly state: PlatformCapabilityState;
-  readonly adapter: "none";
+  readonly adapter: string | null;
   readonly requiresOwnerApproval: boolean;
   readonly requiresFourEyes: boolean;
   readonly externalSideEffect: boolean;
@@ -58,7 +58,7 @@ export function decidePlatformCapability(id: string, context: CapabilityExecutio
   if (capability.state === "locked") return { allowed: false, code: "CAPABILITY_LOCKED" };
   if (capability.requiresOwnerApproval && !context.ownerApproved) return { allowed: false, code: "OWNER_APPROVAL_REQUIRED" };
   if (capability.requiresFourEyes && context.independentApprovalCount < 2) return { allowed: false, code: "FOUR_EYES_REQUIRED" };
-  if (capability.adapter === "none" || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
+  if (!capability.adapter || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
   return { allowed: true, mode: capability.state };
 }
 
