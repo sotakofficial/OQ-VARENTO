@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
+// @ts-expect-error The staging Worker entrypoint is JavaScript and intentionally has no declaration bundle.
 import { issueMobileAccessToken } from "../../cloudflare/worker-staging.js";
 
 const decodeBytes = (part: string) => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - part.length % 4) % 4)), (c) => c.charCodeAt(0));
@@ -36,8 +37,8 @@ describe("Staging asymmetric mobile JWT issuer", () => {
       const owner = await keyMaterial("owner-stage-k1");
       const user = await keyMaterial("user-stage-k1");
       const token = await issueMobileAccessToken(makeEnv(owner, user), "owner-1", "oqv-stage-primary", "session-owner-1", "owner");
-      expect(await verifyIssued(token.accessToken, owner.publicJwk, "oq-owner-auth", "oq-owner-apps")).toBe(true);
-      expect(await verifyIssued(token.accessToken, user.publicJwk, "oq-owner-auth", "oq-owner-apps")).toBe(false);
+      expect(await verifyIssued(token.accessToken, owner.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-owner-auth", "oq-owner-apps")).toBe(true);
+      expect(await verifyIssued(token.accessToken, user.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-owner-auth", "oq-owner-apps")).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 
@@ -47,8 +48,8 @@ describe("Staging asymmetric mobile JWT issuer", () => {
       const owner = await keyMaterial("owner-stage-k1");
       const user = await keyMaterial("user-stage-k1");
       const token = await issueMobileAccessToken(makeEnv(owner, user), "user-1", "tenant-user-1", "session-user-1", "user");
-      expect(await verifyIssued(token.accessToken, user.publicJwk, "oq-user-auth", "oq-user-apps")).toBe(true);
-      expect(await verifyIssued(token.accessToken, owner.publicJwk, "oq-user-auth", "oq-user-apps")).toBe(false);
+      expect(await verifyIssued(token.accessToken, user.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-user-auth", "oq-user-apps")).toBe(true);
+      expect(await verifyIssued(token.accessToken, owner.publicJwk as unknown as JsonWebKey & { kid: string }, "oq-user-auth", "oq-user-apps")).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 
