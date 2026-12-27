@@ -84,5 +84,60 @@ describe("P0 triple-memory D1 isolation", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+
+  it("rejects each missing required scope key before any storage operation", async () => {
+    const { guard, statements } = createHarness();
+    const incompleteScopes = [
+      { projectId: "project-a", employeeId: "employee-a" },
+      { tenantId: "tenant-a", employeeId: "employee-a" },
+      { tenantId: "tenant-a", projectId: "project-a" }
+    ];
+    for (const incomplete of incompleteScopes) {
+      await expect(guard.read(incomplete as MemoryScope, "EPISODIC", "decision-1"))
+        .rejects.toMatchObject({ code: "INVALID_MEMORY_SCOPE" });
+      await expect(guard.export(incomplete as MemoryScope))
+        .rejects.toMatchObject({ code: "INVALID_MEMORY_SCOPE" });
+      await expect(guard.delete(incomplete as MemoryScope, "EPISODIC"))
+        .rejects.toMatchObject({ code: "INVALID_MEMORY_SCOPE" });
+    }
+    expect(statements).toHaveLength(0);
+  });
+
+  it("binds every tenant, project, and employee variant independently for read, export, and delete", async () => {
+    const { guard, statements } = createHarness();
+    const foreignScopes: MemoryScope[] = [
+      { ...scope, tenantId: "tenant-b" },
+      { ...scope, projectId: "project-b" },
+      { ...scope, employeeId: "employee-b" }
+    ];
+    for (const foreign of foreignScopes) {
+      await guard.read(foreign, "EPISODIC", "decision-1");
+      await guard.export(foreign);
+      await guard.delete(foreign, "EPISODIC", "decision-1");
+    }
+    expect(statements).toHaveLength(9);
+    for (let i = 0; i < foreignScopes.length; i++) {
+      const expected = [foreignScopes[i]!.tenantId, foreignScopes[i]!.projectId, foreignScopes[i]!.employeeId];
+      for (const statement of statements.slice(i * 3, i * 3 + 3)) {
+        expect(statement.sql).toMatch(/tenant_id = \? AND project_id = \? AND employee_agent_id = \?/);
+        expect(statement.values.slice(0, 3)).toEqual(expected);
+      }
+    }
+  });
+
+  it("records project_id in the delete-all event INSERT with matching placeholder bindings", async () => {
+    const { guard, statements } = createHarness();
+    vi.stubGlobal("crypto", webcrypto);
+    try {
+      await guard.delete(scope, "EPISODIC");
+      const event = statements.find(statement => statement.sql.includes("INSERT INTO employee_memory_events"));
+      expect(event).toBeDefined();
+      expect(event!.sql).toContain("tenant_id, project_id, employee_agent_id");
+      expect(event!.values.slice(1, 4)).toEqual(["tenant-a", "project-a", "employee-a"]);
+      expect(event!.sql.split("?").length - 1).toBe(event!.values.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   });
 });
