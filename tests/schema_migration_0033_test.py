@@ -2,6 +2,7 @@ import sqlite3
 from pathlib import Path
 
 connection = sqlite3.connect(":memory:")
+connection.execute("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL)")
 migration = Path("migrations/0033_public_seo_pages.sql").read_text(encoding="utf-8")
 connection.executescript(migration)
 
@@ -29,4 +30,5 @@ for path in ("/admin", "/owner/secret", "/api/private", "/app/private"):
         continue
     raise AssertionError(f"Private path unexpectedly accepted: {path}")
 
-print("P2 public SEO migration checks passed.")
+assert connection.execute("SELECT name FROM schema_migrations WHERE version=33").fetchone() == ("public_seo_pages",)
+print("P2 public SEO migration and ledger checks passed.")
