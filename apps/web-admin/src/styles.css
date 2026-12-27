@@ -73,3 +73,10 @@ button { cursor: pointer; }
 .warning { color: #E5C36A; font-size: 11px; line-height: 1.8; }
 .admin-footer { color: #657184; text-align: center; font-size: 10px; padding: 18px; }
 @media (max-width: 760px) { .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .two-col { grid-template-columns: 1fr; } .page-title h1 { font-size: 20px; } .admin-header { padding: 14px; } }
+
+
+.staff-drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: flex-start; background: rgba(0,0,0,.68); backdrop-filter: blur(5px); }
+.staff-drawer { width: min(620px, 94vw); height: 100dvh; overflow: auto; padding: 20px; background: #070A12; border-left: 1px solid #293449; box-shadow: 18px 0 55px rgba(0,0,0,.35); }
+.staff-drawer-head { position: sticky; top: -20px; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 0; margin-bottom: 10px; background: rgba(7,10,18,.96); border-bottom: 1px solid #1B2433; }
+.staff-drawer-head h2 { margin: 0 0 5px; font-size: 17px; }
+.staff-drawer .employee-grid { grid-template-columns: 1fr; }
