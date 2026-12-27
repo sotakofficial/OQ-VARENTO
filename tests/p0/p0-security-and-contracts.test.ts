@@ -75,14 +75,14 @@ describe("P0 API contracts and mobile boundary", () => {
 
   it("rejects a user-realm JWT on an owner route before touching D1", async () => {
     const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-    const token = [encode({ alg: "HS256", typ: "JWT" }), encode({
+    const token = [encode({ alg: "RS256", typ: "JWT", kid: "owner-test-key" }), encode({
       iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
       sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
     }), "AA"].join(".");
     const { db } = statementDb((sql) => { if (sql.includes("system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) }; throw new Error("D1 must not be queried for a wrong issuer"); });
     const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/owner/kill-switch", {
       method: "GET", headers: { Authorization: "Bearer " + token },
-    }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
+    }), fakeEnv(db));
     expect(response?.status).toBe(401);
     expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
   });
