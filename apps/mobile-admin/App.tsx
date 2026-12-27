@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore, createFetchTransport } from "../../packages/sdk/src/mobile-auth-client";
@@ -71,6 +71,18 @@ export default function App() {
   const safeEvents = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const safeRuns = useMemo(() => (overview?.runs || []).map(toSafeWorkspaceRun).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const pendingCount = useMemo(() => approvals.filter((item) => item.status === "pending").length, [approvals]);
+  const seenRiskEventIds = useRef(new Set<string>());
+  useEffect(() => {
+    if (sourceState !== "connected") return;
+    const unseenCritical = safeEvents.filter((event) => event.severity === "critical" && !seenRiskEventIds.current.has(event.id));
+    if (!unseenCritical.length) return;
+    for (const event of unseenCritical) seenRiskEventIds.current.add(event.id);
+    setMessages((items) => [...items, {
+      id: "risk-alert-" + unseenCritical.map((event) => event.id).join("-"),
+      role: "assistant",
+      text: "تنبيه أمني جديد من سجل الخادم: " + unseenCritical.map((event) => event.eventType).join("، ") + ". تمت إحالته للمدير التنفيذي للمراجعة فقط؛ لم يحدث عزل أو إيقاف تلقائي."
+    }]);
+  }, [safeEvents, sourceState]);
 
   async function loadControlPlane() {
     if (!apiConfig) { setSourceState("missing_credential"); return; }
