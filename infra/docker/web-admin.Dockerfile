@@ -8,6 +8,7 @@ COPY apps/mobile-admin/ ./apps/mobile-admin/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/owner-assistant/ ./packages/owner-assistant/
 COPY packages/security/ ./packages/security/
+COPY packages/agents/ ./packages/agents/
 WORKDIR /app/apps/mobile-admin
 RUN npx expo export --platform web --output-dir /out
 FROM nginx:1.27-alpine
