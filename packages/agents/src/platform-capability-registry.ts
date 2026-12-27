@@ -1,4 +1,4 @@
-export type PlatformCapabilityState = "sandbox_mock" | "contract_only" | "locked";
+export type PlatformCapabilityState = "sandbox_mock" | "contract_only" | "connected" | "locked";
 export type PlatformCapabilityId =
   | "code.develop"
   | "code.test"
@@ -49,17 +49,22 @@ export interface CapabilityExecutionContext {
 }
 
 export type CapabilityDecision =
-  | { readonly allowed: true; readonly mode: "sandbox_mock" | "contract_only" }
-  | { readonly allowed: false; readonly code: "CAPABILITY_UNKNOWN" | "CAPABILITY_LOCKED" | "ADAPTER_NOT_CONNECTED" | "OWNER_APPROVAL_REQUIRED" | "FOUR_EYES_REQUIRED" };
+  | { readonly allowed: true; readonly mode: "connected" }
+  | { readonly allowed: false; readonly code: "CAPABILITY_UNKNOWN" | "CAPABILITY_LOCKED" | "CAPABILITY_NOT_CONNECTED" | "ADAPTER_NOT_CONNECTED" | "OWNER_APPROVAL_REQUIRED" | "FOUR_EYES_REQUIRED" };
+
+export function evaluateCapabilityDefinition(capability: PlatformCapabilityDefinition, context: CapabilityExecutionContext): CapabilityDecision {
+  if (capability.state === "locked") return { allowed: false, code: "CAPABILITY_LOCKED" };
+  if (capability.requiresOwnerApproval && !context.ownerApproved) return { allowed: false, code: "OWNER_APPROVAL_REQUIRED" };
+  if (capability.requiresFourEyes && context.independentApprovalCount < 2) return { allowed: false, code: "FOUR_EYES_REQUIRED" };
+  if (capability.state !== "connected") return { allowed: false, code: "CAPABILITY_NOT_CONNECTED" };
+  if (!capability.adapter || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
+  return { allowed: true, mode: "connected" };
+}
 
 export function decidePlatformCapability(id: string, context: CapabilityExecutionContext): CapabilityDecision {
   const capability = PLATFORM_CAPABILITY_REGISTRY.find((item) => item.id === id);
   if (!capability) return { allowed: false, code: "CAPABILITY_UNKNOWN" };
-  if (capability.state === "locked") return { allowed: false, code: "CAPABILITY_LOCKED" };
-  if (capability.requiresOwnerApproval && !context.ownerApproved) return { allowed: false, code: "OWNER_APPROVAL_REQUIRED" };
-  if (capability.requiresFourEyes && context.independentApprovalCount < 2) return { allowed: false, code: "FOUR_EYES_REQUIRED" };
-  if (!capability.adapter || !context.adapterConnected) return { allowed: false, code: "ADAPTER_NOT_CONNECTED" };
-  return { allowed: true, mode: capability.state };
+  return evaluateCapabilityDefinition(capability, context);
 }
 
 export function createCapabilityProposal(id: string): { readonly capabilityId: string; readonly status: "proposal_only"; readonly grantsChanged: false; readonly executionStarted: false } {
