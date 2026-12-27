@@ -125,8 +125,11 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
   }
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) || claims.iat! > now + 60 || claims.exp! <= now || claims.exp! - claims.iat! > 3600 ||
-      (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || (claims.nbf as number) > now))) {
+      (claims.nbf !== undefined && !Number.isInteger(claims.nbf))) {
     throw new P0PolicyError("jwt_time_invalid", "JWT is expired or outside the permitted token age.", 401);
+  }
+  if (claims.nbf !== undefined && (claims.nbf as number) > now) {
+    throw new P0PolicyError("jwt_not_yet_valid", "JWT is not valid before its not-before (nbf) time.", 401);
   }
   if (!claims.sub || !claims.tenant_id || !claims.sid || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sub) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.tenant_id) || !/^[A-Za-z0-9_-]{1,128}$/.test(claims.sid)) {
     throw new P0PolicyError("jwt_scope_missing", "JWT subject, tenant and session identifiers are required.", 401);
