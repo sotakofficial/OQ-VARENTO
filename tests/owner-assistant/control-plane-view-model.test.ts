@@ -45,12 +45,17 @@ describe("owner control-plane safe view models", () => {
     expect(checkRegistryIntegrity(
       Array.from({ length: 22 }, (_, index) => "EMP-" + String(index + 1).padStart(3, "0")),
       ["SEC-DLP-001", "SEC-COMPLIANCE-001", "SEC-REDTEAM-001", "SEC-ESCALATION-001", "SEC-HONEYPOT-001"]
-    ).issues).toContain("EMPLOYEE_COUNT_MISMATCH");
+    ).issues).toContain("EMPLOYEE_COUNT_BELOW_BASELINE");
     const healthy = checkRegistryIntegrity(
       Array.from({ length: 23 }, (_, index) => "EMP-" + String(index + 1).padStart(3, "0")),
       ["SEC-DLP-001", "SEC-COMPLIANCE-001", "SEC-REDTEAM-001", "SEC-ESCALATION-001", "SEC-HONEYPOT-001"]
     );
     expect(healthy.state).toBe("healthy");
+    const expanded = checkRegistryIntegrity(
+      [...Array.from({ length: 23 }, (_, index) => "EMP-" + String(index + 1).padStart(3, "0")), "EMP-024"],
+      ["SEC-DLP-001", "SEC-COMPLIANCE-001", "SEC-REDTEAM-001", "SEC-ESCALATION-001", "SEC-HONEYPOT-001", "SEC-NEW-001"]
+    );
+    expect(expanded.state).toBe("healthy");
     const collision = checkRegistryIntegrity(["EMP-001", "EMP-023"], ["EMP-023", "SEC-2", "SEC-3", "SEC-4", "SEC-5"]);
     expect(collision.issues).toContain("EMPLOYEE_PROTECTION_ID_COLLISION");
   });
