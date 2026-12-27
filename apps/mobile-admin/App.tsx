@@ -86,7 +86,7 @@ export default function App() {
           { id: "plan", label: "تجهيز خطة قابلة للمراجعة", status: "completed", summary: "لا يتم تشغيل أدوات أو مهام خارجية في وضع Sandbox." },
           { id: "approval", label: "مراجعة المالك قبل التنفيذ", status: "queued", summary: "أي إجراء مؤثر يحتاج موافقة منفصلة وصريحة." }
         ]} />
-        {messages.map((item, index) => <Text key={index} style={styles.chat}>{item}</Text>)}
+        {messages.map((item, index) => <View key={index} style={[styles.messageBubble, index % 2 === 1 && styles.ownerBubble]}><Text style={styles.chat}>{item}</Text></View>)}
         
         <Pressable style={styles.employeeToggle} onPress={() => setEmployeesExpanded((value) => !value)}><Text style={styles.employeeToggleText}>فريق العمل · {employees.length} موظفًا</Text><Text style={styles.meta}>{employeesExpanded ? "إخفاء" : "عرض القائمة"}</Text></Pressable>
         {employeesExpanded && employees.map((employee) => <View key={employee.code} style={styles.row}><Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text><Text style={styles.status}>{employee.status}</Text></View>)}
@@ -140,7 +140,9 @@ const styles = StyleSheet.create({
   buttonText: { color: colors.bg, fontWeight: "900", fontFamily: uiFont },
   secondary: { borderColor: colors.gold, borderWidth: 1, borderRadius: 9, padding: 11, alignItems: "center", marginTop: 8 },
   secondaryText: { color: colors.gold, fontWeight: "800" },
-  chat: { backgroundColor: "#111827", color: colors.text, padding: 12, borderRadius: 14, marginBottom: 8, lineHeight: 22, fontFamily: uiFont },
+  messageBubble: { alignSelf: "flex-start", maxWidth: "92%", backgroundColor: "#111827", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 9 },
+  ownerBubble: { alignSelf: "flex-end", backgroundColor: "#182131" },
+  chat: { color: colors.text, lineHeight: 23, fontSize: 14, fontFamily: uiFont },
   row: { paddingVertical: 9, borderBottomColor: colors.line, borderBottomWidth: 1 },
   itemTitle: { color: colors.text, fontWeight: "800", fontFamily: uiFont },
   status: { color: colors.green, fontSize: 11, marginTop: 5 },
