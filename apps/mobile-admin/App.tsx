@@ -1,11 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Platform } from "react-native";
-import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { MobileAuthClient, type MobileKeyValueStore, createFetchTransport } from "../../packages/sdk/src/mobile-auth-client";
+import { OWNER_API } from "../../packages/sdk/src/api-contracts";
 import { OQ_DESIGN_TOKENS, OQ_FONT_STACK, OQ_NATIVE_FONT_FALLBACK } from "../../packages/sdk/src/design-tokens";
 import { LiveVoiceOrb } from "./components/LiveVoiceOrb";
 import { ThinkingAccordion } from "./components/ThinkingAccordion";
+import { StaffRiskRadar } from "./components/StaffRiskRadar";
+import { WorkspaceExecutionStage } from "./components/WorkspaceExecutionStage";
+import { CapabilityToolManager } from "./components/CapabilityToolManager";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../packages/owner-assistant/src/control-plane-view-model";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -15,153 +20,279 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
+
+const runtimeEnv = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const API_BASE_URL = runtimeEnv?.EXPO_PUBLIC_API_BASE_URL || "";
+const apiConfig = (() => {
+  if (!API_BASE_URL) return null;
+  try {
+    const transport = createFetchTransport(API_BASE_URL);
+    return { transport, apiOrigin: new URL(API_BASE_URL).origin };
+  } catch { return null; }
+})();
+const auth = new MobileAuthClient({
+  role: "owner",
+  storage: new SecureMobileStore(),
+  ...(apiConfig ? { transport: apiConfig.transport, apiOrigin: apiConfig.apiOrigin } : {})
+});
 const uiFont = Platform.select({ web: OQ_FONT_STACK.arabic, default: OQ_NATIVE_FONT_FALLBACK });
 const monoFont = Platform.select({ web: OQ_FONT_STACK.mono, default: "monospace" });
-const colors = { bg: OQ_DESIGN_TOKENS.background, panel: OQ_DESIGN_TOKENS.surface, gold: OQ_DESIGN_TOKENS.gold, text: OQ_DESIGN_TOKENS.text, muted: OQ_DESIGN_TOKENS.muted, line: OQ_DESIGN_TOKENS.border, red: OQ_DESIGN_TOKENS.danger, green: OQ_DESIGN_TOKENS.success };
-type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
-type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision; };
-const initialApprovals: Approval[] = [
-  { id: "APR-701", title: "اعتماد رقعة عزل الجلسات", commit_sha: "a7d8c92f41a6e90b", expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), status: "PENDING" },
-  { id: "APR-702", title: "تحديث سياسة حماية القنوات", commit_sha: "b2e4a10c7d5f8831", expires_at: new Date(Date.now() - 60 * 1000).toISOString(), status: "PENDING" }
-];
-const employees = EMPLOYEE_REGISTRY;
+const colors = { bg: OQ_DESIGN_TOKENS.background, panel: OQ_DESIGN_TOKENS.surface, gold: OQ_DESIGN_TOKENS.gold, text: OQ_DESIGN_TOKENS.text, muted: OQ_DESIGN_TOKENS.muted, line: OQ_DESIGN_TOKENS.borderQuiet, red: OQ_DESIGN_TOKENS.danger, green: OQ_DESIGN_TOKENS.success };
+
+type MainTab = "director" | "workspace" | "radar" | "controls";
+type ControlTab = "capabilities" | "approvals" | "security";
+type SourceState = "connected" | "sandbox_mock" | "missing_credential";
+type Approval = { id: string; action_type: string; resource_type: string; resource_id: string | null; status: string; created_at: string; decided_at: string | null };
+type OwnerOverview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: unknown[]; evidenceSha256State: "not_attached"; sideEffects: false };
+type SecurityScan = { status: string; generatedAt: string; findings: Array<{ code: string; severity: string; count?: number; active?: number }> };
+type KillState = { active: boolean; reason?: string; activatedAt?: string | null; updatedAt?: string };
+
 export default function App() {
-  const [tab, setTab] = useState<"director" | "approvals" | "security">("director");
-  const [command, setCommand] = useState("");
-  const [messages, setMessages] = useState(["مدير المالك التنفيذي جاهز. كل توزيع مهام هنا محاكاة ولا يطلق موظفين فعليين."]);
-  const [approvals, setApprovals] = useState(initialApprovals);
+  const [tab, setTab] = useState<MainTab>("director");
+  const [controlTab, setControlTab] = useState<ControlTab>("capabilities");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [sourceState, setSourceState] = useState<SourceState>("missing_credential");
+  const [overview, setOverview] = useState<OwnerOverview | null>(null);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [securityScan, setSecurityScan] = useState<SecurityScan | null>(null);
+  const [killState, setKillState] = useState<KillState | null>(null);
   const [twoFactor, setTwoFactor] = useState("");
-  const [stepUp, setStepUp] = useState(false);
-  const [killActive, setKillActive] = useState(false);
-  const [employeesExpanded, setEmployeesExpanded] = useState(false);
-  const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
-  const [patches] = useState([{ id: "SEC-001", title: "فحص عزل تخزين المستخدم والمالك", status: "SANDBOX_MOCK", finding: "لا توجد نتيجة فحص حية مرتبطة ببيئة إنتاج." }, { id: "SEC-002", title: "مراجعة صلاحية موافقات المالك", status: "BETA_STAGING", finding: "يلزم ربط ماسح الثغرات ومصدر النتائج." }]);
-  const pendingCount = useMemo(() => approvals.filter((item) => item.status === "PENDING" && Date.parse(item.expires_at) > Date.now()).length, [approvals]);
-  async function authenticateSandbox() {
-    try { await auth.establishSandboxSession("owner-mobile-demo"); setAudit((items) => ["OWNER_SANDBOX_SESSION_ESTABLISHED", ...items]); Alert.alert("جلسة محاكاة", "تم إنشاء جلسة مالك محلية. هذا ليس تحققاً حقيقياً من هوية المالك."); }
-    catch (error) { Alert.alert("تعذر", error instanceof Error ? error.message : "خطأ"); }
-  }
-  async function verifyStepUp() {
-    try { await auth.establishSandboxSession("owner-mobile-demo"); await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]); }
-    catch (error) { Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
-  }
-  async function sendCommand() {
-    if (!command.trim()) return;
-    setMessages((items) => [...items, "الأمر: " + command.trim(), "المدير التنفيذي: تم تحليل الأمر وتوزيعه تخيلياً على الموظف المناسب. لا يوجد تنفيذ خارجي في SANDBOX_MOCK."]);
-    setAudit((items) => ["WORKFORCE_COMMAND_SIMULATED", ...items]); setCommand("");
-  }
-  async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
-    const target = approvals.find((item) => item.id === id);
-    if (!target) return;
-    if (!stepUp) { Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل أي قرار."); return; }
-    if (Date.parse(target.expires_at) <= Date.now()) {
-      setApprovals((items) => items.map((item) => item.id === id ? { ...item, status: "EXPIRED" } : item));
-      setAudit((items) => ["APPROVAL_EXPIRED_REJECTED:" + id + ":" + target.commit_sha, ...items]);
-      Alert.alert("انتهت الصلاحية", "تم رفض الاعتماد لأن expires_at انتهى.");
-      return;
-    }
+  const [stepUpVerifiedUntil, setStepUpVerifiedUntil] = useState<string | null>(null);
+  const [stepUpMessage, setStepUpMessage] = useState("");
+  const [command, setCommand] = useState("");
+  const [messages, setMessages] = useState([{ id: "welcome", role: "assistant", text: "أنا المدير التنفيذي. أقدر أناقش معك الخطط وأجهّز مقترحات، لكن تنفيذ الأدوات والمهام الخارجية يظل خلف موافقاتك وضوابط الأمان." }]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const safeEvents = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
+  const safeRuns = useMemo(() => (overview?.runs || []).map(toSafeWorkspaceRun).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
+  const pendingCount = useMemo(() => approvals.filter((item) => item.status === "pending").length, [approvals]);
+
+  async function loadControlPlane() {
+    if (!apiConfig) { setSourceState("missing_credential"); return; }
+    setRefreshing(true);
     try {
-      await auth.request("POST", "/api/v1/owner/approvals/decision", { approvalId: id, decision, commit_sha: target.commit_sha, expires_at: target.expires_at });
-    } catch (error) { Alert.alert("رفض العملية", error instanceof Error ? error.message : "تعذر تنفيذ القرار."); return; }
-    setApprovals((items) => items.map((item) => item.id === id ? { ...item, status: decision } : item));
-    setAudit((items) => ["APPROVAL_DECISION_" + decision + ":" + id + ":" + target.commit_sha, ...items]);
+      const result = await auth.request<OwnerOverview>("GET", OWNER_API.controlPlaneOverview);
+      if (result.status !== "LIVE" || result.data?.sourceState !== "connected") throw new Error("OWNER_CONTROL_PLANE_NOT_VERIFIED");
+      setOverview(result.data);
+      setSourceState("connected");
+      const [approvalResult, scanResult, killResult] = await Promise.allSettled([
+        auth.request<{ approvals: Approval[] }>("GET", OWNER_API.approvals),
+        auth.request<SecurityScan>("GET", OWNER_API.securityScan),
+        auth.request<KillState>("GET", OWNER_API.killSwitch)
+      ]);
+      if (approvalResult.status === "fulfilled" && approvalResult.value.status === "LIVE") setApprovals(approvalResult.value.data.approvals || []);
+      if (scanResult.status === "fulfilled" && scanResult.value.status === "LIVE") setSecurityScan(scanResult.value.data);
+      if (killResult.status === "fulfilled" && killResult.value.status === "LIVE") setKillState(killResult.value.data);
+    } catch {
+      setSourceState("missing_credential");
+      setOverview(null);
+      setLoginError("تعذر التحقق من جلسة المالك أو من اتصال الخادم. لا توجد بيانات تشغيلية مؤكدة.");
+    } finally { setRefreshing(false); }
   }
-  async function triggerKillSwitch() {
-    if (!stepUp) { Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل تفعيل Kill Switch."); return; }
-    try { await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, reason: "owner_mobile_emergency" }); }
-    catch (error) { Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب."); return; }
-    setKillActive(true);
-    setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:queues=paused;employees=stopped;status=SANDBOX_MOCK", ...items]);
-    Alert.alert("Kill Switch — SANDBOX_MOCK", "تم تسجيل محاكاة إيقاف الطوابير والموظفين. لا يوجد اتصال بخدمات تشغيل حية.");
+
+  useEffect(() => {
+    let active = true;
+    if (!apiConfig) { setSourceState("missing_credential"); return () => { active = false; }; }
+    auth.restoreSession().then((session) => {
+      if (!active) return;
+      if (session) void loadControlPlane();
+      else setSourceState("missing_credential");
+    }).catch(() => { if (active) setSourceState("missing_credential"); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (sourceState !== "connected") return;
+    const timer = setInterval(() => { void loadControlPlane(); }, 30000);
+    return () => clearInterval(timer);
+  }, [sourceState]);
+
+  async function login() {
+    setLoginError("");
+    if (!apiConfig) { setLoginError("عنوان API غير مضبوط. يلزم EXPO_PUBLIC_API_BASE_URL عبر HTTPS قبل تسجيل الدخول."); return; }
+    setLoginBusy(true);
+    try {
+      await auth.login(email, password);
+      setPassword("");
+      await loadControlPlane();
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : "تعذر تسجيل الدخول.");
+      setSourceState("missing_credential");
+    } finally { setLoginBusy(false); }
   }
+
+  async function verifyStepUp() {
+    setStepUpMessage("");
+    try {
+      await auth.verifyStepUp({ type: "totp", code: twoFactor });
+      const session = await auth.restoreSession();
+      setStepUpVerifiedUntil(session?.stepUpVerifiedUntil || null);
+      setTwoFactor("");
+      setStepUpMessage("تم التحقق من Step-up بواسطة الخادم. هذا لا يمنح موافقة 4-Eyes ولا يفتح أي إجراء مقفول.");
+    } catch (error) {
+      setStepUpVerifiedUntil(null);
+      setStepUpMessage(error instanceof Error ? error.message : "رفض الخادم التحقق.");
+    }
+  }
+
+  function sendCommand() {
+    const value = command.trim();
+    if (!value) return;
+    setMessages((items) => [...items, { id: "owner-" + Date.now(), role: "owner", text: value }, { id: "reply-" + Date.now(), role: "assistant", text: "تم تنظيم الطلب في مسودة محلية. أستطيع اقتراح خطة وتوزيع مبدئي، لكن لم يتم تشغيل موظف أو أداة أو اتصال خارجي." }]);
+    setCommand("");
+  }
+
+  const sourceLabel = sourceState === "connected" ? "connected" : sourceState === "sandbox_mock" ? "sandbox_mock" : "missing_credential";
+  const tabs: { id: MainTab; label: string; icon: string }[] = [
+    { id: "director", label: "المدير", icon: "✦" },
+    { id: "workspace", label: "التنفيذ", icon: "▤" },
+    { id: "radar", label: "الرادار", icon: "◎" },
+    { id: "controls", label: "الضوابط", icon: "◇" }
+  ];
+
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-    <View style={styles.header}><View><Text style={styles.brand}>OQ VARENTO</Text><Text style={styles.meta}>مساحة المالك التنفيذية</Text></View><Text style={styles.modeBadge}>SANDBOX_MOCK</Text></View>
-    <ScrollView contentContainerStyle={styles.content}>
-      {tab === "director" && <View style={styles.panel}>
-        <Text style={styles.heading}>المدير التنفيذي</Text>
-        <Text style={styles.welcome}>مساحة واحدة لتوجيه العمل ومراجعته.</Text>
-        <ThinkingAccordion steps={[
-          { id: "request", label: "فهم طلب المالك", status: "completed", summary: "تم استلام الطلب في واجهة المحاكاة." },
-          { id: "plan", label: "تجهيز خطة قابلة للمراجعة", status: "completed", summary: "لا يتم تشغيل أدوات أو مهام خارجية في وضع Sandbox." },
-          { id: "approval", label: "مراجعة المالك قبل التنفيذ", status: "queued", summary: "أي إجراء مؤثر يحتاج موافقة منفصلة وصريحة." }
-        ]} />
-        {messages.map((item, index) => <View key={index} style={[styles.messageBubble, index % 2 === 1 && styles.ownerBubble]}><Text style={styles.chat}>{item}</Text></View>)}
-        
-        <Pressable style={styles.employeeToggle} onPress={() => setEmployeesExpanded((value) => !value)}><Text style={styles.employeeToggleText}>فريق العمل · {employees.length} موظفًا</Text><Text style={styles.meta}>{employeesExpanded ? "إخفاء" : "عرض القائمة"}</Text></Pressable>
-        {employeesExpanded && employees.map((employee) => <View key={employee.code} style={styles.row}><Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text><Text style={styles.status}>{employee.status}</Text></View>)}
+    <View style={styles.header}>
+      <View><Text style={styles.brand}>OQ VARENTO</Text><Text style={styles.meta}>مركز قيادة المالك</Text></View>
+      <View style={styles.headerRight}><Text style={styles.modeBadge}>{sourceLabel}</Text><Pressable onPress={() => setSettingsOpen(true)}><Text style={styles.settingsLink}>الإعدادات</Text></Pressable></View>
+    </View>
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {sourceState !== "connected" && <View style={styles.loginPanel}>
+        <Text style={styles.heading}>تسجيل دخول المالك</Text>
+        <Text style={styles.muted}>المصادقة الحقيقية مطلوبة لقراءة الرادار والموافقات وحالة Kill Switch. لا توجد جلسة Sandbox بديلة للإجراءات الحساسة.</Text>
+        <TextInput value={email} onChangeText={setEmail} placeholder="البريد الإلكتروني" placeholderTextColor="#778397" autoCapitalize="none" keyboardType="email-address" style={styles.input} />
+        <TextInput value={password} onChangeText={setPassword} placeholder="كلمة المرور" placeholderTextColor="#778397" secureTextEntry style={styles.input} onSubmitEditing={login} />
+        <Pressable style={styles.primaryButton} onPress={login} disabled={loginBusy}><Text style={styles.primaryText}>{loginBusy ? "جارٍ التحقق…" : "تسجيل الدخول الآمن"}</Text></Pressable>
+        {loginError ? <Text style={styles.error}>{loginError}</Text> : null}
+        {!apiConfig ? <Text style={styles.warning}>missing_credential · API HTTPS غير مضبوط في إعداد البناء.</Text> : null}
       </View>}
-      {tab === "approvals" && <View style={styles.panel}>
-        <Text style={styles.heading}>الموافقات</Text>
-        <View style={styles.sensitivePanel}><Text style={styles.itemTitle}>التحقق بخطوتين للمالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز 2FA / Step-up" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable onPress={verifyStepUp} style={styles.secondary}><Text style={styles.secondaryText}>تحقق Step-up — Sandbox</Text></Pressable><Text style={styles.muted}>الحالة: {stepUp ? "SANDBOX_MOCK VERIFIED" : "LOCKED"} · التحقق المحلي لا يحل محل تحقق الخادم.</Text></View>
-        <Text style={styles.muted}>المعروض بيانات محاكاة وليست موافقات إنتاجية.</Text><Text style={styles.muted}>التحقق من توقيع الخادم الحقيقي: BETA_STAGING. المعروض هنا أمثلة مرتبطة بـ commit_sha وexpires_at وليست موافقات إنتاجية.</Text><Text style={styles.muted}>كل قرار مرتبط بـ commit_sha وexpires_at. لا يُقبل الاعتماد بعد انتهاء الصلاحية.</Text>
-        {approvals.map((item) => <View key={item.id} style={styles.card}>
-          <Text style={styles.itemTitle}>{item.id} · {item.title}</Text><Text style={styles.muted}>commit_sha: {item.commit_sha}</Text><Text style={styles.muted}>expires_at: {item.expires_at}</Text><Text style={styles.status}>الحالة: {item.status}</Text>
-          <View style={styles.actions}><Pressable onPress={() => decide(item.id, "APPROVED")} style={styles.smallButton}><Text style={styles.buttonText}>Approve</Text></Pressable><Pressable onPress={() => decide(item.id, "REJECTED")} style={styles.smallSecondary}><Text style={styles.secondaryText}>Reject</Text></Pressable><Pressable onPress={() => decide(item.id, "MODIFIED")} style={styles.smallSecondary}><Text style={styles.secondaryText}>Modify</Text></Pressable></View>
-        </View>)}
-      </View>}
-      {tab === "security" && <View style={styles.panel}>
-        <Text style={styles.heading}>الأمن والتحكم الحساس</Text>
-        <View style={styles.sensitivePanel}><Text style={styles.itemTitle}>Step-up للمالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز 2FA / Step-up" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable onPress={verifyStepUp} style={styles.secondary}><Text style={styles.secondaryText}>تحقق Step-up — Sandbox</Text></Pressable><Text style={styles.muted}>الحالة: {stepUp ? "SANDBOX_MOCK VERIFIED" : "LOCKED"} · لا تنفذ الواجهة إجراءً حساسًا دون تحقق الخادم.</Text></View>
-        <Text style={styles.heading}>EMP-023 · فريق الأمن</Text><Text style={styles.status}>BETA_STAGING · لا يملك صلاحية اعتماد أو دمج أو نشر</Text>
-        {patches.map((item) => <View key={item.id} style={styles.card}><Text style={styles.itemTitle}>{item.id} · {item.title}</Text><Text style={styles.muted}>{item.finding}</Text><Text style={styles.status}>{item.status}</Text></View>)}
-        <Text style={styles.muted}>الرقع تُعرض في Sandbox فقط. لا توجد كتابة على Production أو وصول إلى الأسرار.</Text>
-        <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={triggerKillSwitch}><Text style={styles.killText}>{killActive ? "Kill Switch — محاكاة مفعّلة" : "إجراء طوارئ: Kill Switch"}</Text></Pressable>
-        <View style={styles.auditPanel}><Text style={styles.itemTitle}>سجل التدقيق</Text>{audit.map((entry, index) => <Text key={index} style={styles.audit}>{entry}</Text>)}</View>
-      </View>}
-      <Text style={styles.footer}>مساحة المالك مستقلة عن تطبيق المستخدم.</Text>
+
+      {sourceState === "connected" && <>
+        {tab === "director" && <View style={styles.panel}>
+          <Text style={styles.heading}>المدير التنفيذي</Text>
+          <Text style={styles.welcome}>نناقش، نخطط، ونراجع قبل التنفيذ.</Text>
+          <ThinkingAccordion steps={[
+            { id: "understand", label: "فهم طلب المالك", status: "completed", summary: "تُعرض الخلاصة فقط؛ لا تُكشف خطوات التفكير الداخلية." },
+            { id: "plan", label: "خطة قابلة للمراجعة", status: "completed", summary: "تجهيز مقترح دون تشغيل أداة أو موظف." },
+            { id: "approval", label: "بوابة الاعتماد", status: "queued", summary: "الأفعال الحساسة تتطلب تحقق الخادم ومراجعة 4-Eyes." }
+          ]} />
+          {messages.map((item) => <View key={item.id} style={[styles.messageBubble, item.role === "owner" && styles.ownerBubble]}><Text style={styles.chat}>{item.text}</Text></View>)}
+          <View style={styles.summaryRow}><Text style={styles.meta}>الموظفون: {EMPLOYEE_REGISTRY.length}</Text><Text style={styles.meta}>فرق الحماية: 5</Text><Text style={styles.meta}>EMP-023 مستقل</Text></View>
+        </View>}
+
+        {tab === "workspace" && <View style={styles.panel}>
+          <WorkspaceExecutionStage sourceState={sourceState} runs={safeRuns} />
+        </View>}
+
+        {tab === "radar" && <View style={styles.panel}>
+          <StaffRiskRadar sourceState={sourceState} events={safeEvents} />
+        </View>}
+
+        {tab === "controls" && <View style={styles.panel}>
+          <Text style={styles.heading}>الضوابط والإدارة الحساسة</Text>
+          <View style={styles.controlTabs}>
+            {([{ id: "capabilities", label: "القدرات" }, { id: "approvals", label: "الموافقات" }, { id: "security", label: "الأمن" }] as const).map((item) =>
+              <Pressable key={item.id} onPress={() => setControlTab(item.id)} style={[styles.controlTab, controlTab === item.id && styles.controlTabActive]}><Text style={[styles.controlTabText, controlTab === item.id && styles.controlTabTextActive]}>{item.label}</Text></Pressable>
+            )}
+          </View>
+          {controlTab === "capabilities" && <CapabilityToolManager />}
+          {controlTab === "approvals" && <>
+            <Text style={styles.muted}>الموافقات المعروضة من الخادم فقط. قرارات الاعتماد غير مفعّلة هنا حتى يكتمل عرض بيانات التوقيع المقيّدة وتدفق 4-Eyes.</Text>
+            <Text style={styles.meta}>موافقات معلقة: {pendingCount}</Text>
+            {approvals.length === 0 ? <Text style={styles.empty}>لا توجد موافقات مسجلة في النطاق الحالي.</Text> : approvals.map((item) => <View key={item.id} style={styles.row}>
+              <Text style={styles.itemTitle}>{item.action_type} · {item.resource_type}</Text>
+              <Text style={styles.meta}>{item.id} · {item.status} · {item.created_at}</Text>
+            </View>)}
+          </>}
+          {controlTab === "security" && <>
+            <Text style={styles.itemTitle}>التحقق بخطوتين للمالك</Text>
+            <TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز TOTP" placeholderTextColor="#778397" secureTextEntry style={styles.input} keyboardType="number-pad" />
+            <Pressable style={styles.secondaryButton} onPress={verifyStepUp}><Text style={styles.secondaryText}>تحقق Step-up عبر الخادم</Text></Pressable>
+            {stepUpMessage ? <Text style={styles.muted}>{stepUpMessage}</Text> : null}
+            {stepUpVerifiedUntil ? <Text style={styles.status}>Step-up صالح حتى {stepUpVerifiedUntil}</Text> : null}
+            <View style={styles.separator} />
+            <Text style={styles.itemTitle}>Kill Switch</Text>
+            <Text style={styles.status}>{killState ? (killState.active ? "مفعّل حسب الخادم" : "غير مفعّل حسب الخادم") : "حالة الخادم غير متاحة"}</Text>
+            {killState?.reason ? <Text style={styles.meta}>السبب: {killState.reason}</Text> : null}
+            <Text style={styles.warning}>لا يوجد زر تفعيل/تحرير هنا: مسار Kill Switch الحالي لا يثبت مراجعة 4-Eyes مستقلة. أي تفعيل يتطلب مسار اعتماد منفصلًا.</Text>
+            <View style={styles.separator} />
+            <Text style={styles.itemTitle}>نتيجة فحص الأمن</Text>
+            {securityScan?.findings?.map((finding) => <Text key={finding.code} style={styles.meta}>{finding.code} · {finding.severity}{finding.count !== undefined ? " · " + finding.count : ""}</Text>)}
+            {!securityScan ? <Text style={styles.muted}>فحص الأمن الحي غير متاح في الاستجابة الحالية.</Text> : null}
+            <Pressable style={styles.secondaryButton} onPress={() => void loadControlPlane()}><Text style={styles.secondaryText}>{refreshing ? "جارٍ التحديث…" : "تحديث الحالة من الخادم"}</Text></Pressable>
+          </>}
+        </View>}
+      </>}
+      <Text style={styles.footer}>تطبيق المالك مستقل عن تطبيق المستخدم. لا تُعرض أسرار أو Stack Traces أو بيانات خارج نطاق الحساب والمشروع والموظف.</Text>
     </ScrollView>
-    {tab === "director" && <View style={styles.composer}><TextInput value={command} onChangeText={setCommand} placeholder="اكتب توجيهًا للمدير التنفيذي..." placeholderTextColor="#778397" style={styles.composerInput} onSubmitEditing={sendCommand} returnKeyType="send" /><Pressable style={styles.sendButton} onPress={sendCommand}><Text style={styles.buttonText}>إرسال</Text></Pressable><LiveVoiceOrb mode="SANDBOX" compact /></View>}
-    <View style={styles.bottomNav}>{([{id:"director",label:"المدير",icon:"✦"},{id:"approvals",label:"الموافقات",icon:"✓"},{id:"security",label:"الأمن",icon:"◇"}] as const).map((item) => <Pressable key={item.id} onPress={() => setTab(item.id)} style={styles.navItem}><Text style={[styles.navIcon,tab===item.id&&styles.navActive]}>{item.icon}</Text><Text style={[styles.navLabel,tab===item.id&&styles.navActive]}>{item.label}{item.id==="approvals"&&pendingCount>0?" · "+pendingCount:""}</Text></Pressable>)}</View>
+
+    {sourceState === "connected" && tab === "director" && <View style={styles.composer}>
+      <TextInput value={command} onChangeText={setCommand} placeholder="اكتب توجيهًا للمدير التنفيذي..." placeholderTextColor="#778397" style={styles.composerInput} onSubmitEditing={sendCommand} returnKeyType="send" />
+      <Pressable style={styles.sendButton} onPress={sendCommand}><Text style={styles.primaryText}>إرسال</Text></Pressable>
+      <LiveVoiceOrb mode="SANDBOX" compact />
+    </View>}
+
+    <View style={styles.bottomNav}>{tabs.map((item) => <Pressable key={item.id} onPress={() => setTab(item.id)} style={styles.navItem}><Text style={[styles.navIcon, tab === item.id && styles.navActive]}>{item.icon}</Text><Text style={[styles.navLabel, tab === item.id && styles.navActive]}>{item.label}{item.id === "controls" && pendingCount > 0 ? " · " + pendingCount : ""}</Text></Pressable>)}</View>
+
+    {settingsOpen && <View style={styles.sheetBackdrop}><View style={styles.sheet}>
+      <View style={styles.sheetHeading}><Text style={styles.heading}>إعدادات التطبيق</Text><Pressable onPress={() => setSettingsOpen(false)}><Text style={styles.settingsLink}>إغلاق</Text></Pressable></View>
+      <Text style={styles.muted}>المصدر: {sourceLabel}</Text>
+      <Text style={styles.muted}>الاتصال الصوتي: SANDBOX_MOCK — لا يوجد مزود صوت حي متصل.</Text>
+      <Text style={styles.muted}>Billing Kill-Lock=true · ALLOW_PAID_FALLBACK=false</Text>
+      <Text style={styles.muted}>حالة المالك تُستعاد من SecureStore؛ لا يُحفظ رمز الدخول في AsyncStorage أو LocalStorage.</Text>
+    </View></View>}
   </SafeAreaView>;
 }
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg, direction: "rtl" },
-  header: { paddingHorizontal: 20, paddingVertical: 14, borderBottomColor: "#1B2433", borderBottomWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  header: { paddingHorizontal: 20, paddingVertical: 14, borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { color: colors.text, fontSize: 19, fontWeight: "800", letterSpacing: 1, fontFamily: uiFont },
-  modeBadge: { color: "#9CA8BA", fontSize: 9, fontFamily: monoFont },
-  meta: { color: colors.muted, marginTop: 5, fontSize: 12 },
-  securityBanner: { backgroundColor: "#241D0B", borderColor: colors.gold, borderWidth: 1, borderRadius: 12, margin: 12, padding: 13 },
-  bannerTitle: { color: colors.gold, fontWeight: "900" },
-  muted: { color: colors.muted, lineHeight: 20, marginTop: 5, fontSize: 12, fontFamily: uiFont },
-  tabs: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: 8, gap: 4 },
-  tab: { backgroundColor: colors.panel, borderRadius: 9, padding: 10 },
-  activeTab: { backgroundColor: colors.gold },
-  content: { padding: 18, paddingBottom: 22, flexGrow: 1 },
-  panel: { backgroundColor: "transparent", padding: 10, marginBottom: 8 },
-  heading: { color: colors.text, fontWeight: "700", fontSize: 20, marginBottom: 12, marginTop: 5, fontFamily: uiFont },
-  welcome: { color: colors.muted, fontSize: 13, marginBottom: 14, fontFamily: uiFont },
-  employeeToggle: { borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 14, marginTop: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  employeeToggleText: { color: colors.text, fontWeight: "700" },
-  sensitivePanel: { backgroundColor: "#0D1420", borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, marginVertical: 12 },
-  auditPanel: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
-  input: { backgroundColor: "#080D17", color: colors.text, borderWidth: 1, borderColor: colors.line, borderRadius: 9, padding: 11, marginTop: 8, textAlignVertical: "top", fontFamily: uiFont },
-  button: { backgroundColor: colors.gold, borderRadius: 9, padding: 12, alignItems: "center", marginTop: 9 },
-  buttonText: { color: colors.bg, fontWeight: "900", fontFamily: uiFont },
-  secondary: { borderColor: colors.gold, borderWidth: 1, borderRadius: 9, padding: 11, alignItems: "center", marginTop: 8 },
-  secondaryText: { color: colors.gold, fontWeight: "800" },
-  messageBubble: { alignSelf: "flex-start", maxWidth: "92%", backgroundColor: "#111827", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 9 },
+  meta: { color: colors.muted, marginTop: 5, fontSize: 11, fontFamily: monoFont },
+  headerRight: { alignItems: "flex-end", gap: 7 },
+  modeBadge: { color: colors.muted, fontSize: 9, fontFamily: monoFont },
+  settingsLink: { color: colors.muted, fontSize: 11 },
+  content: { padding: 18, paddingBottom: 24, flexGrow: 1 },
+  panel: { padding: 8, marginBottom: 12 },
+  loginPanel: { backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 14 },
+  heading: { color: colors.text, fontWeight: "700", fontSize: 19, marginBottom: 10, fontFamily: uiFont },
+  welcome: { color: colors.muted, fontSize: 12, marginBottom: 12, fontFamily: uiFont },
+  muted: { color: colors.muted, lineHeight: 20, marginTop: 5, fontSize: 11, fontFamily: uiFont },
+  input: { backgroundColor: "#080D17", color: colors.text, borderWidth: 1, borderColor: colors.line, borderRadius: 9, padding: 11, marginTop: 9, textAlign: "right", fontFamily: uiFont },
+  primaryButton: { backgroundColor: colors.gold, borderRadius: 9, padding: 12, alignItems: "center", marginTop: 12 },
+  primaryText: { color: colors.bg, fontWeight: "900", fontFamily: uiFont },
+  secondaryButton: { borderColor: colors.line, borderWidth: 1, borderRadius: 9, padding: 10, alignItems: "center", marginTop: 10 },
+  secondaryText: { color: colors.text, fontWeight: "700", fontSize: 11, fontFamily: uiFont },
+  error: { color: colors.red, fontSize: 11, marginTop: 9 },
+  warning: { color: "#E5C36A", fontSize: 11, lineHeight: 18, marginTop: 10 },
+  status: { color: colors.green, fontSize: 11, marginTop: 7 },
+  empty: { color: colors.muted, backgroundColor: "#0D1420", borderRadius: 10, padding: 12, fontSize: 11, marginTop: 9 },
+  messageBubble: { alignSelf: "flex-start", maxWidth: "94%", backgroundColor: "#111827", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 9 },
   ownerBubble: { alignSelf: "flex-end", backgroundColor: "#182131" },
-  chat: { color: colors.text, lineHeight: 23, fontSize: 14, fontFamily: uiFont },
-  row: { paddingVertical: 9, borderBottomColor: colors.line, borderBottomWidth: 1 },
-  itemTitle: { color: colors.text, fontWeight: "800", fontFamily: uiFont },
-  status: { color: colors.green, fontSize: 11, marginTop: 5 },
-  kill: { backgroundColor: "#5B1118", borderColor: colors.red, borderWidth: 1, padding: 14, borderRadius: 10, marginTop: 16, alignItems: "center" },
-  killActive: { backgroundColor: "#351018" },
-  killText: { color: "#FFFFFF", fontWeight: "900" },
-  card: { backgroundColor: "#0B1220", borderColor: colors.line, borderWidth: 1, borderRadius: 11, padding: 12, marginTop: 10 },
-  actions: { flexDirection: "row", gap: 7, marginTop: 12, flexWrap: "wrap" },
-  smallButton: { backgroundColor: colors.gold, padding: 9, borderRadius: 8 },
-  smallSecondary: { borderColor: colors.gold, borderWidth: 1, padding: 9, borderRadius: 8 },
-  audit: { color: "#BAC5D6", fontSize: 11, fontFamily: monoFont, paddingVertical: 5, borderBottomColor: colors.line, borderBottomWidth: 1 },
-  footer: { color: "#657184", textAlign: "center", fontSize: 10, marginTop: 12 },
+  chat: { color: colors.text, lineHeight: 23, fontSize: 13, fontFamily: uiFont },
+  summaryRow: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", marginTop: 10 },
+  row: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 10 },
+  itemTitle: { color: colors.text, fontSize: 12, fontWeight: "700", fontFamily: uiFont },
+  separator: { borderTopWidth: 1, borderTopColor: colors.line, marginVertical: 14 },
+  controlTabs: { flexDirection: "row", gap: 7, marginBottom: 14 },
+  controlTab: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 9, padding: 9, alignItems: "center" },
+  controlTabActive: { borderColor: colors.gold, backgroundColor: "#181A1B" },
+  controlTabText: { color: colors.muted, fontSize: 10 },
+  controlTabTextActive: { color: colors.gold, fontWeight: "800" },
   composer: { flexDirection: "row", alignItems: "center", gap: 7, marginHorizontal: 12, marginBottom: 7, padding: 6, borderRadius: 15, borderWidth: 1, borderColor: colors.line, backgroundColor: "#0D1420" },
   composerInput: { flex: 1, minHeight: 42, maxHeight: 90, color: colors.text, paddingHorizontal: 10, textAlign: "right", fontFamily: uiFont },
   sendButton: { backgroundColor: colors.gold, borderRadius: 10, paddingHorizontal: 13, paddingVertical: 11 },
-  bottomNav: { flexDirection: "row", justifyContent: "space-around", borderTopWidth: 1, borderTopColor: "#1B2433", paddingTop: 9, paddingBottom: 7, backgroundColor: "#090E17" },
-  navItem: { alignItems: "center", minWidth: 70, gap: 3 },
+  bottomNav: { flexDirection: "row", justifyContent: "space-around", borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 9, paddingBottom: 7, backgroundColor: "#090E17" },
+  navItem: { alignItems: "center", minWidth: 62, gap: 3 },
   navIcon: { color: "#778397", fontSize: 17 },
   navLabel: { color: "#778397", fontSize: 10 },
-  navActive: { color: colors.gold }
+  navActive: { color: colors.gold },
+  footer: { color: "#657184", fontSize: 10, textAlign: "center", marginTop: 18, lineHeight: 17 },
+  sheetBackdrop: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end", zIndex: 10 },
+  sheet: { backgroundColor: colors.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 22, borderWidth: 1, borderColor: colors.line },
+  sheetHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }
 });
