@@ -3,12 +3,12 @@ import { EMPLOYEE_REGISTRY } from "../../../packages/agents/src/registry-23";
 import { PROTECTION_TEAM_MATRIX } from "../../../packages/security/src/protection-teams";
 import { PLATFORM_CAPABILITY_REGISTRY, createCapabilityProposal } from "../../../packages/agents/src/platform-capability-registry";
 import { routeOwnerCommand, type OwnerCommandRouteProposal } from "../../../packages/agents/src/owner-command-router";
-import { toSafeRiskEvent, toSafeWorkspaceRun, type RawAuditEvent, type RawWorkspaceRun } from "../../../packages/owner-assistant/src/control-plane-view-model";
+import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../../packages/owner-assistant/src/control-plane-view-model";
 
 type Tab = "director" | "overview" | "staff" | "workspace" | "controls";
 type ControlTab = "capabilities" | "approvals" | "security";
 type Approval = { id: string; action_type: string; resource_type: string; resource_id: string | null; status: string; created_at: string; decided_at: string | null };
-type Overview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: unknown[]; evidenceSha256State: "not_attached"; sideEffects: false };
+type Overview = { sourceState: "connected"; generatedAt: string; approvals: Approval[]; events: RawAuditEvent[]; runs: RawWorkspaceRun[]; assignments: RawWorkspaceAssignment[]; evidenceSha256State: "not_attached"; sideEffects: false };
 type SecurityScan = { status: string; generatedAt: string; findings: Array<{ code: string; severity: string; count?: number; active?: number }> };
 type KillState = { active: boolean; reason?: string; activatedAt?: string | null; updatedAt?: string };
 
@@ -47,6 +47,7 @@ export default function App() {
 
   const events = useMemo(() => (overview?.events || []).map(toSafeRiskEvent).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const runs = useMemo(() => (overview?.runs || []).map(toSafeWorkspaceRun).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
+  const assignments = useMemo(() => (overview?.assignments || []).map(toSafeWorkspaceAssignment).filter((item): item is NonNullable<typeof item> => item !== null), [overview]);
   const critical = events.filter((item) => item.severity === "critical").length;
   const high = events.filter((item) => item.severity === "high").length;
   const pending = approvals.filter((item) => item.status === "pending").length;
@@ -208,7 +209,10 @@ export default function App() {
         {tab === "workspace" && <>
           <div className="page-title"><div><h1>مساحة تنفيذ المشروع</h1><p className="muted">مهام حقيقية من السجلات المقيّدة بالنطاق الثلاثي فقط.</p></div><span className="source">scope verified</span></div>
           <details className="thinking"><summary>خطوات التحقق ومصدر البيانات</summary><p className="muted">الخادم يربط tenant_id + project_id + employee_agent_id قبل إرجاع أي تشغيل. لا يتم إرجاع output_json أو stack traces أو نصوص الأخطاء.</p></details>
-          {runs.length === 0 ? <section className="surface"><p className="muted">لا توجد عمليات تنفيذ موثقة في النطاق الحالي.</p></section> : <section className="surface">{runs.map((run) => <div className="run-row" key={run.id}><div><strong>{run.employeeName} · {run.projectName}</strong><p className="muted">{run.employeeAgentId} · {run.projectId}</p><p className="muted">{run.startedAt || "وقت البدء غير متاح"}</p></div><span className="state">{run.status}</span></div>)}</section>}
+          {runs.length === 0 && assignments.length === 0 ? <section className="surface"><p className="muted">لا توجد عمليات أو تكليفات تنفيذ موثقة في النطاق الحالي.</p></section> : <section className="surface">
+            <h2>التكليفات</h2>{assignments.map((assignment) => <div className="run-row" key={"assignment-" + assignment.id}><div><strong>{assignment.employeeName} · {assignment.projectName}</strong><p className="muted">{assignment.employeeAgentId} · {assignment.projectId} · {assignment.id}</p><p className="muted">{assignment.updatedAt || "وقت التحديث غير متاح"}</p></div><span className="state">{assignment.status}</span></div>)}
+            <h2>عمليات التنفيذ</h2>{runs.map((run) => <div className="run-row" key={"run-" + run.id}><div><strong>{run.employeeName} · {run.projectName}</strong><p className="muted">{run.employeeAgentId} · {run.projectId}</p><p className="muted">{run.startedAt || "وقت البدء غير متاح"}</p></div><span className="state">{run.status}</span></div>)}
+          </section>}
         </>}
 
         {tab === "controls" && <>
