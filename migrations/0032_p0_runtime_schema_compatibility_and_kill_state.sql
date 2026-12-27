@@ -262,23 +262,29 @@ BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 
 -- Billing policy is intentionally not read or written by this migration.
 
--- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
--- as Worker secrets. Preserve existing algorithms and append HS256 for staged rollout.
+-- Trust only asymmetric JWT algorithms. Public verification keys are provisioned
+-- separately as Worker JWKS bindings; private signing keys never enter D1.
+-- Preserve the existing supported asymmetric algorithms and remove HS256 from every
+-- existing policy. Unknown algorithms are discarded rather than implicitly trusted.
 UPDATE auth_trust_policies
-SET allowed_algorithms_json = json_insert(allowed_algorithms_json,'$[#]','HS256')
-WHERE json_valid(allowed_algorithms_json)
-  AND NOT EXISTS (
-    SELECT 1 FROM json_each(auth_trust_policies.allowed_algorithms_json)
-    WHERE json_each.value='HS256'
-  );
+SET allowed_algorithms_json = (
+  SELECT json_group_array(algorithm)
+  FROM (
+    SELECT DISTINCT value AS algorithm
+    FROM json_each(auth_trust_policies.allowed_algorithms_json)
+    WHERE value IN ('EdDSA','RS256','ES256')
+    ORDER BY CASE value WHEN 'EdDSA' THEN 1 WHEN 'RS256' THEN 2 WHEN 'ES256' THEN 3 ELSE 4 END
+  )
+)
+WHERE json_valid(allowed_algorithms_json);
 
 INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'p0-owner-trust-' || t.id,t.id,'owner','oq-owner-auth','oq-owner-apps','["HS256"]',1
+SELECT 'p0-owner-trust-' || t.id,t.id,'owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256","ES256"]',1
 FROM tenants t
 WHERE NOT EXISTS (SELECT 1 FROM auth_trust_policies p WHERE p.tenant_id=t.id AND p.session_surface='owner');
 
 INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'p0-personal-trust-' || t.id,t.id,'personal','oq-user-auth','oq-user-apps','["HS256"]',1
+SELECT 'p0-personal-trust-' || t.id,t.id,'personal','oq-user-auth','oq-user-apps','["EdDSA","RS256","ES256"]',1
 FROM tenants t
 WHERE NOT EXISTS (SELECT 1 FROM auth_trust_policies p WHERE p.tenant_id=t.id AND p.session_surface='personal');
 
