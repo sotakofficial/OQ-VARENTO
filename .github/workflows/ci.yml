@@ -132,6 +132,27 @@ jobs:
       - name: Validate Expo configuration
         run: npx expo config --type public --json
 
+  web-apps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web-user, web-admin]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.app }}/package.json
+      - name: Install isolated web application dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Type-check and build independent web application
+        run: npm run build
+
   staging-smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: syntax
