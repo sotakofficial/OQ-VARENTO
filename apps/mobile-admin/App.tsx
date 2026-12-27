@@ -10,6 +10,7 @@ import { StaffRiskRadar } from "./components/StaffRiskRadar";
 import { WorkspaceExecutionStage } from "./components/WorkspaceExecutionStage";
 import { CapabilityToolManager } from "./components/CapabilityToolManager";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { PROTECTION_TEAM_MATRIX } from "../../packages/security/src/protection-teams";
 import { routeOwnerCommand } from "../../packages/agents/src/owner-command-router";
 import { toSafeRiskEvent, toSafeWorkspaceRun, toSafeWorkspaceAssignment, type RawAuditEvent, type RawWorkspaceRun, type RawWorkspaceAssignment } from "../../packages/owner-assistant/src/control-plane-view-model";
 
@@ -50,6 +51,7 @@ type KillState = { active: boolean; reason?: string; activatedAt?: string | null
 
 export default function App() {
   const [tab, setTab] = useState<MainTab>("director");
+  const [staffDrawerOpen, setStaffDrawerOpen] = useState(false);
   const [controlTab, setControlTab] = useState<ControlTab>("capabilities");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -176,7 +178,7 @@ export default function App() {
     <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
     <View style={styles.header}>
       <View><Text style={styles.brand}>OQ VARENTO</Text><Text style={styles.meta}>مركز قيادة المالك</Text></View>
-      <View style={styles.headerRight}><Text style={styles.modeBadge}>{sourceLabel}</Text><Pressable onPress={() => setSettingsOpen(true)}><Text style={styles.settingsLink}>الإعدادات</Text></Pressable></View>
+      <View style={styles.headerRight}><Text style={styles.modeBadge}>{sourceLabel}</Text>{sourceState === "connected" && <Pressable onPress={() => setStaffDrawerOpen(true)} style={styles.staffOpenButton}><Text style={styles.staffOpenText}>الفريق</Text></Pressable>}<Pressable onPress={() => setSettingsOpen(true)}><Text style={styles.settingsLink}>الإعدادات</Text></Pressable></View>
     </View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {sourceState !== "connected" && <View style={styles.loginPanel}>
@@ -204,7 +206,6 @@ export default function App() {
             { id: "approval", label: "بوابة الاعتماد", status: "queued", summary: "الأفعال الحساسة تتطلب تحقق الخادم ومراجعة 4-Eyes." }
           ]} />
           {messages.map((item) => <View key={item.id} style={[styles.messageBubble, item.role === "owner" && styles.ownerBubble]}><Text style={styles.chat}>{item.text}</Text></View>)}
-          <View style={styles.summaryRow}><Text style={styles.meta}>الموظفون: {EMPLOYEE_REGISTRY.length}</Text><Text style={styles.meta}>فرق الحماية: 5</Text><Text style={styles.meta}>EMP-023 مستقل</Text></View>
         </View>}
 
         {tab === "workspace" && <View style={styles.panel}>
@@ -253,6 +254,28 @@ export default function App() {
       <Text style={styles.footer}>تطبيق المالك مستقل عن تطبيق المستخدم. لا تُعرض أسرار أو Stack Traces أو بيانات خارج نطاق الحساب والمشروع والموظف.</Text>
     </ScrollView>
 
+    {staffDrawerOpen && sourceState === "connected" && <View style={styles.drawerBackdrop}>
+      <View style={styles.staffDrawer}>
+        <View style={styles.staffDrawerHeader}>
+          <View><Text style={styles.heading}>الموظفون وفرق الحماية</Text><Text style={styles.muted}>مساحة المالك فقط · registry-23.ts · EMP-023 مستقل</Text></View>
+          <Pressable onPress={() => setStaffDrawerOpen(false)}><Text style={styles.staffClose}>إغلاق</Text></Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <Text style={styles.drawerSectionTitle}>الموظفون · {EMPLOYEE_REGISTRY.length}</Text>
+          {EMPLOYEE_REGISTRY.map((employee) => <View key={employee.code} style={styles.drawerCard}>
+            <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
+            <Text style={styles.muted}>{employee.specialty} · {employee.status}</Text>
+            <Text style={styles.meta}>الأدوات: {employee.allowedTools.length ? employee.allowedTools.join("، ") : "Deny by default"}</Text>
+          </View>)}
+          <Text style={styles.drawerSectionTitle}>فرق الحماية المستقلة · {PROTECTION_TEAM_MATRIX.length}</Text>
+          {PROTECTION_TEAM_MATRIX.map((team) => <View key={team.teamId} style={styles.drawerCard}>
+            <Text style={styles.itemTitle}>{team.name}</Text>
+            <Text style={styles.meta}>{team.teamId} · {team.actorId}</Text>
+            <Text style={styles.muted}>{team.capabilities.join(" · ")}</Text>
+          </View>)}
+        </ScrollView>
+      </View>
+    </View>}
     {sourceState === "connected" && tab === "director" && <View style={styles.composer}>
       <TextInput value={command} onChangeText={setCommand} placeholder="اكتب توجيهًا للمدير التنفيذي..." placeholderTextColor="#778397" style={styles.composerInput} onSubmitEditing={sendCommand} returnKeyType="send" />
       <Pressable style={styles.sendButton} onPress={sendCommand}><Text style={styles.primaryText}>إرسال</Text></Pressable>
@@ -277,6 +300,14 @@ const styles = StyleSheet.create({
   brand: { color: colors.text, fontSize: 19, fontWeight: "800", letterSpacing: 1, fontFamily: uiFont },
   meta: { color: colors.muted, marginTop: 5, fontSize: 11, fontFamily: monoFont },
   headerRight: { alignItems: "flex-end", gap: 7 },
+  staffOpenButton: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  staffOpenText: { color: colors.gold, fontSize: 11, fontWeight: "700" },
+  drawerBackdrop: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 30, backgroundColor: "rgba(0,0,0,0.72)", alignItems: "flex-start" },
+  staffDrawer: { width: "92%", maxWidth: 520, height: "100%", backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.line, padding: 16 },
+  staffDrawerHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  staffClose: { color: colors.gold, fontSize: 12, padding: 6 },
+  drawerSectionTitle: { color: colors.gold, fontSize: 13, fontWeight: "800", marginTop: 16, marginBottom: 8 },
+  drawerCard: { backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8 },
   modeBadge: { color: colors.muted, fontSize: 9, fontFamily: monoFont },
   settingsLink: { color: colors.muted, fontSize: 11 },
   content: { padding: 18, paddingBottom: 24, flexGrow: 1 },
