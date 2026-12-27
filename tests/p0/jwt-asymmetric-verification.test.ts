@@ -33,7 +33,7 @@ async function signedToken(
     sid: "session-a", iat: now, exp: now + 600, ...claims,
   });
   const input = header + "." + payload;
-  const signAlgorithm: AlgorithmIdentifier | EcdsaParams =
+  const signAlgorithm: any =
     algorithm === "ES256" ? { name: "ECDSA", hash: "SHA-256" } :
     algorithm === "EdDSA" ? { name: "Ed25519" } : { name: "RSASSA-PKCS1-v1_5" };
   const signature = new Uint8Array(await crypto.subtle.sign(signAlgorithm, privateKey, encoder.encode(input)));
@@ -71,10 +71,12 @@ function fakeEnv(surface: Surface, policyAlgorithms: string, jwks?: string, role
       return statement;
     },
   };
-  return {
-    DB: db as never,
-    ...(surface === "owner" ? { OWNER_JWT_PUBLIC_JWKS: jwks } : { USER_JWT_PUBLIC_JWKS: jwks }),
-  };
+  const env: P0Env = { DB: db as never };
+  if (jwks !== undefined) {
+    if (surface === "owner") env.OWNER_JWT_PUBLIC_JWKS = jwks;
+    else env.USER_JWT_PUBLIC_JWKS = jwks;
+  }
+  return env;
 }
 const requestFor = (token: string) => new Request("https://oqvarento.test/api/v1/security/scan", {
   headers: { Authorization: "Bearer " + token },
