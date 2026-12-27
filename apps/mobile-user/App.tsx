@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 
 class SecureMobileStore implements MobileKeyValueStore {
@@ -15,6 +15,8 @@ I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore() });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
+const uiFont = Platform.select({ web: '"IBM Plex Sans Arabic", Inter, system-ui, sans-serif', default: "System" });
+const monoFont = Platform.select({ web: '"JetBrains Mono", ui-monospace, monospace', default: "monospace" });
 const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
 const initialTasks = [{ id: "task-1", title: "مراجعة خطة المحتوى", status: "قيد التنفيذ" }, { id: "task-2", title: "تجهيز سكربت الفيديو القادم", status: "مجدولة" }, { id: "task-3", title: "مراجعة أداء القناة", status: "مكتملة" }];
 export default function App() {
@@ -69,7 +71,7 @@ const styles = StyleSheet.create({
   brand: { color: palette.text, fontSize: 19, fontWeight: "800", letterSpacing: 1 },
   headerMeta: { color: palette.muted, marginTop: 4, fontSize: 11 },
   headerActions: { alignItems: "flex-end", gap: 6 },
-  modeBadge: { color: "#9CA8BA", fontSize: 9 },
+  modeBadge: { color: "#9CA8BA", fontSize: 9, fontFamily: monoFont },
   settingsButton: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#111827" },
   settingsText: { color: palette.muted, fontSize: 11 },
   lock: { margin: 14, padding: 13, backgroundColor: "#241D0B", borderColor: palette.gold, borderWidth: 1, borderRadius: 12 },
