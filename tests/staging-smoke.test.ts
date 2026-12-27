@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { runStagingSmoke } from "../scripts/staging-smoke.mjs";
 
-const fixtures = new Map([
+const fixtures = new Map<string, unknown>([
   ["/api/health", { ok: true, database: "connected", environment: "staging" }],
   ["/", "منظومة واحدة"],
   ["/manifest.webmanifest", { name: "OQ VARENTO Staging", start_url: "/" }],
   ["/register", "إنشاء حساب"],
   ["/verify-email", "تأكيد البريد"],
   ["/api/public-config", { environment: "staging", registration: "closed" }]
-]);
+] as Array<[string, unknown]>);
 
 describe("manual Staging Smoke", () => {
   it("accepts a caller-supplied staging origin and performs read-only GET requests", async () => {
@@ -37,7 +37,7 @@ describe("manual Staging Smoke", () => {
       ok: true, status: 200,
       async json() { return { ok: true, database: "connected", environment: "production" }; },
       async text() { return ""; }
-    })) as typeof fetch)).rejects.toThrow("Target does not identify itself as Staging");
+    })) as unknown as typeof fetch)).rejects.toThrow("Target does not identify itself as Staging");
     await expect(runStagingSmoke("http://staging.example.invalid")).rejects.toThrow("must use HTTPS");
   });
 });

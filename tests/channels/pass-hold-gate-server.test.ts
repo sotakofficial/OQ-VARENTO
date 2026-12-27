@@ -62,7 +62,7 @@ describe("Server-side Pass/Hold and 4-Eyes boundary", () => {
 
   it("holds when either reviewer session is not active in the authoritative server store", async () => {
     const { db } = database(new Set(["session-a"]));
-    const security = createD1ChannelGateSecurity(db);
+    const security = createD1ChannelGateSecurity(db as never);
     const execute = vi.fn(async () => "published");
     const result = await executeGatedChannelAction(request(security), execute);
     expect(result.gate_status).toBe("HOLD");
@@ -73,7 +73,7 @@ describe("Server-side Pass/Hold and 4-Eyes boundary", () => {
 
   it("rejects spoofed reviewer ids and reuse of the same session", async () => {
     const { db } = database();
-    const security = createD1ChannelGateSecurity(db);
+    const security = createD1ChannelGateSecurity(db as never);
     const execute = vi.fn(async () => "published");
     const spoofed = await executeGatedChannelAction(request(security, {
       gate: gate({ reviewed_by: "attacker" })
@@ -90,7 +90,7 @@ describe("Server-side Pass/Hold and 4-Eyes boundary", () => {
 
   it("fails closed if permanent audit_ref storage rejects the append", async () => {
     const { db } = database();
-    const security = createD1ChannelGateSecurity(db);
+    const security = createD1ChannelGateSecurity(db as never);
     const execute = vi.fn(async () => "published");
     const result = await executeGatedChannelAction(request(security, {
       writeAudit: vi.fn(async (_event: ChannelGateAuditEvent) => { throw new Error("D1 unavailable"); })

@@ -11,7 +11,19 @@ interface D1DatabaseLike {
 }
 const ZERO_HASH = "0".repeat(64);
 
-type StoredHoneypotRow = HoneypotEvidenceRecord;
+interface StoredHoneypotRow {
+  tenant_id: string;
+  project_id: string;
+  employee_agent_id: string;
+  sequence: number;
+  event_id: string;
+  actor_id: "SEC-HONEYPOT-001";
+  observed_at: string;
+  signal_type: string;
+  evidence_digest: string;
+  previous_hash: string;
+  record_hash: string;
+}
 
 /**
  * Durable Cloudflare D1 adapter. append() is a single conditional INSERT, so
