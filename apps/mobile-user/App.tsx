@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager, Platform } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OQ_DESIGN_TOKENS, OQ_FONT_STACK, OQ_NATIVE_FONT_FALLBACK } from "../../packages/sdk/src/design-tokens";
+import { PersonalProductionStudio } from "./components/PersonalProductionStudio";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -15,7 +16,7 @@ I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
 const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore() });
 const push = new PushNotificationService();
-type Tab = "assistant" | "tasks" | "channels" | "notifications";
+type Tab = "assistant" | "tasks" | "channels" | "notifications" | "studio";
 const uiFont = Platform.select({ web: OQ_FONT_STACK.arabic, default: OQ_NATIVE_FONT_FALLBACK });
 const monoFont = Platform.select({ web: OQ_FONT_STACK.mono, default: "monospace" });
 const palette = { bg: OQ_DESIGN_TOKENS.background, panel: OQ_DESIGN_TOKENS.surface, gold: OQ_DESIGN_TOKENS.gold, text: OQ_DESIGN_TOKENS.text, muted: OQ_DESIGN_TOKENS.muted, line: OQ_DESIGN_TOKENS.border };
@@ -43,7 +44,7 @@ export default function App() {
     await push.sendUserTask({ role: "user", token: "sandbox-user-device", provider: "EXPO" }, { title: "مهمة شخصية جديدة", body: "راجع مهامك داخل التطبيق", taskId: "TASK-DEMO" });
     setNotifications((items) => ["إشعار مهمة شخصية جديد — SANDBOX_MOCK", ...items]);
   }
-  const tabs: { id: Tab; label: string }[] = [{ id: "assistant", label: "المدير" }, { id: "tasks", label: "المهام" }, { id: "channels", label: "القنوات" }, { id: "notifications", label: "الإشعارات" }];
+  const tabs: { id: Tab; label: string }[] = [{ id: "assistant", label: "المدير" }, { id: "tasks", label: "المهام" }, { id: "channels", label: "القنوات" }, { id: "studio", label: "الاستوديو" }, { id: "notifications", label: "التنبيهات" }];
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="light-content" backgroundColor={palette.bg} />
     <View style={styles.header}>
@@ -56,14 +57,15 @@ export default function App() {
         <Text style={styles.welcome}>كيف أقدر أساعدك النهارده؟</Text>
         {conversation.map((line, index) => <View key={index} style={[styles.messageBubble, index % 2 === 1 && styles.userBubble]}><Text style={styles.chat}>{line}</Text></View>)}
       </View>}
-      {tab === "tasks" && <View style={styles.panel}><Text style={styles.heading}>المهام الشخصية</Text><Text style={styles.status}>SANDBOX_MOCK</Text>{tasks.map((task) => <View key={task.id} style={styles.item}><Text style={styles.itemTitle}>{task.title}</Text><Text style={styles.muted}>{task.status}</Text></View>)}</View>}
-      {tab === "channels" && <View style={styles.panel}><Text style={styles.heading}>فحص القنوات ورفع الريت</Text><Text style={styles.status}>إدخال البيانات: SANDBOX_MOCK · ربط المنصات: BETA_STAGING</Text><TextInput value={channel} onChangeText={setChannel} placeholder="رابط القناة أو اسمها" placeholderTextColor="#7E899B" style={styles.input} autoCapitalize="none" /><Text style={styles.muted}>{channelReport}</Text><View style={styles.item}><Text style={styles.itemTitle}>مولّد السكربت</Text><Text style={styles.muted}>اقتراح Hook ثم مشكلة وحل ودعوة للتفاعل — SANDBOX_MOCK</Text></View><View style={styles.item}><Text style={styles.itemTitle}>الكابشن والهاشتاج</Text><Text style={styles.muted}>مسودات قابلة للتعديل. وصف «رائج» لا يُعرض إلا بعد مصدر ترند موثوق؛ الاقتراحات الحالية غير متحققة.</Text></View><Pressable style={styles.button} onPress={() => setNotifications((items) => ["تم تجهيز مسودة سكربت وكابشن وهاشتاجات مقترحة — SANDBOX_MOCK", ...items])}><Text style={styles.buttonText}>تجهيز حزمة محتوى تجريبية</Text></Pressable></View>}
-      {tab === "notifications" && <View style={styles.panel}><Text style={styles.heading}>الإشعارات</Text><Text style={styles.status}>user_tasks_channel · SANDBOX_MOCK</Text>{notifications.map((item, index) => <Text key={index} style={styles.item}>{item}</Text>)}<Pressable style={styles.secondary} onPress={addDemoNotification}><Text style={styles.secondaryText}>إضافة إشعار تجريبي</Text></Pressable><Text style={styles.muted}>تنبيهات المالك والموظف الأمني والموافقات لا تُرسل إلى هذا التطبيق.</Text></View>}
+      {tab === "tasks" && <View style={styles.panel}><Text style={styles.heading}>المهام الشخصية</Text>{tasks.map((task) => <View key={task.id} style={styles.item}><Text style={styles.itemTitle}>{task.title}</Text><Text style={styles.muted}>{task.status}</Text></View>)}</View>}
+      {tab === "channels" && <View style={styles.panel}><Text style={styles.heading}>فحص القنوات ورفع الريت</Text><TextInput value={channel} onChangeText={setChannel} placeholder="رابط القناة أو اسمها" placeholderTextColor="#7E899B" style={styles.input} autoCapitalize="none" /><Text style={styles.muted}>{channelReport}</Text><View style={styles.item}><Text style={styles.itemTitle}>مولّد السكربت</Text><Text style={styles.muted}>اقتراح Hook ثم مشكلة وحل ودعوة للتفاعل — SANDBOX_MOCK</Text></View><View style={styles.item}><Text style={styles.itemTitle}>الكابشن والهاشتاج</Text><Text style={styles.muted}>مسودات قابلة للتعديل. وصف «رائج» لا يُعرض إلا بعد مصدر ترند موثوق؛ الاقتراحات الحالية غير متحققة.</Text></View><Pressable style={styles.button} onPress={() => setNotifications((items) => ["تم تجهيز مسودة سكربت وكابشن وهاشتاجات مقترحة — SANDBOX_MOCK", ...items])}><Text style={styles.buttonText}>تجهيز حزمة محتوى تجريبية</Text></Pressable></View>}
+      {tab === "notifications" && <View style={styles.panel}><Text style={styles.heading}>التنبيهات</Text>{notifications.map((item, index) => <Text key={index} style={styles.item}>{item}</Text>)}<Pressable style={styles.secondary} onPress={addDemoNotification}><Text style={styles.secondaryText}>إضافة إشعار تجريبي</Text></Pressable><Text style={styles.muted}>تنبيهات المالك والموظف الأمني والموافقات لا تُرسل إلى هذا التطبيق.</Text></View>}
+      {tab === "studio" && <View style={styles.panel}><PersonalProductionStudio /></View>}
       <Text style={styles.footer}>مسار المستخدم مستقل ومحمي عن مساحة المالك.</Text>
     </ScrollView>
     {settingsOpen && <View style={styles.sheetBackdrop}><View style={styles.sheet}><View style={styles.sheetHeading}><Text style={styles.heading}>الإعدادات والخصوصية</Text><Pressable onPress={() => setSettingsOpen(false)}><Text style={styles.closeText}>إغلاق</Text></Pressable></View><Text style={styles.sheetTitle}>الفوترة</Text><Text style={styles.muted}>مقفلة حاليًا. الإيداع والاشتراكات والسحب غير مفعّلة، ولا يوجد انتقال تلقائي إلى نموذج مدفوع.</Text><Text style={styles.sheetTitle}>الخصوصية والذاكرة</Text><Text style={styles.muted}>إعدادات الخصوصية والذاكرة الفعلية تُدار عبر خدمات الحساب بعد ربطها. لا تحفظ هذه الشاشة بيانات ذاكرة حقيقية.</Text></View></View>}
     {tab === "assistant" && <View style={styles.composer}><TextInput value={message} onChangeText={setMessage} placeholder="اكتب رسالتك..." placeholderTextColor="#7E899B" style={styles.composerInput} onSubmitEditing={sendMessage} returnKeyType="send" /><Pressable accessibilityRole="button" style={styles.sendButton} onPress={sendMessage}><Text style={styles.buttonText}>إرسال</Text></Pressable></View>}
-    <View style={styles.bottomNav}>{tabs.map((item) => <Pressable key={item.id} onPress={() => setTab(item.id)} style={styles.navItem}><Text style={[styles.navIcon, tab === item.id && styles.navActive]}>{{assistant:"✦",tasks:"✓",channels:"◉",notifications:"•"}[item.id]}</Text><Text style={[styles.navLabel, tab === item.id && styles.navActive]}>{item.label === "الإشعارات" ? "تنبيهات" : item.label}</Text></Pressable>)}</View>
+    <View style={styles.bottomNav}>{tabs.map((item) => <Pressable key={item.id} onPress={() => setTab(item.id)} style={styles.navItem}><Text style={[styles.navIcon, tab === item.id && styles.navActive]}>{{assistant:"✦",tasks:"✓",channels:"◉",notifications:"•",studio:"▤"}[item.id]}</Text><Text style={[styles.navLabel, tab === item.id && styles.navActive]}>{item.label === "الإشعارات" ? "تنبيهات" : item.label}</Text></Pressable>)}</View>
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
@@ -84,7 +86,7 @@ const styles = StyleSheet.create({
   tabText: { color: palette.text, fontWeight: "700" },
   tabTextActive: { color: palette.bg },
   content: { padding: 18, paddingBottom: 24, flexGrow: 1 },
-  panel: { padding: 12, backgroundColor: "transparent", marginBottom: 10 },
+  panel: { padding: 8, backgroundColor: "transparent", marginBottom: 10 },
   heading: { color: palette.text, fontSize: 20, fontWeight: "700", marginBottom: 12, fontFamily: uiFont },
   welcome: { color: palette.muted, fontSize: 14, marginBottom: 16, fontFamily: uiFont },
   messageBubble: { alignSelf: "flex-start", maxWidth: "92%", backgroundColor: "#111827", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 9 },
@@ -94,8 +96,8 @@ const styles = StyleSheet.create({
   input: { backgroundColor: "#080D17", color: palette.text, borderColor: palette.line, borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 10, textAlignVertical: "top", fontFamily: uiFont },
   button: { backgroundColor: palette.gold, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 12 },
   buttonText: { color: palette.bg, fontWeight: "900", fontFamily: uiFont },
-  secondary: { borderWidth: 1, borderColor: palette.gold, borderRadius: 10, padding: 12, alignItems: "center", marginTop: 10 },
-  secondaryText: { color: palette.gold, fontWeight: "700" },
+  secondary: { borderWidth: 1, borderColor: palette.line, borderRadius: 10, padding: 12, alignItems: "center", marginTop: 10 },
+  secondaryText: { color: palette.muted, fontWeight: "700" },
   item: { backgroundColor: "#0B1220", borderColor: palette.line, borderWidth: 1, borderRadius: 10, padding: 12, marginVertical: 5, color: palette.text },
   itemTitle: { color: palette.text, fontWeight: "800" },
   footer: { color: "#657184", fontSize: 10, textAlign: "center", marginTop: 18 },
@@ -108,7 +110,7 @@ const styles = StyleSheet.create({
   navLabel: { color: "#778397", fontSize: 10 },
   navActive: { color: palette.gold },
   sheetBackdrop: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end", zIndex: 10 },
-  sheet: { backgroundColor: "#111827", borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 22, borderWidth: 1, borderColor: palette.line },
+  sheet: { backgroundColor: palette.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 22, borderWidth: 1, borderColor: palette.line },
   sheetHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   closeText: { color: palette.gold, fontSize: 12 },
   sheetTitle: { color: palette.text, fontWeight: "700", marginTop: 14 }
