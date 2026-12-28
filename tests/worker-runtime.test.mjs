@@ -671,6 +671,12 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
   assert.match(html, /oq-v3-owner-drawer-layer/);
   assert.match(html, /لوحة التحكم/);
   assert.match(html, /Kill Switch · Gate 5/);
+  assert.match(html, /استعادة المدير التنفيذي — بانتظار ربط خادم/);
+  assert.match(html, /استعادة المنصة — بانتظار ربط خادم/);
+  assert.match(html, /آخر نقطة أمان موثّقة: غير متاحة/);
+  assert.match(html, /الموظفون \/ الوكلاء/);
+  assert.match(html, /ceoRollback\.disabled=true/);
+  assert.match(html, /platformRollback\.disabled=true/);
 });
 
 test('production source includes the owner app route and integrated assistant', async () => {
