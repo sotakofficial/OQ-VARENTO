@@ -70,7 +70,7 @@ export class MobileAuthClient {
     return candidate;
   }
   async establishSandboxSession(subject: string): Promise<MobileSession> {
-    if (this.options.transport || this.options.allowSandbox === false) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are disabled for this client; use a server-issued JWT.");
+    if (this.options.transport || this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are disabled for this client; use a server-issued JWT.");
     if (!subject.trim()) throw new MobileAuthError("SUBJECT_REQUIRED", "A non-empty subject is required.");
     const session: MobileSession = {
       accessToken: "sandbox." + this.scope.role + "." + subject.trim(),
