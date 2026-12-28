@@ -1080,7 +1080,7 @@ if(u.pathname==="/app"){content="<style>\n.oq-app-top{display:flex;align-items:c
   <aside class=\"oq-user-chat-list\" aria-label=\"مواضيع النقاش والجلسات\"><div class=\"oq-user-chat-list-title\">مواضيع النقاش والجلسات</div><div class=\"oq-user-chat-list-items\" id=\"userConversationItems\"></div></aside>
   <div class=\"oq-user-chat-main\">
    <div class=\"oq-user-messages\" id=\"userChatMessages\" role=\"log\" aria-live=\"polite\"><div class=\"oq-user-empty\">أهلًا بك. ابدأ بسؤال أو افتح موضوع نقاش سابق.</div></div>
-   <form class=\"oq-user-composer\" id=\"userChatForm\"><textarea id=\"userChatInput\" maxlength=\"5000\" placeholder=\"اكتب رسالتك هنا...\" aria-label=\"رسالتك\"></textarea><div class=\"oq-user-composer-actions\"><small><button type='button' class='oq-user-tool' id='userChatMic' aria-label='إملاء صوتي'>🎙️</button><small>Enter للإرسال · Shift+Enter لسطر جديد</small><button class=\"oq-user-send\" id=\"userChatSend\" type=\"submit\">إرسال</button></div></form>
+   <form class=\"oq-user-composer\" id=\"userChatForm\"><textarea id=\"userChatInput\" maxlength=\"5000\" placeholder=\"اكتب رسالتك هنا...\" aria-label=\"رسالتك\"></textarea><div class=\"oq-user-composer-actions\"><button type='button' class='oq-user-tool' id='userChatMic' aria-label='إملاء صوتي'>🎙️</button><small>Enter للإرسال · Shift+Enter لسطر جديد</small><button class=\"oq-user-send\" id=\"userChatSend\" type=\"submit\">إرسال</button></div></form>
    <div class=\"oq-user-status\" id=\"userChatStatus\" aria-live=\"polite\">المحادثة متاحة بعد تسجيل الدخول بحسابك.</div>
   </div>
  </div>
