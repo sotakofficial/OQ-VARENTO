@@ -82,7 +82,12 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
     id: string; email: string; role: string; tenant_id: string; auth_session_id: string; expires_at: string; issuer: string; audience: string;
   }>();
   if (!session) throw new P0PolicyError("session_not_active", "The backing D1 session is missing, expired, revoked or outside this tenant.", 401);
-  if (surface === "owner" && session.role !== "owner") throw new P0PolicyError("owner_role_required", "An owner membership is required.", 403);
+  if (surface === "owner" && session.role !== "owner") {
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_role_access_rejected','owner_api',?,?)")
+      .bind(crypto.randomUUID(), session.tenant_id, session.id, session.id, JSON.stringify({ reason: "UNAUTHORIZED_ACTOR_ROLE", actor_role: session.role, auth_session_id: session.auth_session_id }))
+      .run();
+    throw new P0PolicyError("owner_role_required", "An owner membership is required.", 403);
+  }
   if (surface === "user" && !["owner", "admin", "member", "viewer"].includes(session.role)) throw new P0PolicyError("user_role_required", "A valid user membership is required.", 403);
 
   const trustSurface = surface === "owner" ? "owner" : "personal";
