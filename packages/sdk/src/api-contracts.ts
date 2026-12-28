@@ -10,6 +10,7 @@ export type OqVarentoVoiceProvider = Readonly<{
 
 export const USER_API = Object.freeze({
   conversations: "/api/v1/user/conversations",
+  personalAssistantChat: "/api/user/chat",
   conversationMessages: (id: string) => "/api/v1/user/conversations/" + encodeURIComponent(assertPathId(id)) + "/messages",
   channelAudit: "/api/v1/user/channels/audit",
 } as const);
@@ -32,6 +33,7 @@ export const OWNER_API = Object.freeze({
 
 export type UserApiPath =
   | typeof USER_API.conversations
+  | typeof USER_API.personalAssistantChat
   | ReturnType<typeof USER_API.conversationMessages>
   | typeof USER_API.channelAudit;
 
@@ -69,6 +71,7 @@ export type ConversationMessage = Readonly<{
 export type ConversationListResponse = Readonly<{ conversations: ConversationRecord[] }>;
 export type ConversationCreateResponse = ConversationRecord;
 export type ConversationMessagesResponse = Readonly<{ conversationId: string; messages: ConversationMessage[] }>;
+export type UserAssistantChatResponse = Readonly<{ ok: true; mode: "conversation"; conversation_id: string; conversation_title: string; user_message_id: string; assistant_message_id: string; reply: string; model: string }>;
 export type ConversationSendResponse = Readonly<{
   accepted: true;
   conversationId: string;
@@ -102,17 +105,19 @@ export function isOwnerApiPath(path: string): boolean {
 }
 
 export function isUserApiPath(path: string): boolean {
-  return path.startsWith(USER_PREFIX);
+  return path === USER_API.personalAssistantChat || path.startsWith(USER_PREFIX);
 }
 
 export function assertApiPathForRole(role: "user" | "owner", path: string): void {
-  if (!path.startsWith("/api/v1/") || path.includes("..") || path.includes("\\") || path.includes("?") || path.includes("#")) {
+  const legacyUserChat = path === USER_API.personalAssistantChat;
+  if ((!path.startsWith("/api/v1/") && !legacyUserChat) || path.includes("..") || path.includes("\\") || path.includes("?") || path.includes("#")) {
     throw new TypeError("Only safe versioned API paths are accepted.");
   }
   if (role === "user") {
     if (isOwnerApiPath(path)) throw new TypeError("User applications cannot call owner API routes.");
     const knownUserPath = path === USER_API.conversations
       || path === USER_API.channelAudit
+      || path === USER_API.personalAssistantChat
       || /^\/api\/v1\/user\/conversations\/[A-Za-z0-9_-]{1,128}\/messages$/.test(path);
     if (!knownUserPath) throw new TypeError("User applications may call only the declared user API contract.");
     return;

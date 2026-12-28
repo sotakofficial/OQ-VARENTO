@@ -16,7 +16,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
     expect(app).toContain('allowSandbox: false');
     expect(chat).not.toContain('OQ VARENTO · {roleLabel}');
-    expect(chat).toContain('auth.sendConversationMessage');
+    expect(chat).toContain('auth.sendPersonalAssistantMessage');
     expect(chat).toContain('message.role === "assistant"');
     expect(chat).toContain('auth.submitMessageFeedback');
     expect(chat).toContain('speakText(message.id, message.text)');

@@ -96,7 +96,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
     try {
       let id = conversationId;
       if (!id) id = (await auth.createConversation("محادثة المدير الشخصي")).data.id;
-      await auth.sendConversationMessage(id, content);
+      await auth.sendPersonalAssistantMessage(id, content);
       const restored = await auth.getConversationMessages(id);
       setConversationId(id);
       const nextMessages = mapMessages(restored.data.messages);

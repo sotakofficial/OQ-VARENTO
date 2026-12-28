@@ -1,4 +1,4 @@
-import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, USER_API, type ApiMethod, type StepUpProof, type ConversationListResponse, type ConversationCreateResponse, type ConversationMessagesResponse, type ConversationSendResponse } from "./api-contracts";
+import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, USER_API, type ApiMethod, type StepUpProof, type ConversationListResponse, type ConversationCreateResponse, type ConversationMessagesResponse, type ConversationSendResponse, type UserAssistantChatResponse } from "./api-contracts";
 
 export type MobileFeatureStatus = "LIVE" | "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
 export type MobileRole = "user" | "owner";
@@ -177,6 +177,11 @@ export class MobileAuthClient {
   }
   async getConversationMessages(conversationId: string): Promise<{ status: MobileFeatureStatus; data: ConversationMessagesResponse }> {
     return this.request<ConversationMessagesResponse>("GET", USER_API.conversationMessages(conversationId));
+  }
+  async sendPersonalAssistantMessage(conversationId: string, content: string): Promise<{ status: MobileFeatureStatus; data: UserAssistantChatResponse }> {
+    const trimmed = content.trim();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(conversationId) || !trimmed || trimmed.length > 5000) throw new MobileAuthError("MESSAGE_INVALID", "A valid conversation and 1–5000 characters are required.");
+    return this.request<UserAssistantChatResponse>("POST", USER_API.personalAssistantChat, { message: trimmed, conversation_id: conversationId, mode: "conversation" });
   }
   async sendConversationMessage(conversationId: string, content: string): Promise<{ status: MobileFeatureStatus; data: ConversationSendResponse }> {
     const trimmed = content.trim();
