@@ -13,6 +13,7 @@ export const OWNER_API = Object.freeze({
   billingLock: "/api/v1/owner/policies/billing-lock",
   securityScan: "/api/v1/owner/security/scan",
   stepUp: "/api/v1/owner/auth/step-up",
+  logout: "/api/v1/owner/auth/logout",
   ceoChat: "/api/v1/owner/ceo-chat",
   p0Gates: "/api/v1/owner/p0-gates",
   auditLogs: "/api/v1/owner/audit-logs",
@@ -33,6 +34,7 @@ export type OwnerApiPath =
   | typeof OWNER_API.billingLock
   | typeof OWNER_API.securityScan
   | typeof OWNER_API.stepUp
+  | typeof OWNER_API.logout
   | typeof OWNER_API.ceoChat
   | typeof OWNER_API.p0Gates
   | typeof OWNER_API.auditLogs
