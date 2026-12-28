@@ -53,7 +53,7 @@ const approvalRequest = (overrides: Record<string, unknown> = {}) => new Request
 describe("P0 API contracts and mobile boundary", () => {
   it("rejects every owner route from the user SDK before transport", async () => {
     const client = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore() });
-    await client.establishSandboxSession("user-a");
+    await client.acceptLoginResponse({ accessToken: "server.jwt", issuer: "oq-user-auth", audience: "oq-user-apps", subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString() });
     await expect(client.request("POST", OWNER_API.killSwitch, { active: true }))
       .rejects.toMatchObject({ code: "USER_OWNER_ROUTE_FORBIDDEN" });
     expect(() => assertApiPathForRole("user", "/api/v1/owner/security/scan")).toThrow();
