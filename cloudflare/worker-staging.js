@@ -456,6 +456,10 @@ if(/checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|p
  return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ const p0Authorization=request.headers.get("Authorization")||"";
+ const p0Bearer=p0Authorization.match(/^Bearer ([A-Za-z0-9._-]+)$/);
+ if(!p0Bearer)return Response.json({error:"bearer_token_required",message:"A signed Bearer JWT is required."},{status:401,headers:sec});
+ if(p0Bearer[1].split(".").length!==3)return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec});
  const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
