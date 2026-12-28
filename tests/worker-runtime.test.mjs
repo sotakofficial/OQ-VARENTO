@@ -2284,3 +2284,16 @@ test("staging Worker rejects mobile-admin CEO API requests without a Bearer JWT"
     message: "A signed bearer JWT is required.",
   });
 });
+
+test("staging Worker rejects cookie-only and Sandbox owner credentials before P0 route loading", async () => {
+  for (const headers of [
+    { cookie: "__Host-oqv_owner_session=deadbeef" },
+    { authorization: "Bearer sandbox.owner.local-demo" },
+    { authorization: "Bearer malformed-token" },
+  ]) {
+    const response = await stagingWorker.fetch(new Request("https://oqvarento.test/api/v1/owner/ceo-chat", { method: "POST", headers }), {}, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 401);
+    const payload = await response.json();
+    assert.ok(payload.error === "bearer_token_required" || payload.error === "jwt_malformed");
+  }
+});
