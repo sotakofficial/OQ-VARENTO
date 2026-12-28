@@ -1108,6 +1108,11 @@ body:has(.oq-chat) main.wrap{max-width:none!important;width:100%;margin:0!import
  if(install)drawer.appendChild(install);
  section('الحوكمة');
  const addLink=(label,href)=>{const a=document.createElement('a');a.href=href;a.textContent=label;drawer.appendChild(a)};
+ section('الاستعادة الآمنة');
+ const ceoRollback=document.createElement('button');ceoRollback.type='button';ceoRollback.disabled=true;ceoRollback.textContent='استعادة المدير التنفيذي — بانتظار ربط خادم';drawer.appendChild(ceoRollback);
+ const platformRollback=document.createElement('button');platformRollback.type='button';platformRollback.disabled=true;platformRollback.textContent='استعادة المنصة — بانتظار ربط خادم';drawer.appendChild(platformRollback);
+ const safePoint=document.createElement('p');safePoint.className='oq-v3-owner-note';safePoint.textContent='آخر نقطة أمان موثّقة: غير متاحة — لا يوجد Snapshot معتمد موثّق.';drawer.appendChild(safePoint);
+ addLink('الموظفون / الوكلاء','/owner/agents');
  addLink('نظرة عامة','/owner/app');
  addLink('موافقات HITL','/owner');
  const gate=document.createElement('button');gate.type='button';gate.disabled=true;gate.textContent='Kill Switch · Gate 5 — يتطلب واجهة Step-up معتمدة';drawer.appendChild(gate);
