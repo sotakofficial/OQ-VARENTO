@@ -168,18 +168,20 @@ export default function App() {
         ))}
       </ScrollView>
 
-      <ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
+      {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         <View style={styles.panel}>
           <Text style={styles.heading}>التحقق بخطوتين للمالك</Text>
           <TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز 2FA / إثبات Step-up" placeholderTextColor="#778397" secureTextEntry style={styles.input} />
-          <Pressable onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق Step-up (Sandbox)</Text></Pressable>
-          <Pressable onPress={authenticateSandbox} style={styles.secondary}><Text style={styles.secondaryText}>إنشاء جلسة مالك تجريبية</Text></Pressable>
-          <Text style={styles.muted}>حالة Step-up: {stepUp ? "SANDBOX_MOCK VERIFIED" : "LOCKED"} — في وضع LIVE يجب أن يتحقق الخادم من 2FA ولا تكفي قيمة محلية.</Text>
+          <Pressable onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق TOTP من الخادم</Text></Pressable>
+          <Text style={styles.muted}>حالة Step-up: {stepUp ? "SERVER VERIFIED" : "LOCKED"} — التحقق يتم على الخادم.</Text>
+          <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
+          {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
+          <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
         </View>
 
         {tab === "director" && (
           <View style={styles.panel}>
-            <OqVarentoChatPanel roleLabel="Owner AI CEO" />
+            <OqVarentoChatPanel auth={auth} ready={stepUp} />
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
@@ -188,7 +190,7 @@ export default function App() {
               </View>
             ))}
             <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={triggerKillSwitch}>
-              <Text style={styles.killText}>{killActive ? "Kill Switch مفعّل (محاكاة)" : "إيقاف الطوابير والموظفين — طوارئ"}</Text>
+              <Text style={styles.killText}>{killActive ? "Kill Switch مفعّل (Platform)" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
             </Pressable>
           </View>
         )}
@@ -234,7 +236,7 @@ export default function App() {
           {audit.map((entry, index) => <Text key={index} style={styles.audit}>{entry}</Text>)}
         </View>
         <Text style={styles.footer}>Owner storage namespace: oq:owner: · هذا التطبيق منفصل عن تطبيق المستخدم.</Text>
-      </ScrollView>
+      </ScrollView>)}
     </SafeAreaView>
   );
 }
