@@ -40,7 +40,7 @@ function fakeEnv(role = "owner", withStepUp = false) {
     },
     async batch(statements: Array<{ run(): Promise<unknown> }>) { return Promise.all(statements.map((statement) => statement.run())); },
   };
-  return { env: { DB, OWNER_JWT_HS256_SECRET: secret, GLOBAL_STATE: { async get() { return null; } } } as unknown as P0Env, calls };
+  return { env: { DB, OWNER_JWT_HS256_SECRET: secret, GLOBAL_STATE: { async get() { return null; } }, AI: { async run() { return { choices: [{ message: { content: "سأراجع الطلب ضمن صلاحيات المالك." } }] }; } } } as unknown as P0Env, calls };
 }
 async function ownerRequest(path: string, method: string, body?: unknown, role = "owner", withStepUp = false) {
   const signed = await makeToken(role);
@@ -71,9 +71,9 @@ describe("mobile-admin Owner AI CEO security", () => {
     const content = "review the tenant's security posture";
     const { response, calls } = await ownerRequest("/api/v1/owner/ceo-chat", "POST", { content }, "owner", true);
     expect(response?.status).toBe(201);
-    const payload = await response?.json() as { accepted: boolean; assistantReply: null; auditId: string };
+    const payload = await response?.json() as { accepted: boolean; assistantReply: string; auditId: string };
     expect(payload.accepted).toBe(true);
-    expect(payload.assistantReply).toBeNull();
+    expect(payload.assistantReply).toContain("سأراجع الطلب");
     const auditCall = calls.find((call) => call.sql.includes("owner_ceo_chat_message_received"));
     expect(auditCall).toBeTruthy();
     const details = String(auditCall?.params[auditCall.params.length - 1] || "");
