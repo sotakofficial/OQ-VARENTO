@@ -69,7 +69,7 @@ describe("mobile-admin Owner AI CEO security", () => {
     const { response, calls } = await ownerRequest("/api/v1/owner/p0-gates", "GET", undefined, "agent", false);
     expect(response?.status).toBe(403);
     expect(calls.some((call) => call.sql.includes("owner_role_access_rejected"))).toBe(true);
-    expect(calls.some((call) => call.params.includes("agent"))).toBe(true);
+    expect(calls.some((call) => call.params.some((value) => typeof value === "string" && value.includes('"actor_role":"agent"')))).toBe(true);
   });
 
   it("rejects cross-tenant CEO chat payloads after authentication", async () => {
