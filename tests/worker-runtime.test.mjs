@@ -46,7 +46,7 @@ function mockOwnerEnv() {
   };
 }
 
-function mockApprovalEnv(tenantId = 'tenant-alpha') {
+function mockApprovalEnv(tenantId = 'tenant-alpha', actionType = 'external_action') {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -56,8 +56,9 @@ function mockApprovalEnv(tenantId = 'tenant-alpha') {
       const statement = {
         bind(...values) { params = values; call.params = params; return statement; },
         async first() {
-          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, expires_at: '2099-01-01T00:00:00.000Z' };
-          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: 'external_action', resource_type: 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
+          if (sql.includes('FROM auth_sessions')) return { id: 'owner-1', email: 'owner@example.test', display_name: 'Owner', role: 'owner', tenant_id: tenantId, auth_session_id: 'session-owner-1', expires_at: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('FROM owner_step_up_sessions')) return { verified_until: '2099-01-01T00:00:00.000Z' };
+          if (sql.includes('SELECT id,action_type,resource_type,resource_id,payload_json,status FROM approvals')) return { id: params[0], action_type: actionType, resource_type: actionType === 'repository_write' ? 'task' : 'project', resource_id: 'project-1', payload_json: '{}', status: 'pending' };
           if (sql.includes('SELECT id,status,decided_by,decided_at FROM approvals')) return { id: params[0], status: 'approved', decided_by: 'owner-1', decided_at: '2099-01-01T00:00:00.000Z' };
           return null;
         },
@@ -365,13 +366,26 @@ test('valid owner and user credentials establish separate secure sessions on bot
       ['/api/auth/login', ownerCookie],
       ['/api/user/auth/login', '__Host-oqv_user_session'],
     ]) {
+      const env = mockAuthEnv();
+      env.OWNER_JWT_HS256_SECRET = 'owner-test-signing-secret-'.repeat(2);
+      env.USER_JWT_HS256_SECRET = 'user-test-signing-secret-'.repeat(2);
       const response = await worker.fetch(new Request('https://example.test' + path, {
         method: 'POST',
         headers: { Origin: 'https://example.test', 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'owner@example.test', password: authTestPassword }),
-      }), mockAuthEnv(), {});
+      }), env, {});
       assert.equal(response.status, 200, name + ': ' + path);
-      assert.deepEqual(await response.json(), { ok: true });
+      const loginResult = await response.json();
+      assert.equal(loginResult.ok, true);
+      const isOwnerLogin = path === '/api/auth/login';
+      assert.equal(loginResult.issuer, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
+      assert.equal(loginResult.audience, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
+      assert.equal(loginResult.subject, isOwnerLogin ? 'owner-1' : 'user-1');
+      assert.ok(typeof loginResult.accessToken === 'string' && loginResult.accessToken.split('.').length === 3);
+      const claims = JSON.parse(Buffer.from(loginResult.accessToken.split('.')[1], 'base64url').toString('utf8'));
+      assert.equal(claims.iss, isOwnerLogin ? 'oq-owner-auth' : 'oq-user-auth');
+      assert.equal(claims.aud, isOwnerLogin ? 'oq-owner-apps' : 'oq-user-apps');
+      assert.equal(claims.sub, isOwnerLogin ? 'owner-1' : 'user-1');
       const cookie = response.headers.get('set-cookie') || '';
       assert.ok(cookie.startsWith(expectedCookie + '='), name + ': correct session cookie for ' + path);
       assert.match(cookie, /HttpOnly/);
@@ -451,6 +465,16 @@ test('owner approval decision is tenant-scoped and records a decision without tr
   assert.ok(audit, JSON.stringify(env.calls.map(x => x.sql)));
   assert.equal(audit.params[1], 'tenant-alpha');
   assert.equal(audit.params[3], 'approval_approved');
+});
+
+test('legacy repository approval decisions require the signed v1 HMAC route', async () => {
+  const env = mockApprovalEnv('tenant-alpha', 'repository_write');
+  const response = await stagingWorker.fetch(ownerRequest('/api/owner/approvals/decision', 'POST', {
+    id: '123e4567-e89b-12d3-a456-426614174000', decision: 'approved', note: 'Reviewed'
+  }), env, {});
+  assert.equal(response.status, 410);
+  assert.equal((await response.json()).error, 'signed_v1_approval_required');
+  assert.equal(env.calls.some(x => x.sql.includes('UPDATE approvals SET status')), false);
 });
 
 test('approval API rejects unauthenticated writes and malformed decisions', async () => {
@@ -685,7 +709,7 @@ test('authenticated users can export their own profile, memberships, conversatio
     assert.equal(data.personal_tasks[0].title, 'My personal task');
     assert.deepEqual(data.excluded, ['password hashes', 'authentication sessions', 'verification tokens', 'provider secrets']);
     assert.ok(!JSON.stringify(data).includes('password_hash'));
-    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages|FROM user_personal_tasks|FROM user_personal_task_events|FROM user_personal_memories|FROM user_personal_memory_events/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1'), name + ': export query escaped authenticated user scope');
+    for (const call of env.calls.filter(x => /FROM users WHERE|FROM tenant_memberships|FROM conversations WHERE|FROM conversation_messages|FROM user_personal_tasks|FROM user_personal_task_events|FROM user_personal_memories|FROM user_personal_memory_events/.test(x.sql))) assert.ok(call.params.every(value => value === 'user-1' || value === 'tenant-user-a'), name + ': export query escaped authenticated tenant/user scope');
   }
 });
 
