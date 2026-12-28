@@ -48,7 +48,8 @@ export default function App() {
   const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
   const [serverAudit, setServerAudit] = useState<OwnerAuditLog[]>([]);
   const [stepUp, setStepUp] = useState(false);
-  const [killActive, setKillActive] = useState(false);
+  const [platformKillActive, setPlatformKillActive] = useState(false);
+  const [tenantAgentKillActive, setTenantAgentKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
   const [patches] = useState([
     { id: "SEC-001", title: "فحص عزل تخزين المستخدم والمالك", status: "SANDBOX_MOCK", finding: "لا توجد نتيجة فحص حية مرتبطة ببيئة إنتاج." },
@@ -120,7 +121,7 @@ export default function App() {
       Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب.");
       return;
     }
-    setKillActive(true);
+    if (scope === "platform") setPlatformKillActive(true); else setTenantAgentKillActive(true);
     setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:" + scope + ":LIVE", ...items]);
     await refreshAuditLogs();
     Alert.alert("Kill Switch — LIVE", scope === "platform" ? "تم تفعيل إيقاف المنصة على الخادم." : "تم إيقاف تشغيل وكلاء هذا الـ Tenant على الخادم.");
@@ -196,19 +197,18 @@ export default function App() {
                 <Text style={styles.status}>{employee.status}</Text>
               </View>
             ))}
-            <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
-              <Text style={styles.killText}>{killActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
+            <Pressable style={[styles.kill, platformKillActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
+              <Text style={styles.killText}>{platformKillActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
             </Pressable>
-            <Pressable style={styles.kill} onPress={() => triggerKillSwitch("agent")}><Text style={styles.killText}>إيقاف وكلاء هذا الـ Tenant</Text></Pressable>
+            <Pressable style={[styles.kill, tenantAgentKillActive && styles.killActive]} onPress={() => triggerKillSwitch("agent")}><Text style={styles.killText}>{tenantAgentKillActive ? "Tenant Agent Kill Switch مفعّل" : "إيقاف وكلاء هذا الـ Tenant"}</Text></Pressable>
             <Text style={styles.muted}>Project Kill Switch غير متاح حاليًا: لا يوجد حقل تحكم مستقل بالمشروع في المخطط الحالي، لذلك يرفضه الخادم بدل محاكاة الإيقاف.</Text>
           </View>
         )}
 
         {tab === "approvals" && (
           <View style={styles.panel}>
-            <Text style={styles.heading}>الموافقات — بيانات SANDBOX_MOCK</Text>
-            <Text style={styles.muted}>التحقق من توقيع الخادم الحقيقي: BETA_STAGING. المعروض هنا أمثلة مرتبطة بـ commit_sha وexpires_at وليست موافقات إنتاجية.</Text>
-            <Text style={styles.muted}>كل قرار مرتبط بـ commit_sha وexpires_at. لا يُقبل الاعتماد بعد انتهاء الصلاحية.</Text>
+            <Text style={styles.heading}>الموافقات</Text>
+            <Text style={styles.muted}>لا توجد موافقات حقيقية محمّلة في هذه النسخة؛ لن تُعرض عناصر تجريبية أو تُرسل قرارات على بيانات وهمية.</Text>
             {approvals.map((item) => (
               <View key={item.id} style={styles.card}>
                 <Text style={styles.itemTitle}>{item.id} · {item.title}</Text>
