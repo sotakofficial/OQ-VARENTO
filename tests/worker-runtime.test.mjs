@@ -2269,3 +2269,21 @@ test("owner global navigation exposes the protected tool catalog page", async ()
   const source = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
   assert.ok(source.includes('<a href="/owner/tools">الأدوات والاتصالات</a>'));
 });
+
+
+test('versioned mobile-user API requires a Bearer JWT and never falls through to cookie or Sandbox routes', async () => {
+  const request = new Request('https://example.test/api/v1/user/conversations', {
+    method: 'GET',
+    headers: { Cookie: '__Host-oqv_user_session=' + testUserToken },
+  });
+  const env = {
+    DB: {
+      prepare() {
+        throw new Error('D1 must not be queried without a Bearer JWT');
+      },
+    },
+  };
+  const response = await stagingWorker.fetch(request, env, {});
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, 'bearer_token_required');
+});
