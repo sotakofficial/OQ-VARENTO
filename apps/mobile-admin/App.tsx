@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { OqVarentoChatPanel } from "../../packages/mobile-ui/src/OqVarentoChatPanel";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -30,8 +31,6 @@ type AdminTab = "director" | "approvals" | "security";
 export default function App() {
   const [tab, setTab] = useState<AdminTab>("director");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [command, setCommand] = useState("");
-  const [messages, setMessages] = useState(["مدير المالك التنفيذي جاهز. كل توزيع مهام هنا محاكاة ولا يطلق موظفين فعليين."]);
   const [approvals, setApprovals] = useState(initialApprovals);
   const [twoFactor, setTwoFactor] = useState("");
   const [stepUp, setStepUp] = useState(false);
@@ -62,13 +61,6 @@ export default function App() {
     } catch (error) {
       Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق");
     }
-  }
-
-  async function sendCommand() {
-    if (!command.trim()) return;
-    setMessages((items) => [...items, "الأمر: " + command.trim(), "المدير التنفيذي: تم تحليل الأمر وتوزيعه تخيلياً على الموظف المناسب. لا يوجد تنفيذ خارجي في SANDBOX_MOCK."]);
-    setAudit((items) => ["WORKFORCE_COMMAND_SIMULATED", ...items]);
-    setCommand("");
   }
 
   async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
@@ -169,10 +161,7 @@ export default function App() {
 
         {tab === "director" && (
           <View style={styles.panel}>
-            <Text style={styles.heading}>Owner Executive Director</Text>
-            {messages.map((item, index) => <Text key={index} style={styles.chat}>{item}</Text>)}
-            <TextInput value={command} onChangeText={setCommand} placeholder="اكتب أمر الإدارة أو المهمة..." placeholderTextColor="#778397" style={styles.input} multiline />
-            <Pressable style={styles.button} onPress={sendCommand}><Text style={styles.buttonText}>تحليل وتوزيع تجريبي</Text></Pressable>
+            <OqVarentoChatPanel roleLabel="Owner AI CEO" />
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
