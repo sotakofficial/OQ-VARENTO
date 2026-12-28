@@ -104,20 +104,20 @@ export default function App() {
     setAudit((items) => ["APPROVAL_DECISION_" + decision + ":" + id + ":" + target.commit_sha, ...items]);
   }
 
-  async function triggerKillSwitch() {
+  async function triggerKillSwitch(scope: "platform" | "agent" = "platform") {
     if (!stepUp) {
       Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل تفعيل Kill Switch.");
       return;
     }
     try {
-      await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, reason: "owner_mobile_emergency" });
+      await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, scope, reason: "owner_mobile_emergency" });
     } catch (error) {
       Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب.");
       return;
     }
     setKillActive(true);
-    setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:queues=paused;employees=stopped;status=SANDBOX_MOCK", ...items]);
-    Alert.alert("Kill Switch — SANDBOX_MOCK", "تم تسجيل محاكاة إيقاف الطوابير والموظفين. لا يوجد اتصال بخدمات تشغيل حية.");
+    setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:" + scope + ":LIVE", ...items]);
+    Alert.alert("Kill Switch — LIVE", scope === "platform" ? "تم تفعيل إيقاف المنصة على الخادم." : "تم إيقاف تشغيل وكلاء هذا الـ Tenant على الخادم.");
   }
 
   const tabs: { id: AdminTab; label: string }[] = [
@@ -189,9 +189,11 @@ export default function App() {
                 <Text style={styles.status}>{employee.status}</Text>
               </View>
             ))}
-            <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={triggerKillSwitch}>
-              <Text style={styles.killText}>{killActive ? "Kill Switch مفعّل (Platform)" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
+            <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
+              <Text style={styles.killText}>{killActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
             </Pressable>
+            <Pressable style={styles.kill} onPress={() => triggerKillSwitch("agent")}><Text style={styles.killText}>إيقاف وكلاء هذا الـ Tenant</Text></Pressable>
+            <Text style={styles.muted}>Project Kill Switch غير متاح حاليًا: لا يوجد حقل تحكم مستقل بالمشروع في المخطط الحالي، لذلك يرفضه الخادم بدل محاكاة الإيقاف.</Text>
           </View>
         )}
 
