@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
-import { OWNER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
+import { OWNER_API, USER_API, assertApiPathForRole } from "../../packages/sdk/src/api-contracts";
 import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
 import { enforceCentralPolicy, isGlobalKillSwitchActive, P0PolicyError, verifyOwnerStepUp, verifyTotp, type AuthenticatedPrincipal, type P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
 import { handleOwnerApprovalDecision } from "../../cloudflare/src/routes/owner-approvals";
@@ -85,6 +85,63 @@ describe("P0 API contracts and mobile boundary", () => {
     }), fakeEnv(db, { OWNER_JWT_HS256_SECRET: "x".repeat(48) }));
     expect(response?.status).toBe(401);
     expect(await response?.json()).toMatchObject({ error: "jwt_issuer_audience_rejected" });
+  });
+
+  it("fails closed for user Sandbox and sends a server-issued JWT to the declared conversation API", async () => {
+    let captured: { path: string; headers: Readonly<Record<string, string>> } | undefined;
+    const client = new MobileAuthClient({
+      role: "user",
+      storage: new MemoryMobileStore(),
+      allowSandbox: false,
+      transport: async (request) => {
+        captured = request;
+        return { status: 200, body: { conversations: [] } };
+      },
+    });
+    await expect(client.establishSandboxSession("user-a")).rejects.toMatchObject({ code: "LIVE_AUTH_REQUIRED" });
+    await client.acceptLoginResponse({
+      accessToken: "signed.jwt.token", issuer: "oq-user-auth", audience: "oq-user-apps",
+      subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const response = await client.listConversations();
+    expect(response.status).toBe("LIVE");
+    expect(captured?.path).toBe(USER_API.conversations);
+    expect(captured?.headers.Authorization).toBe("Bearer signed.jwt.token");
+    expect(captured?.headers["X-Client-Role"]).toBe("user");
+  });
+
+  it("rejects a valid user's JWT when attempting to read another user's conversation", async () => {
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const secret = "user-jwt-secret-".repeat(3);
+    const header = encode({ alg: "HS256", typ: "JWT" });
+    const payload = encode({
+      iss: "oq-user-auth", aud: "oq-user-apps", sub: "user-a", tenant_id: "tenant-a",
+      sid: "session-a", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300,
+    });
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(header + "." + payload)));
+    const token = header + "." + payload + "." + btoa(String.fromCharCode(...signature)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const { db } = statementDb((sql, params) => {
+      if (sql.includes("FROM auth_sessions")) return {
+        id: "user-a", email: "user-a@example.test", role: "member", tenant_id: "tenant-a",
+        auth_session_id: "session-a", expires_at: future, issuer: "oq-user-auth", audience: "oq-user-apps",
+      };
+      if (sql.includes("FROM auth_trust_policies")) return {
+        issuer: "oq-user-auth", audience: "oq-user-apps", allowed_algorithms_json: '["HS256"]',
+        max_token_age_seconds: 900, clock_skew_seconds: 60, enabled: 1,
+      };
+      if (sql.includes("system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) };
+      if (sql.includes("SELECT id FROM conversations WHERE id=?")) {
+        expect(params).toEqual(["conversation-owned-by-b", "tenant-a", "user-a"]);
+        return null;
+      }
+      return null;
+    });
+    const response = await dispatchP0ApiRequest(new Request("https://oqvarento.test/api/v1/user/conversations/conversation-owned-by-b/messages", {
+      method: "GET", headers: { Authorization: "Bearer " + token },
+    }), fakeEnv(db, { USER_JWT_HS256_SECRET: secret }));
+    expect(response?.status).toBe(404);
+    expect(await response?.json()).toMatchObject({ error: "conversation_not_found" });
   });
 
   it("matches the RFC 6238 SHA-1 eight-digit test vector", async () => {
