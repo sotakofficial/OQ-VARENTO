@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { evaluateP0TrainingGates, type AuditLogEntry } from "../../cloudflare/src/routes/p0-router";
 
@@ -37,8 +38,9 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.payload.gates[0]!).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     const entry = appendAuditLog.mock.calls[0]?.[0];
-    expect(entry).toBeDefined();
-    const loggedEntry = entry as NonNullable<typeof entry>;
+    assert.ok(entry !== undefined, "Expected audit log entry to be recorded");
+    const loggedEntry = entry;
+
     expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
     expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
