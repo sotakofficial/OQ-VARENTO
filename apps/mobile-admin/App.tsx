@@ -72,6 +72,11 @@ export default function App() {
 
   async function logoutOwner() { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); }
 
+  async function refreshKillSwitchStatus() {
+    try { const result = await auth.request<{ active: boolean; tenantAgentActive: boolean }>("GET", OWNER_API.killSwitch); if (result.status === "LIVE") { setPlatformKillActive(result.data.active); setTenantAgentKillActive(result.data.tenantAgentActive); } }
+    catch (error) { Alert.alert("تعذر تحميل Kill Switch", error instanceof Error ? error.message : "تعذر تحميل الحالة."); }
+  }
+
   async function refreshAuditLogs() {
     try { const result = await auth.request<{ auditLogs: OwnerAuditLog[] }>("GET", OWNER_API.auditLogs); if (result.status === "LIVE") setServerAudit(result.data.auditLogs || []); }
     catch (error) { Alert.alert("تعذر تحميل سجل التدقيق", error instanceof Error ? error.message : "تعذر تحميل السجل."); }
@@ -83,7 +88,7 @@ export default function App() {
   }
 
   async function verifyStepUp() {
-    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); await refreshAuditLogs(); }
+    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); await refreshAuditLogs(); await refreshKillSwitchStatus(); }
     catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
 
@@ -180,6 +185,7 @@ export default function App() {
           <Text style={styles.heading}>Owner AI CEO · Step-up VERIFIED</Text>
           <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
           <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
+          <Pressable onPress={refreshKillSwitchStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث حالة Kill Switch</Text></Pressable>
           {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
           <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
         </View>
