@@ -4,6 +4,7 @@ import {
   confirmTotpEnrollment,
   createWebAuthnChallenge,
   enforceCentralPolicy,
+  isGlobalKillSwitchActive,
   P0PolicyError,
   verifyJwtSession,
   verifyOwnerStepUp,
@@ -165,11 +166,11 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     const auditId = crypto.randomUUID();
     const contentHashBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content)));
     const contentSha256 = Array.from(contentHashBytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const [globalKill, tenantControl] = await Promise.all([
-      env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>(),
+    const [globalKillActive, tenantControl] = await Promise.all([
+      isGlobalKillSwitchActive(env),
       env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ kill_switch_enabled: number }>(),
     ]);
-    if (Number(globalKill?.active || 0) === 1 || Number(tenantControl?.kill_switch_enabled || 0) === 1) {
+    if (globalKillActive || Number(tenantControl?.kill_switch_enabled || 0) === 1) {
       await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
         .bind(auditId, principal.tenant_id, principal.id, "owner_ceo_chat_blocked_kill_switch", "ceo_chat", messageId, JSON.stringify({ content_sha256: contentSha256, content_length: content.length })).run();
       return safeJson({ error: "kill_switch_active" }, 423);
