@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
-import { OWNER_API, type OwnerP0GateStatus } from "../../packages/sdk/src/api-contracts";
+import { OWNER_API, type OwnerP0GateStatus, type OwnerAuditLog } from "../../packages/sdk/src/api-contracts";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -26,8 +26,7 @@ const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision };
 const initialApprovals: Approval[] = [
-  { id: "APR-701", title: "اعتماد رقعة عزل الجلسات", commit_sha: "a7d8c92f41a6e90b", expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), status: "PENDING" },
-  { id: "APR-702", title: "تحديث سياسة حماية القنوات", commit_sha: "b2e4a10c7d5f8831", expires_at: new Date(Date.now() - 60 * 1000).toISOString(), status: "PENDING" }
+
 ];
 const employees = Array.from({ length: 23 }, (_, index) => ({
   code: "EMP-" + String(index + 1).padStart(3, "0"),
@@ -47,6 +46,7 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
+  const [serverAudit, setServerAudit] = useState<OwnerAuditLog[]>([]);
   const [stepUp, setStepUp] = useState(false);
   const [killActive, setKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
@@ -71,13 +71,18 @@ export default function App() {
 
   async function logoutOwner() { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); }
 
+  async function refreshAuditLogs() {
+    try { const result = await auth.request<{ auditLogs: OwnerAuditLog[] }>("GET", OWNER_API.auditLogs); if (result.status === "LIVE") setServerAudit(result.data.auditLogs || []); }
+    catch (error) { Alert.alert("تعذر تحميل سجل التدقيق", error instanceof Error ? error.message : "تعذر تحميل السجل."); }
+  }
+
   async function refreshGateStatus() {
     try { const result = await auth.request<OwnerP0GateStatus>("GET", OWNER_API.p0Gates); if (result.status === "LIVE") setGateStatus(result.data); }
     catch (error) { Alert.alert("تعذر تحميل البوابات", error instanceof Error ? error.message : "تعذر تحميل الحالة."); }
   }
 
   async function verifyStepUp() {
-    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); }
+    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); await refreshAuditLogs(); }
     catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
 
@@ -117,6 +122,7 @@ export default function App() {
     }
     setKillActive(true);
     setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:" + scope + ":LIVE", ...items]);
+    await refreshAuditLogs();
     Alert.alert("Kill Switch — LIVE", scope === "platform" ? "تم تفعيل إيقاف المنصة على الخادم." : "تم إيقاف تشغيل وكلاء هذا الـ Tenant على الخادم.");
   }
 
@@ -150,7 +156,7 @@ export default function App() {
               <Text style={styles.drawerItemText}>{item.label}</Text>
             </Pressable>
           ))}
-          <Text style={styles.drawerHint}>Owner Executive Director · SANDBOX_MOCK</Text>
+          <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
         </View>
       )}
 
@@ -175,6 +181,7 @@ export default function App() {
           <Pressable onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق TOTP من الخادم</Text></Pressable>
           <Text style={styles.muted}>حالة Step-up: {stepUp ? "SERVER VERIFIED" : "LOCKED"} — التحقق يتم على الخادم.</Text>
           <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
+          <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
           {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
           <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
         </View>
@@ -234,8 +241,10 @@ export default function App() {
         )}
 
         <View style={styles.panel}>
-          <Text style={styles.heading}>Audit Log</Text>
-          {audit.map((entry, index) => <Text key={index} style={styles.audit}>{entry}</Text>)}
+          <Text style={styles.heading}>Server Audit Log · Tenant scoped</Text>
+          {serverAudit.map((entry) => <Text key={entry.id} style={styles.audit}>{entry.created_at} · {entry.event_type} · {entry.resource_type} · {entry.resource_id || "—"}</Text>)}
+          {serverAudit.length === 0 && <Text style={styles.muted}>اضغط تحديث سجل التدقيق لقراءة الأحداث المحفوظة على الخادم.</Text>}
+          <Text style={styles.muted}>واجهة الأحداث المحلية: {audit.length} حدثًا (ليست سجل التدقيق المعتمد).</Text>
         </View>
         <Text style={styles.footer}>Owner storage namespace: oq:owner: · هذا التطبيق منفصل عن تطبيق المستخدم.</Text>
       </ScrollView>)}
