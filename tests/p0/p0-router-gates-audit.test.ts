@@ -102,12 +102,11 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     const call0 = appendAuditLog.mock.calls.at(0);
     expect(call0).toBeDefined();
-    const loggedEntry = call0?.[0];
-    expect(loggedEntry).toBeDefined();
-    expect(loggedEntry?.overall_decision).toBe("HOLD");
-    expect(loggedEntry.tenant_id).toBe("tenant-1");
-    expect(loggedEntry.audit_id).toMatch(/^aud_/);
-    expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
+    const tenantMismatchEntry = getAuditEntry(call0?.[0]);
+    expect(tenantMismatchEntry.overall_decision).toBe("HOLD");
+    expect(tenantMismatchEntry.tenant_id).toBe("tenant-1");
+    expect(tenantMismatchEntry.audit_id).toMatch(/^aud_/);
+    expect(res.payload.audit_log.audit_id).toBe(tenantMismatchEntry.audit_id);
     expect(saveMessage).not.toHaveBeenCalled();
   });
 });
