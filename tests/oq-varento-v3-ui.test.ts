@@ -45,6 +45,11 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('setDrawerOpen((open) => !open)');
     expect(app).toContain('EMPLOYEE_REGISTRY');
     expect(app).toContain('PROTECTION_ROLE_REGISTRY');
+    expect(app).toContain('استعادة المدير التنفيذي · بانتظار ربط خادم');
+    expect(app).toContain('استعادة المنصة · بانتظار ربط خادم');
+    expect(app).toContain('آخر نقطة أمان موثّقة: غير متاحة');
+    expect(app).toContain('الموظفون / الوكلاء');
+    expect(app).toContain('disabled');
     expect(app).toContain('employee.specialty');
     expect(app).toContain('HITL · Sandbox فقط');
     expect(app).toContain('HOLD · متوقف بأمان');
