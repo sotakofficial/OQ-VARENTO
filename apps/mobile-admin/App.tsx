@@ -4,6 +4,8 @@ import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet,
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
 import { OWNER_API, type OwnerP0GateStatus, type OwnerAuditLog } from "../../packages/sdk/src/api-contracts";
+import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { PROTECTION_ROLE_REGISTRY } from "../../packages/agents/src/protection-registry";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -28,11 +30,10 @@ type Approval = { id: string; title: string; commit_sha: string; expires_at: str
 const initialApprovals: Approval[] = [
 
 ];
-const employees = Array.from({ length: 23 }, (_, index) => ({
-  code: "EMP-" + String(index + 1).padStart(3, "0"),
-  name: index === 22 ? "SEC-PATCHER" : "موظف متخصص " + (index + 1),
-  status: index === 22 ? "BETA_STAGING" : "SANDBOX_MOCK"
-}));
+const employees = EMPLOYEE_REGISTRY;
+const employeeStatusLabel = (status: string) => status === "SANDBOX_MOCK"
+  ? "HITL · Sandbox فقط"
+  : status === "BETA_STAGING" ? "قيد الربط · Staging" : "HOLD · مقفول";
 
 type AdminTab = "overview" | "approvals" | "killswitch" | "audit";
 
@@ -202,9 +203,20 @@ export default function App() {
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
                 <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
-                <Text style={styles.status}>{employee.status}</Text>
+                <Text style={styles.muted}>{employee.specialty}</Text>
+                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>
               </View>
             ))}
+            <Text style={styles.heading}>فرق الحماية المستقلة · 5 أدوار</Text>
+            {PROTECTION_ROLE_REGISTRY.map((role) => (
+              <View key={role.id} style={styles.employeeCard}>
+                <Text style={styles.itemTitle}>{role.id} · {role.name}</Text>
+                <Text style={styles.muted}>{role.responsibility}</Text>
+                <Text style={styles.status}>{role.status === "BETA_STAGING" ? "قيد الربط" : role.status === "HITL" ? "HITL · موافقة بشرية" : "HOLD · متوقف بأمان"}</Text>
+                <Text style={styles.muted}>{role.boundary}</Text>
+              </View>
+            ))}
+            <Text style={styles.muted}>الحالة «مفعّل» لا تُعرض لأي وكيل قبل إثبات تشغيل حي واختبار قبول. هذه المصفوفة لا تمنح صلاحيات تنفيذ أو وصول للأسرار.</Text>
             <Text style={styles.muted}>إدارة Kill Switch محصورة في تبويب Gate 5 داخل الستارة، وتتطلب تحقق Step-up من الخادم.</Text>
           </View>
         )}
