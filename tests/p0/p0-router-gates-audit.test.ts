@@ -36,12 +36,12 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.payload.gates_status).toBe("HOLD");
     expect(res.payload.gates[0]!).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
-    const firstCall = appendAuditLog.mock.calls.at(0);
-    expect(firstCall).toBeDefined();
-    const loggedEntry = firstCall?.[0];
-    if (!loggedEntry) {
+    const firstCall = appendAuditLog.mock.calls[0];
+    const rawEntry = firstCall?.[0];
+    if (rawEntry == null) {
       throw new Error("Expected audit log entry to be recorded");
     }
+    const loggedEntry = rawEntry;
     expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
     expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
