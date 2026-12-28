@@ -1,0 +1,34 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+
+const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
+
+describe("OQ VARENTO v3 surface boundaries", () => {
+  it("keeps the mobile user chat clean and moves navigation/settings into a closed V drawer", async () => {
+    const app = await read("../apps/mobile-user/App.tsx");
+    const chat = await read("../apps/mobile-user/components/OqVarentoChatPanel.tsx");
+    expect(app).toContain('const [drawerOpen, setDrawerOpen] = useState(false)');
+    expect(app).toContain('accessibilityLabel="فتح الستارة"');
+    expect(app).toContain('Canvas · مساحة العمل');
+    expect(app).toContain('داكن / فاتح');
+    expect(app).toContain('RTL / LTR');
+    expect(app).toContain('إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم');
+    expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
+    expect(app).toContain('allowSandbox: false');
+    expect(chat).not.toContain('OQ VARENTO · {roleLabel}');
+    expect(chat).toContain('auth.sendConversationMessage');
+  });
+
+  it("keeps the mobile owner surface separate and its four governance destinations inside the drawer", async () => {
+    const app = await read("../apps/mobile-admin/App.tsx");
+    expect(app).toContain('تطبيق لوحة التحكم');
+    expect(app).toContain('موافقات HITL');
+    expect(app).toContain('Kill Switch · Gate 5');
+    expect(app).toContain('سجل التدقيق');
+    expect(app).toContain('await auth.verifyStepUp');
+    expect(app).toContain('/api/v1/owner/kill-switch');
+    expect(app).toContain('OWNER_API.auditLogs');
+    expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
+    expect(app).not.toContain('OQ VARENTO · OWNER</Text>');
+  });
+});

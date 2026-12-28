@@ -667,6 +667,10 @@ test('owner app route serves the integrated owner dashboard and AI chat shell', 
   assert.match(html, /speechSynthesis/);
   assert.match(html, /navigator[.]clipboard/);
   assert.match(html, /SpeechRecognition/);
+  assert.match(html, /oq-v3-owner-logo/);
+  assert.match(html, /oq-v3-owner-drawer-layer/);
+  assert.match(html, /لوحة التحكم/);
+  assert.match(html, /Kill Switch · Gate 5/);
 });
 
 test('production source includes the owner app route and integrated assistant', async () => {
@@ -2173,6 +2177,10 @@ test("user workspace enhancements expose accessible command palette and safe spl
   assert.match(userWorkspaceEnhancementsHtml, /MutationObserver/);
   assert.match(userWorkspaceEnhancementsHtml, /هذه معاينة نصية آمنة/);
   assert.match(userWorkspaceEnhancementsHtml, /لا يتم تحميل مواقع خارجية/);
+  assert.match(userWorkspaceEnhancementsHtml, /oq-v3-logo/);
+  assert.match(userWorkspaceEnhancementsHtml, /oq-v3-drawer-layer/);
+  assert.match(userWorkspaceEnhancementsHtml, /Canvas/);
+  assert.match(userWorkspaceEnhancementsHtml, /إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم/);
   assert.doesNotMatch(userWorkspaceEnhancementsHtml, /<script[^>]+src=/i);
   assert.doesNotMatch(userWorkspaceEnhancementsHtml, /\beval\s*\(|\bnew Function\s*\(/);
 });

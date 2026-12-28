@@ -37,6 +37,9 @@ const initialTasks = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("assistant");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [direction, setDirection] = useState<"rtl" | "ltr">("rtl");
   const [tasks] = useState(initialTasks);
   const [channel, setChannel] = useState("");
   const [notifications, setNotifications] = useState(["مرحباً بك في تطبيق OQ VARENTO.", "تذكير: راجع مهامك الشخصية."]);
@@ -60,49 +63,52 @@ export default function App() {
   ];
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme === "dark" ? "#070A12" : "#F3F5F9", direction }]}>
       <StatusBar barStyle="light-content" backgroundColor={palette.bg} />
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="فتح القائمة" onPress={() => setDrawerOpen((open) => !open)} style={styles.headerButton}>
-          <Text style={styles.headerButtonText}>☰</Text>
-        </Pressable>
-        <Text numberOfLines={1} style={styles.brand}>OQ VARENTO</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="الحساب" onPress={() => setDrawerOpen((open) => !open)} style={styles.headerButton}>
-          <Text style={styles.headerButtonText}>◉</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen(true)} style={styles.logoButton}>
+          <Text style={styles.logoText}>V</Text>
         </Pressable>
       </View>
 
       {drawerOpen && (
-        <View style={styles.drawer}>
-          <View style={styles.drawerTop}>
-            <Text style={styles.drawerTitle}>مساحة العمل</Text>
-            <Pressable onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
+        <View style={styles.drawerLayer}>
+          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق الستارة" style={styles.drawerBackdrop} onPress={() => setDrawerOpen(false)} />
+          <View style={styles.drawer}>
+            <View style={styles.drawerTop}>
+              <Text style={styles.drawerTitle}>مساحة العمل</Text>
+              <Pressable onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
+            </View>
+            <Text style={styles.drawerSection}>التنقل</Text>
+            {tabs.map((item) => (
+              <Pressable key={item.id} style={styles.drawerItem} onPress={() => { setTab(item.id); setDrawerOpen(false); }}>
+                <Text style={styles.drawerItemText}>{item.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={styles.drawerItem} onPress={() => setCanvasOpen((open) => !open)}>
+              <Text style={styles.drawerItemText}>{canvasOpen ? "إخفاء Canvas" : "Canvas · مساحة العمل"}</Text>
+            </Pressable>
+            {canvasOpen && <Text style={styles.drawerEmpty}>Canvas: مساحة معاينة آمنة لمحتوى المحادثة. لا يتم تشغيل تعليمات أو شيفرات من الردود.</Text>}
+            <Text style={styles.drawerSection}>الملكية والعلامة المائية</Text>
+            <Text style={styles.drawerEmpty}>العلامة الإلزامية: OQ VARENTO · الخطة المجانية.</Text>
+            <Pressable disabled style={[styles.drawerItem, styles.drawerItemDisabled]}>
+              <Text style={styles.drawerItemText}>إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم</Text>
+            </Pressable>
+            <Text style={styles.drawerSection}>العرض</Text>
+            <Pressable style={styles.drawerItem} onPress={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+              <Text style={styles.drawerItemText}>داكن / فاتح · {theme === "dark" ? "داكن" : "فاتح"}</Text>
+            </Pressable>
+            <Pressable style={styles.drawerItem} onPress={() => setDirection((value) => value === "rtl" ? "ltr" : "rtl")}>
+              <Text style={styles.drawerItemText}>RTL / LTR · {direction.toUpperCase()}</Text>
+            </Pressable>
+            <Text style={styles.drawerEmpty}>جلسة المستخدم · {authStatus}</Text>
           </View>
-          <Text style={styles.drawerSection}>محادثاتك السابقة</Text>
-          <Text style={styles.drawerEmpty}>لا توجد محادثات محفوظة بعد.</Text>
-          <Text style={styles.drawerSection}>حالة الحساب</Text>
-          <Text style={styles.drawerEmpty}>جلسة المستخدم · {authStatus}</Text>
         </View>
       )}
-
-      <View style={styles.lock}>
-        <Text style={styles.lockTitle}>Billing Kill-Lock: LOCKED</Text>
-        <Text style={styles.muted}>الدفع والاشتراكات غير مفعّلة. لا يوجد Paid Fallback.</Text>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-        {tabs.map((item) => (
-          <Pressable key={item.id} onPress={() => setTab(item.id)} style={[styles.tab, tab === item.id && styles.tabActive]}>
-            <Text style={[styles.tabText, tab === item.id && styles.tabTextActive]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
 
       <ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         {tab === "assistant" && (
           <View style={styles.panel}>
-            <Text style={styles.heading}>المدير الشخصي</Text>
-            <Text style={styles.status}>المحادثة عبر الخادم · {authStatus}</Text>
             <OqVarentoChatPanel auth={auth} roleLabel="المدير الشخصي" />
             <Pressable style={styles.secondary} onPress={() => setVoiceState(voiceState === "متوقف" ? "جلسة صوت تجريبية نشطة" : "متوقف")}>
               <Text style={styles.secondaryText}>🎙 الصوت الحي: {voiceState}</Text>
@@ -159,7 +165,14 @@ const styles = StyleSheet.create({
   brand: { color: palette.gold, fontSize: 18, fontWeight: "900", letterSpacing: 1, flex: 1, textAlign: "center" },
   headerButton: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line },
   headerButtonText: { color: palette.gold, fontSize: 20, fontWeight: "900" },
-  drawer: { marginHorizontal: 12, marginTop: 8, padding: 14, borderRadius: 13, backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.gold, width: "auto" },
+  drawerLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, justifyContent: "flex-start" },
+  drawerBackdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.62)" },
+  drawer: { width: "88%", maxWidth: 360, height: "100%", padding: 16, backgroundColor: palette.panel, borderRightWidth: 1, borderColor: palette.gold, zIndex: 2 },
+  logoButton: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#111622", borderWidth: 1, borderColor: palette.gold },
+  logoText: { color: palette.gold, fontSize: 27, fontWeight: "900" },
+  drawerItem: { minHeight: 42, justifyContent: "center", paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: "#0B1220", borderWidth: 1, borderColor: palette.line, marginTop: 6 },
+  drawerItemText: { color: palette.text, fontSize: 13, fontWeight: "700" },
+  drawerItemDisabled: { opacity: 0.5 },
   drawerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   drawerTitle: { color: palette.gold, fontSize: 16, fontWeight: "900" },
   closeButton: { padding: 7 },

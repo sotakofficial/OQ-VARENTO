@@ -96,7 +96,6 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>OQ VARENTO · {roleLabel}</Text>
       {loading ? <ActivityIndicator color="#d4af37" /> : needsLogin ? (
         <View>
           <Text style={styles.note}>سجّل الدخول لاستعادة محادثاتك المحفوظة.</Text>
@@ -126,7 +125,6 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
         </>
       )}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      <Text style={styles.note}>المحادثة محفوظة على الخادم ومحمية برمز Bearer JWT؛ لا يوجد تحويل تلقائي إلى Sandbox.</Text>
     </View>
   );
 }

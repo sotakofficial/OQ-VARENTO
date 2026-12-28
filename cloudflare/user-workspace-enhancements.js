@@ -177,4 +177,75 @@ export const userWorkspaceEnhancementsHtml = String.raw`
    else if(event.key==='Escape'&&!overlay.hidden)closePalette();
  });
 })();
+</script>
+<style>
+#userChatPanel{display:flex;flex-direction:column;min-height:calc(100dvh - 76px);margin:0;border:0;border-radius:0;background:#0A0D14;box-shadow:none}
+#userChatPanel .oq-user-chat-head{display:none!important}
+#userChatPanel .oq-user-chat-body{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
+#userChatPanel .oq-user-chat-list{display:none}
+#userChatPanel .oq-user-chat-main{min-height:0}
+#userChatPanel .oq-user-messages{flex:1;min-height:0;max-height:none}
+#userChatPanel .oq-v3-header{height:54px;display:flex;align-items:center;padding:6px 12px;background:#0A0D14;border-bottom:1px solid rgba(212,175,90,.16)}
+#userChatPanel .oq-v3-logo{width:42px;height:42px;border:1px solid rgba(212,175,90,.45);border-radius:13px;background:#111622;color:#D4AF5A;font-size:27px;font-weight:900;cursor:pointer}
+#userChatPanel .oq-v3-drawer-layer{position:fixed;inset:0;z-index:1001;background:rgba(3,6,11,.62);backdrop-filter:blur(3px)}
+#userChatPanel .oq-v3-drawer-layer[hidden]{display:none}
+#userChatPanel .oq-v3-drawer{width:min(340px,88vw);height:100%;overflow:auto;padding:16px;background:#111622;border-inline-end:1px solid rgba(212,175,90,.4);box-shadow:0 18px 55px rgba(0,0,0,.5)}
+#userChatPanel .oq-v3-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+#userChatPanel .oq-v3-drawer-head strong{color:#D4AF5A}
+#userChatPanel .oq-v3-close,#userChatPanel .oq-v3-setting{display:block;width:100%;margin:6px 0;padding:10px 12px;text-align:start;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#171E2E;color:#F3F5F8;cursor:pointer;font:inherit}
+#userChatPanel .oq-v3-close{width:auto;margin:0}
+#userChatPanel .oq-v3-section{display:block;margin:18px 0 7px;color:#D4AF5A;font-size:11px;font-weight:800}
+#userChatPanel .oq-v3-drawer a{display:block;margin:5px 0;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:9px;color:#e5eaf1;text-decoration:none}
+#userChatPanel .oq-v3-locked{opacity:.55;cursor:not-allowed}
+#userChatPanel .oq-v3-header + .oq-user-chat-head{display:none}
+#userChatPanel .oq-user-composer{flex-shrink:0}
+@media(max-width:760px){#userChatPanel{min-height:calc(100dvh - 58px)}#userChatPanel .oq-user-messages{min-height:0;max-height:none}}
+html[data-theme="light"] #userChatPanel{background:#F3F5F9;color:#0F172A}
+html[data-theme="light"] #userChatPanel .oq-user-chat-main,html[data-theme="light"] #userChatPanel .oq-user-composer{background:#fff}
+html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
+</style>
+<script>
+(function(){
+ const root=document.getElementById('userChatPanel');
+ if(!root||root.dataset.oqV3Drawer==='true')return;
+ root.dataset.oqV3Drawer='true';
+ const oldHead=root.querySelector('.oq-user-chat-head');
+ const tools=oldHead&&oldHead.querySelector('.oq-user-chat-head-tools');
+ const newChat=root.querySelector('#newUserChat');
+ const memory=oldHead&&oldHead.querySelector('button[aria-expanded]');
+ const previewToggle=tools&&tools.querySelector('button[aria-expanded]');
+ const previewAction=tools&&tools.querySelector('button');
+ if(oldHead)oldHead.hidden=true;
+ if(tools)tools.remove();
+ const top=document.createElement('header');top.className='oq-v3-header';
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='oq-v3-logo';toggle.textContent='V';toggle.setAttribute('aria-label','فتح الستارة');toggle.setAttribute('aria-expanded','false');
+ top.appendChild(toggle);root.prepend(top);
+ const layer=document.createElement('div');layer.className='oq-v3-drawer-layer';layer.hidden=true;
+ const drawer=document.createElement('aside');drawer.className='oq-v3-drawer';drawer.setAttribute('aria-label','إعدادات مساحة المستخدم');
+ const head=document.createElement('div');head.className='oq-v3-drawer-head';
+ const title=document.createElement('strong');title.textContent='مساحة المستخدم';
+ const close=document.createElement('button');close.type='button';close.className='oq-v3-close';close.textContent='إغلاق';
+ head.append(title,close);drawer.appendChild(head);
+ const section=(label)=>{const el=document.createElement('strong');el.className='oq-v3-section';el.textContent=label;drawer.appendChild(el)};
+ const nav=document.querySelector('.appaside');
+ if(nav){section('التنقل');drawer.appendChild(nav);nav.style.display='block';}
+ section('المحادثة وCanvas');
+ if(newChat)drawer.appendChild(newChat);
+ if(previewToggle)drawer.appendChild(previewToggle);
+ if(memory)drawer.appendChild(memory);
+ const canvasNote=document.createElement('p');canvasNote.textContent='Canvas يعرض معاينة آمنة لردود المحادثة فقط؛ لا يشغّل شيفرات أو تعليمات مضمنة.';canvasNote.style.cssText='color:#9AA5B4;font-size:11px;line-height:1.8';drawer.appendChild(canvasNote);
+ section('الملكية والعلامة المائية');
+ const ownership=document.createElement('p');ownership.textContent='العلامة الإلزامية في الخطة المجانية: OQ VARENTO.';ownership.style.cssText='color:#cbd5e1;font-size:12px;line-height:1.8';drawer.appendChild(ownership);
+ const watermark=document.createElement('button');watermark.type='button';watermark.className='oq-v3-setting oq-v3-locked';watermark.disabled=true;watermark.textContent='إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم';drawer.appendChild(watermark);
+ section('العرض');
+ const theme=document.createElement('button');theme.type='button';theme.className='oq-v3-setting';theme.textContent='داكن / فاتح';theme.addEventListener('click',()=>{const html=document.documentElement;html.dataset.theme=html.dataset.theme==='light'?'dark':'light'});drawer.appendChild(theme);
+ const dir=document.createElement('button');dir.type='button';dir.className='oq-v3-setting';dir.textContent='RTL / LTR';dir.addEventListener('click',()=>{document.documentElement.dir=document.documentElement.dir==='rtl'?'ltr':'rtl'});drawer.appendChild(dir);
+ layer.appendChild(drawer);root.appendChild(layer);
+ function closeDrawer(){layer.hidden=true;toggle.setAttribute('aria-expanded','false')}
+ toggle.addEventListener('click',()=>{layer.hidden=false;toggle.setAttribute('aria-expanded','true')});
+ close.addEventListener('click',closeDrawer);
+ layer.addEventListener('click',e=>{if(e.target===layer)closeDrawer()});
+ drawer.addEventListener('click',e=>{if(e.target.closest('a'))closeDrawer()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!layer.hidden)closeDrawer()});
+})();
 </script>`;
