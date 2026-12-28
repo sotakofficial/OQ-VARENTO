@@ -20,6 +20,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [dictating, setDictating] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
+  const [chatExpanded, setChatExpanded] = useState(false);
   const recognitionRef = useRef<any>(null);
   const liveRef = useRef(false);
   const liveSessionRef = useRef<{ stop: () => Promise<void> | void } | null>(null);
@@ -122,7 +123,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
         </View>
       ) : (
         <>
-          <ScrollView style={styles.feed}>
+          <ScrollView style={[styles.feed, chatExpanded && styles.feedExpanded]}>
             {messages.length === 0
               ? <Text style={styles.note}>ابدأ محادثة جديدة. ستُحفظ الرسائل في حسابك بعد نجاح الاتصال.</Text>
               : messages.map((message) => (
@@ -141,7 +142,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
           <View style={styles.row}>
             <TouchableOpacity onPress={startDictation} style={[styles.micButton, dictating && styles.actionActive]}><Text style={styles.actionText}>{dictating ? "■" : "🎙"}</Text></TouchableOpacity>
             <TouchableOpacity onPress={toggleLive} style={[styles.liveButton, liveActive && styles.actionActive]}><Text style={styles.liveText}>{liveActive ? "LIVE · إيقاف" : "LIVE"}</Text></TouchableOpacity>
-            <TextInput value={input} onChangeText={setInput} editable={!sending} placeholder="اكتب رسالتك..." placeholderTextColor="#8b8268" style={styles.input} multiline />
+            <TextInput value={input} onChangeText={setInput} onFocus={() => setChatExpanded(true)} editable={!sending} placeholder="اكتب رسالتك..." placeholderTextColor="#8b8268" style={styles.input} multiline />
             <TouchableOpacity disabled={sending || !input.trim()} onPress={() => void sendMessage()} style={styles.btn}>
               <Text style={styles.btnText}>{sending ? "..." : "إرسال"}</Text>
             </TouchableOpacity>
@@ -157,6 +158,7 @@ const styles = StyleSheet.create({
   container: { minHeight: 300, backgroundColor: "#0c0c0e", padding: 12, borderRadius: 12 },
   header: { color: "#d4af37", fontSize: 16, fontWeight: "700", marginBottom: 8 },
   feed: { minHeight: 180, maxHeight: 320, marginBottom: 8 },
+  feedExpanded: { minHeight: 260, maxHeight: 540 },
   messageGroup: { maxWidth: "96%", marginBottom: 9 },
   userGroup: { alignSelf: "flex-end" },
   assistantGroup: { alignSelf: "flex-start" },

@@ -15,6 +15,7 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [dictating, setDictating] = useState(false);
   const [liveActive, setLiveActive] = useState(false);
+  const [chatExpanded, setChatExpanded] = useState(false);
   const recognitionRef = useRef<any>(null);
   const liveRef = useRef(false);
   const liveSessionRef = useRef<{ stop: () => Promise<void> | void } | null>(null);
@@ -42,13 +43,13 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
   return (
     <View style={styles.container}>
       <Text style={styles.header}>OQ VARENTO · Owner AI CEO</Text>
-      <ScrollView style={styles.feed}>
+      <ScrollView style={[styles.feed,chatExpanded&&styles.feedExpanded]}>
         {messages.map((m) => <View key={m.id} style={[styles.messageGroup,m.role==="user"?styles.userGroup:m.role==="assistant"?styles.assistantGroup:styles.systemGroup]}><View style={[styles.bubble,m.role==="user"?styles.userBubble:m.role==="assistant"?styles.assistantBubble:styles.systemBubble]}><Text style={styles.text}>{m.text}</Text></View>{m.role==="assistant"?<View style={styles.messageActions}><TouchableOpacity onPress={()=>void speakText(m.id,m.text)} style={[styles.actionButton,styles.listenButton,speakingId===m.id&&styles.actionActive]}><Text style={styles.listenText}>{speakingId===m.id?"■ إيقاف":"◖ استماع"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"like")} style={[styles.actionButton,ratings[m.id]==="like"&&styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"dislike")} style={[styles.actionButton,ratings[m.id]==="dislike"&&styles.actionActive]}><Text style={styles.actionText}>👎</Text></TouchableOpacity></View>:null}</View>)}
       </ScrollView>
       <View style={styles.row}>
         <TouchableOpacity onPress={startDictation} style={[styles.micButton,dictating&&styles.actionActive]}><Text style={styles.actionText}>{dictating?"■":"🎙"}</Text></TouchableOpacity>
         <TouchableOpacity onPress={toggleLive} style={[styles.liveButton,liveActive&&styles.actionActive]}><Text style={styles.liveText}>{liveActive?"LIVE · إيقاف":"LIVE"}</Text></TouchableOpacity>
-        <TextInput value={input} onChangeText={setInput} editable={ready && !busy} placeholder="اكتب أمرك للمدير التنفيذي..." placeholderTextColor="#8b8268" style={styles.input} multiline />
+        <TextInput value={input} onChangeText={setInput} onFocus={() => setChatExpanded(true)} editable={ready && !busy} placeholder="اكتب أمرك للمدير التنفيذي..." placeholderTextColor="#8b8268" style={styles.input} multiline />
         <TouchableOpacity disabled={!ready || busy || !input.trim()} onPress={() => void sendMessage()} style={[styles.btn, (!ready || busy) && styles.disabled]}>{busy ? <ActivityIndicator color="#0c0c0e" /> : <Text style={styles.btnText}>إرسال</Text>}</TouchableOpacity>
       </View>
       <Text style={styles.note}>كل طلب يتطلب جلسة Bearer JWT صالحة وتحقق Step-up 2FA حديثًا على الخادم. لا يوجد Sandbox fallback.</Text>
