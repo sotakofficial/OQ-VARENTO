@@ -23,11 +23,6 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(chat).toContain('onFocus={() => setChatExpanded(true)}');
     expect(chat).toContain('auth.voiceProvider');
     expect(app).toContain('setDrawerOpen((open) => !open)');
-    expect(app).toContain('EMPLOYEE_REGISTRY');
-    expect(app).toContain('PROTECTION_ROLE_REGISTRY');
-    expect(app).toContain('employee.specialty');
-    expect(app).toContain('HITL · Sandbox فقط');
-    expect(app).toContain('HOLD · متوقف بأمان');
   });
 
   it("keeps the mobile owner surface separate and its four governance destinations inside the drawer", async () => {
@@ -48,6 +43,11 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(chat).toContain('onFocus={() => setChatExpanded(true)}');
     expect(chat).toContain('auth.voiceProvider');
     expect(app).toContain('setDrawerOpen((open) => !open)');
+    expect(app).toContain('EMPLOYEE_REGISTRY');
+    expect(app).toContain('PROTECTION_ROLE_REGISTRY');
+    expect(app).toContain('employee.specialty');
+    expect(app).toContain('HITL · Sandbox فقط');
+    expect(app).toContain('HOLD · متوقف بأمان');
   });
   it("wires web assistant-only feedback, voice provider hooks, and a real toggle drawer without inventing a feedback endpoint", async () => {
     const webUser = await read("../cloudflare/user-workspace-enhancements.js");
