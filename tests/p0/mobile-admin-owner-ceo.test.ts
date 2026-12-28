@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dispatchP0ApiRequest } from "../../cloudflare/src/routes/p0-router";
 import type { P0Env } from "../../cloudflare/src/middleware/policy-and-auth";
+import { MobileAuthClient, MemoryMobileStore } from "../../packages/sdk/src/mobile-auth-client";
 
 const secret = "owner-test-secret-which-is-at-least-32-bytes";
 const tenantId = "tenant-owner-a";
@@ -91,4 +92,19 @@ describe("mobile-admin Owner AI CEO security", () => {
     expect(response?.status).toBe(409);
     expect((await response?.json()) as { error: string }).toMatchObject({ error: "project_kill_switch_requires_project_runtime_schema" });
   });
+  it("does not allow owner Sandbox sessions or mock API fallback", async () => {
+    const client = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore() });
+    await expect(client.establishSandboxSession("local-owner")).rejects.toMatchObject({ code: "OWNER_LIVE_AUTH_REQUIRED" });
+    await expect(client.request("GET", "/api/v1/owner/p0-gates")).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+  });
+
+  it("returns the five server-evaluated P0 gate statuses for an authenticated owner", async () => {
+    const { response } = await ownerRequest("/api/v1/owner/p0-gates", "GET", undefined, "owner", false);
+    expect(response?.status).toBe(200);
+    const payload = await response?.json() as { gates: Array<{ gate: number; decision: string }>; gates_status: string };
+    expect(payload.gates.map((gate) => gate.gate)).toEqual([1, 2, 3, 4, 5]);
+    expect(payload.gates[0]?.decision).toBe("PASS");
+    expect(payload.gates_status).toBe("HOLD");
+  });
+
 });
