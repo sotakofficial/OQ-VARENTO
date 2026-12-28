@@ -52,6 +52,9 @@ describe("OQ VARENTO v3 surface boundaries", () => {
   it("wires web assistant-only feedback, voice provider hooks, and a real toggle drawer without inventing a feedback endpoint", async () => {
     const webUser = await read("../cloudflare/user-workspace-enhancements.js");
     const webOwner = await read("../cloudflare/worker-staging.js");
+    const p0Router = await read("../cloudflare/src/routes/p0-router.ts");
+    expect(webOwner).toContain("في 401 أو 403 أو HOLD أو Kill Switch");
+    expect(p0Router).toContain("في 401 أو 403 أو HOLD أو Kill Switch");
     expect(webUser).toContain("oqv:assistant-feedback:v1");
     expect(webUser).toContain("oqUserLiveVoice");
     expect(webUser).toContain("provider.startLive");
