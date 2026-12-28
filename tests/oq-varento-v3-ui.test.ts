@@ -20,6 +20,8 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(chat).toContain('message.role === "assistant"');
     expect(chat).toContain('auth.submitMessageFeedback');
     expect(chat).toContain('speakText(message.id, message.text)');
+    expect(chat).toContain('onFocus={() => setChatExpanded(true)}');
+    expect(chat).toContain('auth.voiceProvider');
     expect(app).toContain('setDrawerOpen((open) => !open)');
   });
 
@@ -38,6 +40,8 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(chat).toContain('role: "assistant", text: result.data.assistantReply');
     expect(chat).toContain('auth.submitMessageFeedback');
     expect(chat).toContain('m.role==="assistant"');
+    expect(chat).toContain('onFocus={() => setChatExpanded(true)}');
+    expect(chat).toContain('auth.voiceProvider');
     expect(app).toContain('setDrawerOpen((open) => !open)');
   });
   it("wires web assistant-only feedback, voice provider hooks, and a real toggle drawer without inventing a feedback endpoint", async () => {
