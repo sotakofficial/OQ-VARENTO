@@ -1,6 +1,6 @@
 export const userWorkspaceEnhancementsHtml = String.raw`
 <style>
-:root{--oq-bg:#070A12;--oq-surface:#0F1422;--oq-gold:#D4AF37;--oq-blue:#38BDF8;--oq-violet:#8B7CFF;--oq-muted:#A5B1C3}
+:root{--oq-bg:#090909;--oq-surface:#141414;--oq-gold:#D4AF37;--oq-blue:#B99A57;--oq-violet:#8B7CFF;--oq-muted:#AAA397}
 #userChatPanel .oq-mode-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 14px 0}
 #userChatPanel .oq-mode-label{font-size:10px;color:#91a2b7;margin-inline-end:3px}
 #userChatPanel .oq-mode-choice{border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.035);color:#aebcd0;border-radius:9px;padding:7px 11px;font-size:11px;cursor:pointer}
@@ -11,8 +11,8 @@ export const userWorkspaceEnhancementsHtml = String.raw`
 #userChatPanel .oq-user-chat-head-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #userChatPanel .oq-workspace-action{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(139,124,255,.38);background:rgba(139,124,255,.09);color:#dcd7ff;border-radius:11px;padding:9px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 #userChatPanel .oq-workspace-action:hover{border-color:var(--oq-blue);background:rgba(56,189,248,.1)}
-#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:190px minmax(0,1fr) minmax(250px,.72fr)}
-#userChatPanel .oq-workspace-preview{min-width:0;min-height:420px;padding:14px;border-right:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(139,124,255,.045),rgba(8,13,23,.25))}
+#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:180px minmax(0,1fr)}
+#userChatPanel .oq-workspace-preview{grid-column:1/-1;min-width:0;min-height:0;padding:14px;border-top:1px solid rgba(255,255,255,.08);background:rgba(8,8,8,.45)}
 #userChatPanel .oq-workspace-preview[hidden]{display:none}
 .oq-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .oq-preview-head strong{color:#e6e1ff;font-size:13px}
@@ -40,8 +40,8 @@ export const userWorkspaceEnhancementsHtml = String.raw`
 .oq-command-item small{display:block;color:#8fa0b5;font-size:10px;margin-top:3px}
 .oq-command-shortcut{font-size:10px;color:#8fa0b5;white-space:nowrap}
 .oq-command-foot{display:flex;justify-content:space-between;gap:8px;padding:10px 14px;border-top:1px solid rgba(255,255,255,.08);color:#8090a5;font-size:10px}
-@media(max-width:900px){#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:170px minmax(0,1fr)}#userChatPanel .oq-workspace-preview{grid-column:1/-1;border-right:0;border-top:1px solid rgba(255,255,255,.08);min-height:0}}
-@media(max-width:760px){#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:1fr}#userChatPanel .oq-workspace-preview{grid-column:auto;padding:12px}#userChatPanel .oq-user-chat-head-tools{width:100%;justify-content:flex-start}}
+@media(max-width:900px){#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:minmax(0,1fr)}#userChatPanel .oq-user-chat-list{border-left:0;border-bottom:1px solid rgba(255,255,255,.08)}#userChatPanel .oq-workspace-preview{grid-column:1/-1;border-right:0;border-top:1px solid rgba(255,255,255,.08);min-height:0}}
+@media(max-width:760px){#userChatPanel .oq-user-chat-body.oq-user-split-view{grid-template-columns:minmax(0,1fr)}#userChatPanel .oq-workspace-preview{grid-column:1/-1;padding:12px}#userChatPanel .oq-user-chat-head{flex-wrap:wrap;align-items:flex-start}#userChatPanel .oq-user-chat-head-tools{width:100%;justify-content:flex-start}#userChatPanel .oq-mode-bar{padding-inline:10px}#userChatPanel .oq-mode-choice{flex:1;min-width:0}}
 </style>
 <script>
 (function(){

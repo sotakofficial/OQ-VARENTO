@@ -27,7 +27,7 @@ const userTransport: MobileTransport | undefined = apiBaseUrl ? async (request) 
 const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore(), transport: userTransport, allowSandbox: false });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
-const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
+const palette = { bg: "#090909", panel: "#141414", gold: "#D4AF37", text: "#F3EFE6", muted: "#AAA397", line: "#302B22" };
 const initialTasks = [
   { id: "task-1", title: "مراجعة خطة المحتوى", status: "قيد التنفيذ" },
   { id: "task-2", title: "تجهيز سكربت الفيديو القادم", status: "مجدولة" },
@@ -85,11 +85,6 @@ export default function App() {
         </View>
       )}
 
-      <View style={styles.lock}>
-        <Text style={styles.lockTitle}>Billing Kill-Lock: LOCKED</Text>
-        <Text style={styles.muted}>الدفع والاشتراكات غير مفعّلة. لا يوجد Paid Fallback.</Text>
-      </View>
-
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
         {tabs.map((item) => (
           <Pressable key={item.id} onPress={() => setTab(item.id)} style={[styles.tab, tab === item.id && styles.tabActive]}>
@@ -101,7 +96,7 @@ export default function App() {
       <ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         {tab === "assistant" && (
           <View style={styles.panel}>
-            <Text style={styles.heading}>المدير الشخصي</Text>
+            <Text style={styles.heading}>المحادثة</Text>
             <Text style={styles.status}>المحادثة عبر الخادم · {authStatus}</Text>
             <OqVarentoChatPanel auth={auth} roleLabel="المدير الشخصي" />
             <Pressable style={styles.secondary} onPress={() => setVoiceState(voiceState === "متوقف" ? "جلسة صوت تجريبية نشطة" : "متوقف")}>
@@ -155,7 +150,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: palette.bg, direction: "rtl" },
-  header: { minHeight: 54, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: palette.line, gap: 10 },
+  header: { minHeight: 58, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: palette.line, gap: 10, backgroundColor: "#0D0D0D" },
   brand: { color: palette.gold, fontSize: 18, fontWeight: "900", letterSpacing: 1, flex: 1, textAlign: "center" },
   headerButton: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line },
   headerButtonText: { color: palette.gold, fontSize: 20, fontWeight: "900" },
@@ -165,10 +160,8 @@ const styles = StyleSheet.create({
   closeButton: { padding: 7 },
   drawerSection: { color: palette.text, fontWeight: "800", marginTop: 13 },
   drawerEmpty: { color: palette.muted, fontSize: 12, marginTop: 5 },
-  lock: { marginHorizontal: 12, marginTop: 10, marginBottom: 8, padding: 11, backgroundColor: "#241D0B", borderColor: palette.gold, borderWidth: 1, borderRadius: 12 },
-  lockTitle: { color: palette.gold, fontWeight: "900", fontSize: 13 },
   muted: { color: palette.muted, lineHeight: 20, marginTop: 5, fontSize: 12 },
-  tabs: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 7 },
+  tabs: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, gap: 7 },
   tab: { minHeight: 40, justifyContent: "center", paddingVertical: 9, paddingHorizontal: 14, borderRadius: 9, backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.line },
   tabActive: { backgroundColor: palette.gold, borderColor: palette.gold },
   tabText: { color: palette.text, fontWeight: "700", includeFontPadding: false },

@@ -626,6 +626,9 @@ test('owner control panel exposes a separately scoped installable PWA on both Wo
     const html = await appResponse.text();
     assert.match(html, /href="\/owner-app\.webmanifest"/, name + ': owner-specific manifest link');
     assert.match(html, /installOwner/, name + ': install control');
+    assert.match(html, /owner-menu/, name + ': compact responsive owner navigation');
+    assert.match(html, /OQ VARENTO · OWNER EXECUTIVE AI MANAGER/, name + ': owner executive chat surface');
+    assert.ok(html.indexOf('OWNER EXECUTIVE AI MANAGER') < html.indexOf('ownerKpis'), name + ': owner chat precedes dashboard cards');
     assert.match(html, /تثبيت تطبيق لوحة المالك/, name + ': visible install label');
     assert.match(html, /إضافة إلى الشاشة الرئيسية/, name + ': Android browser-menu fallback');
     assert.ok(html.includes("manifestResponse=await fetch('/owner-app.webmanifest'"), name + ': install manifest diagnostic');
@@ -835,6 +838,12 @@ test('personal assistant app renders connected chat history and composer on both
     assert.equal(response.status, 200, name);
     const html = await response.text();
     assert.match(html, /id="userChatPanel"/, name + ': personal chat panel');
+    assert.match(html, /OQ VARENTO AI Chat/, name + ': named primary chat surface');
+    assert.match(html, /مواضيع النقاش والجلسات/, name + ': conversation topics');
+    assert.match(html, /oq-app-top/, name + ': compact branded application header');
+    assert.match(html, /تطبيق لوحة التحكم OQ VARENTO/, name + ': real owner PWA install section');
+    assert.match(html, /href="\/owner\/app"/, name + ': real owner PWA launch route');
+    assert.doesNotMatch(html, /هذه بيئة اختبار؛ لن نعرض نتائج وهمية/, name + ': remove test-environment marketing copy');
     assert.match(html, /id="userConversationItems"/, name + ': conversation history');
     assert.match(html, /id="userChatForm"/, name + ': message composer');
     assert.match(html, /id="userChatInput"/, name + ': message input');

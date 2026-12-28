@@ -111,3 +111,17 @@ The current owner assistant is conversational and can create a queued task or a 
 - **Sandbox:** an environment label for isolated, synthetic evaluation only. Sandbox is not an authorization decision and never substitutes for a JWT, Owner approval, real provider verification, or production acceptance.
 - Every evaluation record includes employee/agent ID, gate number, tenant/project scope, evaluator, evidence references, decision, reason code, timestamp, and required remediation. A producing employee cannot approve its own consequential deliverable.
 - A training pass does not relax runtime authorization. Runtime JWT validation, tenant isolation, least privilege, exact-action approval, and emergency controls remain mandatory on every request.
+
+## Owner chat UI and visible governance contract
+
+The mobile-admin application and the owner PWA present the same primary conversational surface: **OQ VARENTO AI Chat**. The Owner is the human General Manager and sole owner-wide authority; the Owner AI CEO is the sole AI executive that interprets owner instructions and coordinates bounded work. Agents, employees, and external tools are execution capabilities only, never command authorities.
+
+The interface must preserve these runtime boundaries:
+
+- Do not expose or enable Owner AI CEO command submission until a real owner session has been restored and a fresh server-verified Step-up (TOTP or WebAuthn) has succeeded. The mobile-admin chat's ready state must remain bound to that verified Step-up state.
+- Privileged owner API calls use the server-verified Bearer JWT path. Cookie-only credentials and Sandbox sessions are not alternate authentication paths; establishSandboxSession must remain rejected for the owner application. A UI state, cached profile, or local flag cannot substitute for server authentication.
+- A tenant_mismatch response is a hard 403 + HOLD: stop the dependent command chain and do not dispatch to an agent or external_tool.
+- Audit evidence for authentication denial (401), authorization/tenant denial (403), and HOLD is server-owned and append-only. The UI may display it but must not edit, delete, or synthesize authoritative audit entries.
+- Gate 5 must return HOLD whenever the applicable killSwitchScope is active for agent, project, or platform. A hidden control or navigation change must never bypass a server-side kill switch.
+- The user-facing workspace must link only to the actual owner sign-in route (/owner) and authenticated owner PWA route (/owner/app). The install action must validate the real owner manifest, icons, and /owner/ service-worker scope; do not advertise an APK unless a built artifact is actually published.
+- Discussion remains distinct from execution. The chat UI must not imply that a message was executed, a provider is connected, or a feature is live unless the server returns the corresponding verified result.
