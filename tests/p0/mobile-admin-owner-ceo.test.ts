@@ -63,7 +63,7 @@ describe("mobile-admin Owner AI CEO security", () => {
   it("rejects CEO chat without server-verified 2FA and appends an audit record", async () => {
     const { response, calls } = await ownerRequest("/api/v1/owner/ceo-chat", "POST", { content: "review this change" }, "owner", false);
     expect(response?.status).toBe(403);
-    expect(calls.some((call) => call.sql.includes("owner_ceo_chat_rejected"))).toBe(true);
+    expect(calls.some((call) => call.params.includes("owner_ceo_chat_rejected"))).toBe(true);
   });
 
   it("rejects non-owner membership with 403 and appends an audit record", async () => {
@@ -85,7 +85,7 @@ describe("mobile-admin Owner AI CEO security", () => {
     expect(response?.status).toBe(200);
     const update = calls.find((call) => call.sql.includes("UPDATE agent_runtime_controls"));
     expect(update?.params).toContain(tenantId);
-    expect(calls.some((call) => call.sql.includes("tenant_agent_kill_switch_activated"))).toBe(true);
+    expect(calls.some((call) => call.params.includes("tenant_agent_kill_switch_activated"))).toBe(true);
   });
 
   it("fails closed for project kill switch when no project-scoped runtime control exists", async () => {
