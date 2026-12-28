@@ -1,0 +1,92 @@
+# .github/workflows/verify-staging-audit.yml
+name: Staging Audit Gate Local Verification (PR 155)
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_db_name:
+        description: "Local/staging D1 database name from wrangler config"
+        required: true
+        type: string
+      expected_branch:
+        description: "Expected PR #155 branch name"
+        required: true
+        default: "fix/jwt-asymmetric-trust-and-d1-reconcile-20261227"
+        type: string
+
+jobs:
+  verify-staging-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout PR #155 branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_branch }}
+
+      - name: Validate branch ref
+        env:
+          EXPECTED_BRANCH: ${{ inputs.expected_branch }}
+        run: |
+          set -euo pipefail
+          CURRENT_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
+          if [ "$CURRENT_BRANCH" != "$EXPECTED_BRANCH" ]; then
+            echo "BRANCH_MISMATCH: expected $EXPECTED_BRANCH, got $CURRENT_BRANCH"
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies and build
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          test -f dist/staging/worker-append-entry.mjs
+
+      - name: Run Vitest staging suite
+        run: npx vitest run src/staging
+
+      - name: Apply v4 migration on clean local D1 and assert schema/triggers
+        env:
+          DB_NAME: ${{ inputs.staging_db_name }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_NAME"
+          rm -rf .wrangler/state/v3/d1
+          npx wrangler d1 execute "$DB_NAME" --local \
+            --file=migrations/staging_audit_chain_v4_unified.sql
+          INTEGRITY_JSON=$(npx wrangler d1 execute "$DB_NAME" --local --json --command="PRAGMA integrity_check;")
+          echo "$INTEGRITY_JSON" | grep -q '"integrity_check": "ok"'
+          TABLES_JSON=$(npx wrangler d1 execute "$DB_NAME" --local --json --command="SELECT name FROM sqlite_master WHERE type='table' AND name IN ('staging_audit_log','staging_audit_chain_head');")
+          echo "$TABLES_JSON" | grep -q 'staging_audit_log'
+          echo "$TABLES_JSON" | grep -q 'staging_audit_chain_head'
+          TRIGGERS_JSON=$(npx wrangler d1 execute "$DB_NAME" --local --json --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE '%staging%';")
+          echo "$TRIGGERS_JSON" | grep -q 'trg_staging_audit_no_update'
+          echo "$TRIGGERS_JSON" | grep -q 'trg_staging_chain_head_strict_advance'
+
+      - name: Verify head, sequence continuity, and chain invariants
+        env:
+          DB_NAME: ${{ inputs.staging_db_name }}
+        run: |
+          set -euo pipefail
+          SEQ_JSON=$(npx wrangler d1 execute "$DB_NAME" --local --json --command="SELECT COUNT(*) AS row_count, MIN(sequence_no) AS min_seq, MAX(sequence_no) AS max_seq, COUNT(DISTINCT sequence_no) AS distinct_seq FROM staging_audit_log;")
+          HEAD_JSON=$(npx wrangler d1 execute "$DB_NAME" --local --json --command="SELECT h.chain_id, h.head_sequence_no, h.chain_length, h.head_audit_ref, h.head_entry_hash, l.sequence_no AS actual_seq, l.entry_hash AS actual_hash FROM staging_audit_chain_head h LEFT JOIN staging_audit_log l ON l.audit_ref = h.head_audit_ref WHERE h.chain_id = 'oq-varento-staging';")
+          node -e '
+            const seq = JSON.parse(process.argv[1])[0]?.results?.[0] ?? {};
+            const headRows = JSON.parse(process.argv[2])[0]?.results ?? [];
+            if ((seq.row_count ?? 0) === 0 && headRows.length === 0) process.exit(0);
+            if (seq.min_seq !== 1 || seq.max_seq !== seq.row_count || seq.distinct_seq !== seq.row_count) {
+              console.error("SEQUENCE_MISMATCH", seq); process.exit(1);
+            }
+            const h = headRows[0];
+            if (!h || h.head_sequence_no !== h.chain_length || h.head_sequence_no !== seq.max_seq || h.actual_seq !== h.head_sequence_no || h.actual_hash !== h.head_entry_hash) {
+              console.error("HEAD_MISMATCH", { seq, h }); process.exit(1);
+            }
+          ' "$SEQ_JSON" "$HEAD_JSON"
