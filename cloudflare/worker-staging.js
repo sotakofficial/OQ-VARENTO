@@ -1056,6 +1056,9 @@ body:has(.oq-chat) main.wrap{max-width:none!important;width:100%;margin:0!import
 .oq-v3-owner-note{color:#9AA5B4;font-size:11px;line-height:1.8}
 .owner-app .oq-chat{max-width:none!important;width:100%;height:calc(100dvh - 58px);min-height:0!important;margin:0!important;border:0!important;border-radius:0!important;grid-template-columns:minmax(0,1fr)!important}
 .owner-app .oq-history{display:none!important}
+.oq-v3-owner-drawer .oq-history{display:flex!important;width:100%;max-height:280px;overflow:auto;padding:0;border:0;background:transparent}
+.oq-v3-owner-drawer .oq-history-foot{display:none}
+.oq-v3-owner-drawer .oq-history-top{gap:8px}
 .owner-app .oq-chat-head{display:none!important}
 .owner-app .oq-chat-main{min-height:0}
 .owner-app .oq-chat-log{height:auto!important;max-height:none;flex:1;min-height:0}
@@ -1075,6 +1078,7 @@ body:has(.oq-chat) main.wrap{max-width:none!important;width:100%;margin:0!import
  else top.classList.add('oq-v3-owner-top');
  const nav=top.querySelector('.owner-nav');
  const install=top.querySelector('#installOwner');
+ const history=chat.querySelector('.oq-history');
  top.replaceChildren();
  const toggle=document.createElement('button');toggle.type='button';toggle.className='oq-v3-owner-logo';toggle.textContent='V';toggle.setAttribute('aria-label','فتح الستارة');toggle.setAttribute('aria-expanded','false');top.appendChild(toggle);
  const layer=document.createElement('div');layer.className='oq-v3-owner-drawer-layer';layer.hidden=true;
@@ -1084,6 +1088,7 @@ body:has(.oq-chat) main.wrap{max-width:none!important;width:100%;margin:0!import
  const close=document.createElement('button');close.type='button';close.textContent='إغلاق';close.style.width='auto';
  head.append(title,close);drawer.appendChild(head);
  const section=(label)=>{const el=document.createElement('strong');el.className='oq-v3-owner-section';el.textContent=label;drawer.appendChild(el)};
+ if(history){section('محادثات المالك');drawer.appendChild(history);}
  section('التنقل');
  if(nav)drawer.appendChild(nav);
  if(install)drawer.appendChild(install);
