@@ -17,6 +17,10 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('allowSandbox: false');
     expect(chat).not.toContain('OQ VARENTO · {roleLabel}');
     expect(chat).toContain('auth.sendConversationMessage');
+    expect(chat).toContain('message.role === "assistant"');
+    expect(chat).toContain('auth.submitMessageFeedback');
+    expect(chat).toContain('speakText(message.id, message.text)');
+    expect(app).toContain('setDrawerOpen((open) => !open)');
   });
 
   it("keeps the mobile owner surface separate and its four governance destinations inside the drawer", async () => {
@@ -30,5 +34,10 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('OWNER_API.auditLogs');
     expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
     expect(app).not.toContain('OQ VARENTO · OWNER</Text>');
+    const chat = await read("../apps/mobile-admin/components/OqVarentoChatPanel.tsx");
+    expect(chat).toContain('role: "assistant", text: result.data.assistantReply');
+    expect(chat).toContain('auth.submitMessageFeedback');
+    expect(chat).toContain('m.role === "assistant"');
+    expect(app).toContain('setDrawerOpen((open) => !open)');
   });
 });
