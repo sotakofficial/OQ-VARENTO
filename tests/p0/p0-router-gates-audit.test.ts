@@ -36,7 +36,9 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.payload.gates_status).toBe("HOLD");
     expect(res.payload.gates[0]!).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
-    const loggedEntry = appendAuditLog.mock.calls[0][0];
+    const firstCall = appendAuditLog.mock.calls.at(0);
+    expect(firstCall).toBeDefined();
+    const loggedEntry = firstCall![0];
     expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
     expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
@@ -47,7 +49,8 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     const res = await simulateSaveMessageRoute({ authHeader: "Bearer valid-test-jwt", body: { content: "تجربة Sandbox", sandbox: true, actorRole: "owner" }, appendAuditLog, saveMessage });
     expect(res.status).toBe(403);
     expect(res.payload.gates_status).toBe("HOLD");
-    expect(res.payload.gates[0]).toMatchObject({ gate: 1, decision: "HOLD", reason: "SANDBOX_FORBIDDEN" });
+    const gate0 = res.payload.gates.at(0);
+    expect(gate0).toMatchObject({ gate: 1, decision: "HOLD", reason: "SANDBOX_FORBIDDEN" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     expect(appendAuditLog.mock.calls[0][0].overall_decision).toBe("HOLD");
     expect(saveMessage).not.toHaveBeenCalled();
@@ -57,7 +60,9 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     const out = evaluateP0TrainingGates({ tenantId: "tenant-1", requestTenantId: "tenant-1", userId: "user-1",
       actorRole: "ceo", hasVerifiedJwt: false, sandboxRequested: true });
     expect(out.overallDecision).toBe("HOLD");
-    expect(out.auditEntry.gates[0].decision).toBe("HOLD");
+    const gate0 = out.auditEntry.gates.at(0);
+    expect(gate0).toBeDefined();
+    expect(gate0!.decision).toBe("HOLD");
     expect(out.auditEntry.timestamp).toBeTruthy();
   });
 
@@ -69,7 +74,8 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     });
     expect(res.status).toBe(403);
     expect(res.payload.gates_status).toBe("HOLD");
-    expect(res.payload.gates[0]).toMatchObject({ gate: 1, decision: "HOLD", reason: "TENANT_MISMATCH" });
+    const gate0 = res.payload.gates.at(0);
+    expect(gate0).toMatchObject({ gate: 1, decision: "HOLD", reason: "TENANT_MISMATCH" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     const loggedEntry = appendAuditLog.mock.calls[0][0];
     expect(loggedEntry.overall_decision).toBe("HOLD");
