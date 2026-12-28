@@ -13,6 +13,7 @@ export const OWNER_API = Object.freeze({
   billingLock: "/api/v1/owner/policies/billing-lock",
   securityScan: "/api/v1/owner/security/scan",
   stepUp: "/api/v1/owner/auth/step-up",
+  ceoChat: "/api/v1/owner/ceo-chat",
   stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
   totpEnroll: "/api/v1/owner/auth/mfa/totp/enroll",
   totpConfirm: "/api/v1/owner/auth/mfa/totp/confirm",
@@ -30,6 +31,7 @@ export type OwnerApiPath =
   | typeof OWNER_API.billingLock
   | typeof OWNER_API.securityScan
   | typeof OWNER_API.stepUp
+  | typeof OWNER_API.ceoChat
   | typeof OWNER_API.stepUpChallenge
   | typeof OWNER_API.totpEnroll
   | typeof OWNER_API.totpConfirm;
@@ -95,3 +97,11 @@ export const API_AUTH_REALMS = Object.freeze({
   billingKillLockDefault: true,
   allowPaidFallbackDefault: false,
 });
+
+export type OwnerCeoChatResponse = Readonly<{
+  accepted: true;
+  messageId: string;
+  createdAt: string;
+  auditId: string;
+  assistantReply: null;
+}>;
