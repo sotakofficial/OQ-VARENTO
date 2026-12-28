@@ -25,7 +25,7 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
   };
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>OQ VARENTO · Owner AI CEO</Text>
+      <Text style={styles.header}>OQ VARENTO AI Chat</Text><Text style={styles.subheader}>المدير التنفيذي · صلاحيات المالك فقط</Text>
       <ScrollView style={styles.feed}>
         {messages.map((m) => <View key={m.id} style={[styles.bubble, m.role === "user" ? styles.userBubble : styles.systemBubble]}><Text style={styles.text}>{m.text}</Text></View>)}
       </ScrollView>
@@ -38,17 +38,18 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
   );
 }
 const styles = StyleSheet.create({
-  container: { minHeight: 300, backgroundColor: "#0c0c0e", padding: 12, borderRadius: 12 },
-  header: { color: "#d4af37", fontSize: 16, fontWeight: "700", marginBottom: 8 },
-  feed: { minHeight: 180, maxHeight: 320, marginBottom: 8 },
+  container: { minHeight: 420, backgroundColor: "#101010", padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#302817", width: "100%", minWidth: 0 },
+  header: { color: "#D4AF37", fontSize: 18, fontWeight: "800", marginBottom: 3 },
+  subheader: { color: "#9D9688", fontSize: 11, marginBottom: 12 },
+  feed: { minHeight: 200, maxHeight: 360, marginBottom: 8, flexGrow: 1 },
   bubble: { padding: 10, borderRadius: 10, marginBottom: 6 },
   userBubble: { backgroundColor: "#1f1d16", alignSelf: "flex-end" },
   systemBubble: { backgroundColor: "#17181d", alignSelf: "stretch" },
   text: { color: "#f5f2e8", fontSize: 14 },
-  row: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: { flex: 1, minWidth: 0, backgroundColor: "#17181d", color: "#fff", borderRadius: 8, paddingHorizontal: 10, minHeight: 42 },
-  btn: { backgroundColor: "#d4af37", borderRadius: 8, justifyContent: "center", alignItems: "center", paddingHorizontal: 14, minHeight: 42 },
+  row: { flexDirection: "row", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
+  input: { flex: 1, minWidth: 0, backgroundColor: "#171717", color: "#F3EFE6", borderRadius: 9, paddingHorizontal: 12, minHeight: 46, maxHeight: 120 },
+  btn: { backgroundColor: "#D4AF37", borderRadius: 9, justifyContent: "center", alignItems: "center", paddingHorizontal: 16, minWidth: 76, minHeight: 46 },
   disabled: { opacity: 0.45 },
   btnText: { color: "#0c0c0e", fontWeight: "700" },
-  note: { color: "#8b8268", fontSize: 10, marginTop: 8 },
+  note: { color: "#9D9688", fontSize: 10, lineHeight: 16, marginTop: 10 },
 });
