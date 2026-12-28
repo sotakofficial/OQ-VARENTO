@@ -2,6 +2,11 @@ export type ApiMethod = "GET" | "POST" | "PATCH" | "DELETE";
 export type AssistantMessageRating = "like" | "dislike";
 export type MessageFeedbackEvent = Readonly<{ messageId: string; rating: AssistantMessageRating | null; role: "assistant" }>;
 export type MessageFeedbackAdapter = (event: MessageFeedbackEvent) => Promise<void> | void;
+export type OqVarentoVoiceProvider = Readonly<{
+  speak?: (text: string, options: { language: "ar-EG"; style: "young-egyptian-professional" }) => Promise<void> | void;
+  stopSpeaking?: () => Promise<void> | void;
+  startLive?: (options: { language: "ar-EG"; style: "young-egyptian-professional"; onTranscript: (text: string) => void; onState: (state: "connecting" | "listening" | "speaking" | "closed" | "error") => void }) => Promise<{ stop: () => Promise<void> | void }> | { stop: () => Promise<void> | void };
+}>;
 
 export const USER_API = Object.freeze({
   conversations: "/api/v1/user/conversations",

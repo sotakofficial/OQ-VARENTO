@@ -31,6 +31,7 @@ export interface MobileHttpResponse { status: number; body: unknown; }
 export type MobileTransport = (request: MobileHttpRequest) => Promise<MobileHttpResponse>;
 export interface MobileAuthOptions {
   feedbackAdapter?: import("./api-contracts").MessageFeedbackAdapter;
+  voiceProvider?: import("./api-contracts").OqVarentoVoiceProvider;
   role: MobileRole;
   storage: MobileKeyValueStore;
   transport?: MobileTransport;
@@ -53,6 +54,7 @@ const parseSession = (raw: string | null): MobileSession | null => {
 export class MobileAuthClient {
   readonly scope: MobileScope;
   readonly environment: MobileEnvironment;
+  get voiceProvider(): import("./api-contracts").OqVarentoVoiceProvider | undefined { return this.options.voiceProvider; }
   private readonly now: () => number;
   private readonly sessionKey: string;
   private session: MobileSession | null = null;
