@@ -7,14 +7,14 @@ const secret = "owner-test-secret-which-is-at-least-32-bytes";
 const tenantId = "tenant-owner-a";
 const userId = "owner-user-a";
 const future = new Date(Date.now() + 300_000).toISOString();
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 async function makeToken(role = "owner") {
   const now = Math.floor(Date.now() / 1000);
   const head = encode({ alg: "HS256", typ: "JWT" });
   const payload = encode({ iss: "oq-owner-auth", aud: "oq-owner-apps", sub: userId, tenant_id: tenantId, sid: "owner-session-a", iat: now, exp: now + 600 });
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(head + "." + payload)));
-  const sig = btoa(String.fromCharCode(...signature)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const sig = btoa(String.fromCharCode(...signature)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   return { token: head + "." + payload + "." + sig, role };
 }
 function fakeEnv(role = "owner", withStepUp = false) {
