@@ -13,10 +13,26 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
   }
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   await assertFreshOwnerStepUp(env, principal);
-  let body: { active?: unknown; reason?: unknown; confirmation?: unknown };
+  let body: { active?: unknown; reason?: unknown; confirmation?: unknown; scope?: unknown };
   try { body = await request.json() as typeof body; }
   catch { return Response.json({ error: "invalid_json" }, { status: 400 }); }
   if (typeof body.active !== "boolean") return Response.json({ error: "active_boolean_required" }, { status: 400 });
+  const scope = body.scope === undefined ? "platform" : String(body.scope);
+  if (scope === "project") return Response.json({ error: "project_kill_switch_requires_project_runtime_schema" }, { status: 409 });
+  if (scope !== "platform" && scope !== "agent") return Response.json({ error: "kill_switch_scope_invalid" }, { status: 400 });
+  if (scope === "agent") {
+    if (!body.active && body.confirmation !== "RELEASE TENANT AGENT KILL SWITCH") return Response.json({ error: "explicit_release_confirmation_required" }, { status: 400 });
+    const now = new Date().toISOString();
+    const reason = String(body.reason || (body.active ? "owner_tenant_agent_stop" : "owner_tenant_agent_release")).trim().slice(0, 500);
+    if (!reason) return Response.json({ error: "reason_required" }, { status: 400 });
+    const changed = await env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,updated_by=?,updated_at=? WHERE tenant_id=?")
+      .bind(body.active ? 1 : 0, principal.id, now, principal.tenant_id).run();
+    if (changed.meta?.changes !== 1) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
+    const auditId = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
+      .bind(auditId, principal.tenant_id, principal.id, body.active ? "tenant_agent_kill_switch_activated" : "tenant_agent_kill_switch_released", "tenant_agent_runtime", principal.tenant_id, JSON.stringify({ scope, reason, active: body.active, request_id: request.headers.get("CF-Ray") })).run();
+    return Response.json({ ok: true, active: body.active, scope, tenantId: principal.tenant_id, auditId });
+  }
   const now = new Date().toISOString();
   const reason = String(body.reason || (body.active ? "owner_emergency_stop" : "owner_authorized_release")).trim().slice(0, 500);
   if (!reason) return Response.json({ error: "reason_required" }, { status: 400 });
