@@ -66,6 +66,20 @@ describe("mobile-admin Owner AI CEO security", () => {
     expect(calls.some((call) => call.params.includes("owner_ceo_chat_rejected"))).toBe(true);
   });
 
+  it("accepts CEO command intake only after server 2FA and stores a content hash, not raw text", async () => {
+    const content = "review the tenant's security posture";
+    const { response, calls } = await ownerRequest("/api/v1/owner/ceo-chat", "POST", { content }, "owner", true);
+    expect(response?.status).toBe(201);
+    const payload = await response?.json() as { accepted: boolean; assistantReply: null; auditId: string };
+    expect(payload.accepted).toBe(true);
+    expect(payload.assistantReply).toBeNull();
+    const auditCall = calls.find((call) => call.params.includes("owner_ceo_chat_message_received"));
+    expect(auditCall).toBeTruthy();
+    const details = String(auditCall?.params.at(-1) || "");
+    expect(details).toContain("content_sha256");
+    expect(details).not.toContain(content);
+  });
+
   it("rejects non-owner membership with 403 and appends an audit record", async () => {
     const { response, calls } = await ownerRequest("/api/v1/owner/p0-gates", "GET", undefined, "agent", false);
     expect(response?.status).toBe(403);
