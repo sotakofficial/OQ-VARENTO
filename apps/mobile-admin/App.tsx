@@ -13,10 +13,10 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\\/+$/, "");
+const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
 const ownerTransport = async (request: any) => {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_API_BASE_URL is not configured; owner API remains locked.");
-  const response = await fetch(API_BASE_URL.replace(/\/$/, "") + request.path, { method: request.method, headers: { ...request.headers, Origin: API_BASE_URL }, ...(request.body === undefined ? {} : { body: request.body }) });
+  const response = await fetch(API_BASE_URL + request.path, { method: request.method, headers: { ...request.headers, Origin: API_BASE_URL }, ...(request.body === undefined ? {} : { body: request.body }) });
   let body: unknown = null;
   try { body = await response.json(); } catch { body = { error: "invalid_server_response" }; }
   return { status: response.status, body };
