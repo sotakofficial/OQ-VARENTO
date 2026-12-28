@@ -73,6 +73,12 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(webOwner).toContain("oqProviderBound");
     expect(webOwner).toContain("role==='assistant'?'assistant':'system'");
     expect(webOwner).toContain("Kill Switch · Gate 5");
+    expect(webOwner).toContain("استعادة المدير التنفيذي — بانتظار ربط خادم");
+    expect(webOwner).toContain("استعادة المنصة — بانتظار ربط خادم");
+    expect(webOwner).toContain("آخر نقطة أمان موثّقة: غير متاحة");
+    expect(webOwner).toContain("الموظفون / الوكلاء");
+    expect(webOwner).toContain("ceoRollback.disabled=true");
+    expect(webOwner).toContain("platformRollback.disabled=true");
     expect(webOwner).not.toContain("/api/v1/owner/message-feedback");
     expect(webOwner).not.toContain("/api/v1/user/message-feedback");
   });
