@@ -1,5 +1,6 @@
 export interface P0Env {
   DB: D1Database;
+  AI?: { run(model: string, input: { messages: Array<{ role: "system" | "user"; content: string }>; max_tokens?: number; temperature?: number; chat_template_kwargs?: { enable_thinking?: boolean; clear_thinking?: boolean } }): Promise<unknown> };
   GLOBAL_STATE?: KVNamespace;
   USER_JWT_HS256_SECRET?: string;
   OWNER_JWT_HS256_SECRET?: string;
