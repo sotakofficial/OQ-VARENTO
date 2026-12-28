@@ -2271,19 +2271,26 @@ test("owner global navigation exposes the protected tool catalog page", async ()
 });
 
 
-test('versioned mobile-user API requires a Bearer JWT and never falls through to cookie or Sandbox routes', async () => {
-  const request = new Request('https://example.test/api/v1/user/conversations', {
-    method: 'GET',
-    headers: { Cookie: '__Host-oqv_user_session=' + testUserToken },
-  });
+test('versioned mobile-user API rejects missing, cookie-only and malformed Bearer credentials through the real Worker handler', async () => {
   const env = {
     DB: {
       prepare() {
-        throw new Error('D1 must not be queried without a Bearer JWT');
+        throw new Error('D1 must not be queried before a structurally valid Bearer JWT is supplied');
       },
     },
   };
-  const response = await stagingWorker.fetch(request, env, {});
-  assert.equal(response.status, 401);
-  assert.equal((await response.json()).error, 'bearer_token_required');
+  const cases = [
+    { name: 'missing_bearer', headers: {}, error: 'bearer_token_required' },
+    { name: 'cookie_only', headers: { Cookie: '__Host-oqv_user_session=' + testUserToken }, error: 'bearer_token_required' },
+    { name: 'malformed_bearer', headers: { Authorization: 'Bearer not-a-jwt' }, error: 'jwt_malformed' },
+  ];
+  for (const item of cases) {
+    const request = new Request('https://example.test/api/v1/user/conversations', {
+      method: 'GET',
+      headers: item.headers,
+    });
+    const response = await stagingWorker.fetch(request, env, {});
+    assert.equal(response.status, 401, item.name + ' must return HTTP 401 from stagingWorker.fetch');
+    assert.equal((await response.json()).error, item.error, item.name + ' must return a stable JSON auth error');
+  }
 });
