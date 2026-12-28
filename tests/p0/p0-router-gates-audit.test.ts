@@ -26,6 +26,12 @@ async function simulateSaveMessageRoute(params: {
     gates_status: gateResult.overallDecision, gates: gateResult.gates, audit_log: gateResult.auditEntry } };
 }
 
+function requireAuditEntry(entry: AuditLogEntry | undefined): asserts entry is AuditLogEntry {
+  if (entry === undefined) {
+    throw new Error("Expected audit log entry to be recorded");
+  }
+}
+
 describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and tenant mismatch", () => {
   const appendAuditLog = vi.fn(async (_entry: AuditLogEntry) => {});
   const saveMessage = vi.fn(async (_msg: { tenantId: string; userId: string; content: string }) => ({ id: "msg_should_not_save" }));
@@ -37,9 +43,9 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.payload.gates_status).toBe("HOLD");
     expect(res.payload.gates[0]!).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
-    const entry = appendAuditLog.mock.calls[0]?.[0];
-    assert.ok(entry !== undefined, "Expected audit log entry to be recorded");
-    const loggedEntry = entry;
+    const rawEntry = appendAuditLog.mock.calls[0]?.[0];
+    requireAuditEntry(rawEntry);
+    const loggedEntry = rawEntry;
 
     expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
