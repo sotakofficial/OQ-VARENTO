@@ -36,6 +36,30 @@ export type OwnerApiPath =
 
 export type MobileApiPath = UserApiPath | OwnerApiPath;
 
+export type ConversationRecord = Readonly<{
+  id: string;
+  title: string;
+  status: "active" | "archived";
+  created_at: string;
+  updated_at?: string;
+}>;
+export type ConversationMessage = Readonly<{
+  id: string;
+  role: "user" | "assistant" | "system";
+  content_text: string;
+  modality: string;
+  created_at: string;
+}>;
+export type ConversationListResponse = Readonly<{ conversations: ConversationRecord[] }>;
+export type ConversationCreateResponse = ConversationRecord;
+export type ConversationMessagesResponse = Readonly<{ conversationId: string; messages: ConversationMessage[] }>;
+export type ConversationSendResponse = Readonly<{
+  accepted: true;
+  conversationId: string;
+  message: ConversationMessage;
+  assistantMessage?: ConversationMessage;
+}>;
+
 export type TotpStepUpProof = Readonly<{ type: "totp"; code: string }>;
 export type WebAuthnStepUpProof = Readonly<{
   type: "webauthn";
