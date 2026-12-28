@@ -459,7 +459,13 @@ if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/
  const p0Authorization=request.headers.get("Authorization")||"";
  const p0Bearer=p0Authorization.match(/^Bearer ([A-Za-z0-9._-]+)$/);
  if(!p0Bearer)return Response.json({error:"bearer_token_required",message:"A signed bearer JWT is required."},{status:401,headers:sec});
- if(p0Bearer[1].split(".").length!==3)return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec});
+ const jwtParts=p0Bearer[1].split(".");
+ if(jwtParts.length!==3)return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec});
+ try{
+  const decodePart=part=>JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(part.length/4)*4,"=")));
+  const jwtHeader=decodePart(jwtParts[0]),jwtClaims=decodePart(jwtParts[1]);
+  if(jwtHeader.alg!=="HS256"||jwtHeader.typ!=="JWT"||!jwtClaims.iss||!jwtClaims.aud||!jwtClaims.sub||!jwtClaims.tenant_id||!jwtClaims.sid)throw new Error("jwt_claims_invalid");
+ }catch{return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec})}
  const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
  if(p0Response)return p0Response;
