@@ -21,7 +21,7 @@ const ownerTransport = async (request: any) => {
   try { body = await response.json(); } catch { body = { error: "invalid_server_response" }; }
   return { status: response.status, body };
 };
-const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore(), transport: ownerTransport });
+const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore(), ...(API_BASE_URL ? { transport: ownerTransport } : {}) });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision };
