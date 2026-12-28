@@ -179,7 +179,9 @@ export const userWorkspaceEnhancementsHtml = String.raw`
 })();
 </script>
 <style>
-#userChatPanel{display:flex;flex-direction:column;min-height:calc(100dvh - 76px);margin:0;border:0;border-radius:0;background:#0A0D14;box-shadow:none}
+body:has(#userChatPanel) > header,body:has(#userChatPanel) .foot{display:none!important}
+body:has(#userChatPanel) main.wrap{max-width:none!important;width:100%;margin:0!important;padding:0!important}
+#userChatPanel{display:flex;flex-direction:column;min-height:calc(100dvh - 54px);margin:0;border:0;border-radius:0;background:#0A0D14;box-shadow:none}
 #userChatPanel .oq-user-chat-head{display:none!important}
 #userChatPanel .oq-user-chat-body{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
 #userChatPanel .oq-user-chat-list{display:none}
@@ -209,6 +211,9 @@ html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
  const root=document.getElementById('userChatPanel');
  if(!root||root.dataset.oqV3Drawer==='true')return;
  root.dataset.oqV3Drawer='true';
+ const siteHeader=document.querySelector('body > header');if(siteHeader)siteHeader.hidden=true;
+ const siteFooter=document.querySelector('main.wrap > .foot');if(siteFooter)siteFooter.hidden=true;
+ const pageWrap=document.querySelector('main.wrap');if(pageWrap){pageWrap.style.maxWidth='none';pageWrap.style.width='100%';pageWrap.style.margin='0';pageWrap.style.padding='0';}
  const oldHead=root.querySelector('.oq-user-chat-head');
  const tools=oldHead&&oldHead.querySelector('.oq-user-chat-head-tools');
  const newChat=root.querySelector('#newUserChat');
