@@ -110,6 +110,39 @@ describe("P0 API contracts and mobile boundary", () => {
     expect(captured?.headers["X-Client-Role"]).toBe("user");
   });
 
+  it("performs mobile-user password login without Sandbox and persists the returned JWT session", async () => {
+    const store = new MemoryMobileStore();
+    let loginRequest: { path: string; headers: Readonly<Record<string, string>>; body?: string } | undefined;
+    const client = new MobileAuthClient({
+      role: "user",
+      storage: store,
+      allowSandbox: false,
+      transport: async (request) => {
+        if (request.path === "/api/user/auth/login") {
+          loginRequest = request;
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              accessToken: "server.signed.jwt",
+              issuer: "oq-user-auth",
+              audience: "oq-user-apps",
+              subject: "user-a",
+              expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            },
+          };
+        }
+        return { status: 200, body: { conversations: [] } };
+      },
+    });
+    const session = await client.loginWithPassword(" USER@example.test ", "correct-password");
+    expect(session.accessToken).toBe("server.signed.jwt");
+    expect(loginRequest?.path).toBe("/api/user/auth/login");
+    expect(loginRequest?.headers.Authorization).toBeUndefined();
+    expect(loginRequest?.body).toContain('"email":"user@example.test"');
+    expect(await store.getItem("oq:user:session:v1")).toContain("server.signed.jwt");
+  });
+
   it("rejects a valid user's JWT when attempting to read another user's conversation", async () => {
     const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
     const secret = "user-jwt-secret-".repeat(3);
