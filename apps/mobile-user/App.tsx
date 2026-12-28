@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager } from "react-native";
-import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
+import { MobileAuthClient, type MobileKeyValueStore, type MobileTransport } from "../../packages/sdk/src/mobile-auth-client";
 import { PushNotificationService } from "../../packages/sdk/src/push-notifications";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
 
@@ -13,7 +13,18 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore() });
+const apiBaseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
+const userTransport: MobileTransport | undefined = apiBaseUrl ? async (request) => {
+  const response = await fetch(apiBaseUrl + request.path, {
+    method: request.method,
+    headers: request.headers,
+    ...(request.body === undefined ? {} : { body: request.body }),
+  });
+  let body: unknown = null;
+  try { body = await response.json(); } catch { body = { error: "invalid_server_response" }; }
+  return { status: response.status, body };
+} : undefined;
+const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore(), transport: userTransport, allowSandbox: false });
 const push = new PushNotificationService();
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
 const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
@@ -29,7 +40,7 @@ export default function App() {
   const [tasks] = useState(initialTasks);
   const [channel, setChannel] = useState("");
   const [notifications, setNotifications] = useState(["مرحباً بك في تطبيق OQ VARENTO.", "تذكير: راجع مهامك الشخصية."]);
-  const [authStatus, setAuthStatus] = useState("SANDBOX_MOCK");
+  const [authStatus] = useState(apiBaseUrl ? "LIVE" : "LIVE_REQUIRED · API URL غير مضبوط");
   const [voiceState, setVoiceState] = useState("متوقف");
   const channelReport = useMemo(() => channel.trim() ? "تم إعداد فحص محلي أولي للقناة. إدخال الرابط وحده لا يجلب إحصاءات حية؛ ربط OAuth ما زال BETA_STAGING." : "أدخل رابط القناة لبدء الفحص.", [channel]);
 
@@ -91,8 +102,8 @@ export default function App() {
         {tab === "assistant" && (
           <View style={styles.panel}>
             <Text style={styles.heading}>المدير الشخصي</Text>
-            <Text style={styles.status}>واجهة المحادثة الأولية · SANDBOX_MOCK</Text>
-            <OqVarentoChatPanel roleLabel="المدير الشخصي" />
+            <Text style={styles.status}>المحادثة عبر الخادم · {authStatus}</Text>
+            <OqVarentoChatPanel auth={auth} roleLabel="المدير الشخصي" />
             <Pressable style={styles.secondary} onPress={() => setVoiceState(voiceState === "متوقف" ? "جلسة صوت تجريبية نشطة" : "متوقف")}>
               <Text style={styles.secondaryText}>🎙 الصوت الحي: {voiceState}</Text>
             </Pressable>
