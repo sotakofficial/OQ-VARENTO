@@ -1,0 +1,120 @@
+# PR #163 follow-up — capability, security and acceptance status
+
+**Scope:** additive status and acceptance record for the v3 drawer surfaces. This document is not evidence that a provider, external account, or production capability is connected.
+
+## Status vocabulary
+- **مفعّل:** live implementation is connected and passed a named acceptance check.
+- **قيد الربط:** code/interface exists but the real provider, credential, account, or end-to-end verification is missing.
+- **HITL:** an exact human approval is required before the action; this does not mean the external integration is connected.
+- **HOLD:** blocked; do not dispatch, imply availability, or bypass the named prerequisite.
+
+A CI pass validates only the checks that ran. Skipped smoke tests are not deployment evidence.
+
+## Employee matrix — EMP-001 through EMP-023
+
+The existing 23-person registry remains authoritative and unchanged. No employee is upgraded to live by this UI. All 23 employees require owner approval; their tool grants remain deny-by-default except the explicitly listed EMP-023 security capabilities.
+
+| ID | Existing role | Status presented in owner UI | Operational boundary |
+|---|---|---|---|
+| EMP-001 | Strategy Lead | HITL · Sandbox | Strategy drafts only; no external execution |
+| EMP-002 | Trend and Research Analyst | HITL · Sandbox | Research drafts; source evidence required |
+| EMP-003 | Content Planner | HITL · Sandbox | Calendar and brief drafts |
+| EMP-004 | Scriptwriter and Story Editor | HITL · Sandbox | Script/caption drafts |
+| EMP-005 | Creative Producer | HITL · Sandbox | Creative briefs and shot plans |
+| EMP-006 | Video and Audio Editor | HOLD | Rendering/edit execution is not connected |
+| EMP-007 | Thumbnail and Design Specialist | HITL · Sandbox | Design briefs; no live asset publishing |
+| EMP-008 | SEO and Metadata Specialist | HITL · Sandbox | Metadata drafts; no ranking guarantees |
+| EMP-009 | Publishing and Scheduling Operator | HOLD | No verified publishing connector/account grant |
+| EMP-010 | Community Manager | HITL · Sandbox | Reply/moderation drafts only |
+| EMP-011 | Analytics and Growth Analyst | HITL · Sandbox | No live analytics claim without connected data |
+| EMP-012 | Safety, Copyright and Policy Reviewer | قيد الربط · Staging | Review path requires evidence-backed integration |
+| EMP-013 | Monetization and Partnerships Analyst | HOLD | No monetization provider or financial action authority |
+| EMP-014 | Repurposing and Localization Specialist | HITL · Sandbox | Adaptation drafts only |
+| EMP-015 | Channel QA Auditor | قيد الربط · Staging | Independent QA integration not yet verified |
+| EMP-016 | Software Engineering Specialist | HOLD | Repository executor remains separately gated |
+| EMP-017 | Quality Assurance Engineer | قيد الربط · Staging | Test execution status is not a live employee runtime |
+| EMP-018 | Data Engineering Specialist | HOLD | No production data-plane grant |
+| EMP-019 | Finance Operations Specialist | HOLD | No wallet, payment, or money-movement authority |
+| EMP-020 | Operations Specialist | HITL · Sandbox | Operational plans only |
+| EMP-021 | Research Specialist | HITL · Sandbox | Cross-domain research drafts only |
+| EMP-022 | Trend Intelligence Specialist | HITL · Sandbox | Trend intelligence needs verified fresh sources |
+| EMP-023 | Autonomous Security and Vulnerability Patcher | قيد الربط · Staging | Existing allowlist remains limited to security evidence read, approved security tests, patch preparation, and kill-switch recommendation; cannot approve, merge, deploy, or read secrets |
+
+**Count:** 13 SANDBOX_MOCK → HITL/Sandbox; 4 BETA_STAGING → قيد الربط; 6 LOCKED → HOLD. No employee is marked مفعّل because no live employee runtime acceptance evidence is established by this PR.
+
+## Independent protection roles
+
+These five roles are additive. They do not replace EMP-023 or any of EMP-001–EMP-023. Their status records grant no tools or production permissions.
+
+| ID | Role | Status | Boundary |
+|---|---|---|---|
+| SEC-DLP-001 | DLP & Secrets Guard | قيد الربط | Detection/policy work only; no access to secret values |
+| SEC-COMPLIANCE-001 | Compliance & Config Auditor | قيد الربط | Audit/reporting only; evidence source still required |
+| SEC-REDTEAM-001 | Red Team | HITL | Isolated Eval Sandbox only; no production testing |
+| SEC-ESCALATION-001 | Escalation & Kill-Switch Officer | HOLD | May not independently execute Kill Switch or bypass Step-up/Gate 5 |
+| SEC-HONEYPOT-001 | Honeypot Telemetry | HOLD | No isolated telemetry source is verified |
+
+## Owner entitlement
+- Owner access continues to depend on the existing server-issued owner Bearer JWT and owner authentication boundary; privileged controls continue to require the existing server-verified Step-up flow.
+- No client-side email comparison, local subscription flag, or hardcoded free-entitlement bypass is introduced.
+- The owner UI does not apply the ordinary user's free-tier watermark.
+- **Full owner free entitlement remains HOLD** until the server has an explicit, auditable owner-entitlement decision tied to a verified owner membership and the executive confirmation requirement. No approved owner email value or dedicated entitlement contract is assumed here.
+- Ordinary users remain subject to server-verified paid entitlements for watermark removal. A client-side toggle must never unlock it.
+
+## Safe Link and OAuth contract
+
+The current PR does not establish a real OAuth provider connection. Until the server-side flow is implemented and tested, OAuth/account linking is HOLD.
+
+1. Accept only HTTPS authorization URLs whose exact hostname and permitted path are in a versioned provider allowlist. Reject user-info credentials, IP literals, non-default ports, unapproved redirects, lookalike/punycode hosts, and non-HTTPS schemes.
+2. Open the authorization page in the system browser / external browser surface. Never embed OAuth or account login pages in an iframe or WebView.
+3. Generate OAuth state and PKCE verifier server-side; bind state to the authenticated tenant, user, provider, requested scopes, expiry, and one-time use. Validate callback origin, state, issuer, audience, redirect URI, and scopes server-side.
+4. Display provider, account, scopes, requested action, and data access before consent. Require HITL for account creation/linking, profile changes, group joins, and content sharing.
+5. Write a redacted append-only audit event for request, approval/rejection, callback validation, connection, revocation, and failure. Never store passwords, OTPs, recovery codes, tokens, cookies, or raw authorization codes in chat or audit payloads.
+6. Do not claim account creation, connection, group membership, or publication until a provider response and read-back prove the result.
+
+## HITL workflows
+
+| Workflow | Required stages | Current status |
+|---|---|---|
+| Create a platform account using the user's email | Explicit consent → provider allowlist check → external official registration page → user completes password/OTP/CAPTCHA directly with provider → verified callback/read-back → audit | HOLD; provider adapters and verified callback are not connected |
+| Create/link official owner email | Owner selects approved domain/provider → ownership/domain verification → OAuth or provider-admin authorization → mailbox read-back → audit | HOLD; approved provider/domain and email credentials are not established |
+| Prepare profile (name, avatar, cover) | Draft preview → rights/consent check → exact account and fields → owner/user HITL → provider write → read-back → audit | HOLD for external writes; local draft only |
+| Join groups | Exact group identity and URL → platform policy and account-scope check → user/owner HITL → official provider action → membership read-back → audit | HOLD; no verified group connector |
+| Share channel content | Exact channel/account, destination, content, disclosure, rights, timing → QA → owner HITL → authorized publish → provider receipt/read-back → audit | HOLD; no verified publishing connector |
+
+Passwords and one-time codes must be entered only on the official provider page, never collected by OQ VARENTO chat.
+
+## Channel training packs
+
+Training content may be evaluated in Sandbox; it does not grant publishing or monetization authority.
+- **Reach and discovery:** audience intent, topic demand, trend freshness, packaging, cross-platform discovery, source quality.
+- **Retention:** opening hook, expectation match, story progression, pacing, payoff, watch-time/retention evidence and experiment design.
+- **Script and caption:** audience-specific hook, accurate claims, narrative, CTA, readable captions, Egyptian Arabic/English localization.
+- **Hashtags and metadata:** platform-specific search intent, relevant hashtags, title/description/tag quality; no fabricated “trending” claims without fresh evidence.
+- **Scheduling:** cadence, timezone, platform format, calendar conflicts, manual handoff when publishing API is unavailable.
+- **Eligibility and monetization readiness:** channel policy checklist, originality/rights/disclosure review, public metrics and eligibility evidence, risk register. Never promise acceptance, approval, or accelerated monetization.
+
+Every training pack requires examples, a fixed evaluation set, pass/fail rubric, source provenance, independent Channel QA Auditor review, and a sandbox-only evaluation record before activation.
+
+## Tone, mood and voice
+- Default conversation style: natural, polished Egyptian Arabic; preserve the user's language when they choose another language.
+- Ordinary contexts may use light respectful humor and restrained, context-appropriate emoji.
+- Security and denial states (401, 403, HOLD, Kill Switch, failed Step-up) must use concise, firm language without jokes or emoji and must not expose security internals.
+- **Mood sensing is not yet a verified classifier.** Tone adaptation based on explicit conversational context is a prompt-level behavior, not a measured mood-detection feature; do not claim automated mood sensing until an evaluated implementation exists.
+- The existing configurable voice-provider interface and browser speech fallback remain capability-gated. No dedicated Egyptian voice provider is claimed as connected. ar-EG is a language hint; actual voice availability and quality depend on the device/provider.
+- True full-duplex LIVE remains unavailable unless a provider supplies and passes streaming input/output, interruption, reconnect, and device tests.
+
+## Browser and PWA acceptance matrix
+
+| Environment | Required checks | Status |
+|---|---|---|
+| Chrome / Chromium Android and desktop | drawer toggle/close-on-navigation, safe external open, mic permission, TTS cancellation, RTL/LTR, theme, keyboard/accessibility | Code/CI checks only; browser E2E not yet evidenced |
+| Safari macOS | drawer and navigation, external link handoff, speech feature detection/fallback, theme/direction, keyboard/accessibility | HOLD pending real Safari run |
+| Safari iOS / installed PWA | standalone display, external OAuth handoff, return-to-app state, mic permission, speech fallback, viewport/safe-area, session restoration | HOLD pending real iOS/PWA run |
+| Android installed PWA / WebView | install/standalone mode, permission prompts, return from external browser, speech fallback, session restoration | HOLD pending device run |
+
+A successful TypeScript/Vitest/Worker CI run does not satisfy these browser/device checks.
+
+## Non-regression constraints
+
+No change in this follow-up authorizes modifications to PR #142, PR #159, billing, migrations 0032–0033, wrangler.production.toml, or .github/workflows/ci.yml, or Worker changes belonging to PR #162. Do not weaken Bearer JWT, owner/user session separation, tenant isolation, Tenant HOLD, Gate 5, Step-up, Kill Switch, or append-only audit controls. No merge or deployment is part of this PR work.
