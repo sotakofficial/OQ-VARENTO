@@ -9,7 +9,8 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     }>();
     if (!env.GLOBAL_STATE) throw new P0PolicyError("global_kill_kv_unconfigured", "The global kill-switch KV binding is required to report authoritative state.", 503);
     const kvActive = await env.GLOBAL_STATE.get("global_kill_switch") === "1";
-    return Response.json({ active: Number(row?.active) === 1 || kvActive, reason: row?.reason || (kvActive ? "kv_global_kill_switch" : "unknown"), activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
+    const tenantControl = await env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ kill_switch_enabled: number }>();
+    return Response.json({ active: Number(row?.active) === 1 || kvActive, tenantAgentActive: Number(tenantControl?.kill_switch_enabled || 0) === 1, scope: "platform_and_tenant_agent", reason: row?.reason || (kvActive ? "kv_global_kill_switch" : "unknown"), activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
   }
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   await assertFreshOwnerStepUp(env, principal);
