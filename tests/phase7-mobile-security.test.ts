@@ -18,7 +18,7 @@ describe("Phase 7 mobile authentication isolation", () => {
   it("requires fresh owner step-up for approvals, kill switch and policy writes", async () => {
     let now = Date.now();
     const owner = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore(), now: () => now, transport: async () => ({ status: 200, body: {} }) });
-    await owner.acceptSession({ accessToken: "owner.jwt.test", issuer: "oq-owner-auth", audience: "oq-owner-apps", subject: "owner-a", expiresAt: new Date(now + 60_000).toISOString(), mfaVerified: false });
+    await owner.acceptSession({ accessToken: "owner.jwt.test", issuer: "oq-owner-auth", audience: "oq-owner-apps", subject: "owner-a", expiresAt: new Date(now + 60 * 60 * 1000).toISOString(), mfaVerified: false });
     await owner.request("GET", "/api/v1/owner/approvals");
     await expect(owner.request("POST", "/api/v1/owner/approvals/decision", { id: "APR-1" })).rejects.toMatchObject({ code: "STEP_UP_REQUIRED" });
     await expect(owner.verifyStepUp({ type: "totp", code: "mock-2fa" })).rejects.toMatchObject({ code: "STEP_UP_PROOF_INVALID" });
