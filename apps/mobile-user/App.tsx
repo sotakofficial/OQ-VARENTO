@@ -13,7 +13,7 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const apiBaseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
+const apiBaseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL || "https://oq-varento-staging.sotakofficial1.workers.dev").replace(/\\/+$/, "");
 const userTransport: MobileTransport | undefined = apiBaseUrl ? async (request) => {
   const response = await fetch(apiBaseUrl + request.path, {
     method: request.method,
