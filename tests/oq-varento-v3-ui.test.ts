@@ -52,6 +52,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(webUser).toContain("provider.startLive");
     expect(webUser).toContain("layer.hidden=!layer.hidden");
     expect(webUser).toContain("priorListen.remove()");
+    expect(webUser).toContain("data.assistant_message_id");
     expect(webUser).toContain("SpeechRecognition");
     expect(webOwner).toContain("oqv:owner-assistant-feedback:v1");
     expect(webOwner).toContain("ownerLiveVoice");
