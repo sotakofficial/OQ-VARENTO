@@ -35,7 +35,7 @@ const employeeStatusLabel = (status: string) => status === "SANDBOX_MOCK"
   ? "HITL · Sandbox فقط"
   : status === "BETA_STAGING" ? "قيد الربط · Staging" : "HOLD · مقفول";
 
-type AdminTab = "overview" | "approvals" | "killswitch" | "audit";
+type AdminTab = "overview" | "agents" | "approvals" | "killswitch" | "audit";
 
 export default function App() {
   const [tab, setTab] = useState<AdminTab>("overview");
@@ -141,6 +141,7 @@ export default function App() {
 
   const tabs: { id: AdminTab; label: string }[] = [
     { id: "overview", label: "نظرة عامة" },
+    { id: "agents", label: "الموظفون / الوكلاء" },
     { id: "approvals", label: "موافقات HITL (" + pendingCount + ")" },
     { id: "killswitch", label: "Kill Switch · Gate 5" },
     { id: "audit", label: "سجل التدقيق" }
@@ -170,6 +171,14 @@ export default function App() {
                 <Text style={styles.drawerItemText}>{item.label}</Text>
               </Pressable>
             ))}
+            <Text style={styles.drawerSection}>الاستعادة الآمنة</Text>
+            <Pressable style={[styles.drawerItem, { opacity: 0.55 }]} disabled>
+              <Text style={styles.drawerItemText}>استعادة المدير التنفيذي · بانتظار ربط خادم</Text>
+            </Pressable>
+            <Pressable style={[styles.drawerItem, { opacity: 0.55 }]} disabled>
+              <Text style={styles.drawerItemText}>استعادة المنصة · بانتظار ربط خادم</Text>
+            </Pressable>
+            <Text style={styles.muted}>آخر نقطة أمان موثّقة: غير متاحة — لا يوجد Snapshot معتمد موثّق.</Text>
             <Text style={styles.drawerSection}>مساحة العمل</Text>
             <Pressable style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
               <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>
