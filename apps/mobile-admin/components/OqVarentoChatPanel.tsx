@@ -60,6 +60,7 @@ const styles = StyleSheet.create({
   container: { minHeight: 300, backgroundColor: "#0c0c0e", padding: 12, borderRadius: 12 },
   header: { color: "#d4af37", fontSize: 16, fontWeight: "700", marginBottom: 8 },
   feed: { minHeight: 180, maxHeight: 320, marginBottom: 8 },
+  feedExpanded: { minHeight: 260, maxHeight: 540 },
   messageGroup: { maxWidth: "96%", marginBottom: 9 },
   userGroup: { alignSelf: "flex-end" }, assistantGroup: { alignSelf: "flex-start" }, systemGroup: { alignSelf: "center" },
   bubble: { padding: 10, borderRadius: 10 },
