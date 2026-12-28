@@ -144,7 +144,7 @@ describe("P0 API contracts and mobile boundary", () => {
   });
 
   it("rejects a valid user's JWT when attempting to read another user's conversation", async () => {
-    const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const encode = (value: unknown) => btoa(JSON.stringify(value)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
     const secret = "user-jwt-secret-".repeat(3);
     const header = encode({ alg: "HS256", typ: "JWT" });
     const payload = encode({
@@ -153,7 +153,7 @@ describe("P0 API contracts and mobile boundary", () => {
     });
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(header + "." + payload)));
-    const token = header + "." + payload + "." + btoa(String.fromCharCode(...signature)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const token = header + "." + payload + "." + btoa(String.fromCharCode(...signature)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
     const { db } = statementDb((sql, params) => {
       if (sql.includes("FROM auth_sessions")) return {
         id: "user-a", email: "user-a@example.test", role: "member", tenant_id: "tenant-a",
