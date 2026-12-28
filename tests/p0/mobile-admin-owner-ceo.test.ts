@@ -95,7 +95,8 @@ describe("mobile-admin Owner AI CEO security", () => {
   it("does not allow owner Sandbox sessions or mock API fallback", async () => {
     const client = new MobileAuthClient({ role: "owner", storage: new MemoryMobileStore() });
     await expect(client.establishSandboxSession("local-owner")).rejects.toMatchObject({ code: "OWNER_LIVE_AUTH_REQUIRED" });
-    await expect(client.request("GET", "/api/v1/owner/p0-gates")).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    await client.acceptSession({ accessToken: "not-verified-here", issuer: "oq-owner-auth", audience: "oq-owner-apps", subject: "owner-a", expiresAt: future, mfaVerified: false });
+    await expect(client.request("GET", "/api/v1/owner/p0-gates")).rejects.toMatchObject({ code: "OWNER_LIVE_AUTH_REQUIRED" });
   });
 
   it("returns the five server-evaluated P0 gate statuses for an authenticated owner", async () => {
