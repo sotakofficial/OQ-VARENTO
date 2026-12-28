@@ -120,7 +120,10 @@ export class MobileAuthClient {
     }
     const session = await this.requireSession();
     if (this.scope.role === "owner" && isStepUpProtectedOwnerRoute(method, path)) this.assertStepUp(session);
-    if (!this.options.transport) {\n      if (this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A live authenticated backend transport is required; Sandbox fallback is disabled.");\n      return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };\n    }
+    if (!this.options.transport) {
+      if (this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A live authenticated backend transport is required; Sandbox fallback is disabled.");
+      return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };
+    }
     const response = await this.options.transport({
       method, path,
       headers: { Authorization: "Bearer " + session.accessToken, "X-Auth-Issuer": this.scope.issuer, "X-Auth-Audience": this.scope.audience, "X-Client-Role": this.scope.role, "Content-Type": "application/json" },
