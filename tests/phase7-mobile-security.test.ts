@@ -5,9 +5,15 @@ import { PushNotificationService, PushPolicyError, MockPushAdapter } from "../pa
 describe("Phase 7 mobile authentication isolation", () => {
   it("isolates user and owner storage realms and denies owner routes to users", async () => {
     const store = new MemoryMobileStore();
-    const user = new MobileAuthClient({ role: "user", storage: store });
+    const user = new MobileAuthClient({
+      role: "user", storage: store,
+      transport: async () => ({ status: 200, body: {} }),
+    });
     const owner = new MobileAuthClient({ role: "owner", storage: store });
-    await user.establishSandboxSession("user-a");
+    await user.acceptLoginResponse({
+      accessToken: "server-issued-user.jwt", issuer: "oq-user-auth", audience: "oq-user-apps",
+      subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
     await owner.establishSandboxSession("owner-a");
     expect(await store.getItem("oq:user:session:v1")).not.toBeNull();
     expect(await store.getItem("oq:owner:session:v1")).not.toBeNull();
