@@ -40,4 +40,23 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(chat).toContain('m.role==="assistant"');
     expect(app).toContain('setDrawerOpen((open) => !open)');
   });
+  it("wires web assistant-only feedback, voice provider hooks, and a real toggle drawer without inventing a feedback endpoint", async () => {
+    const webUser = await read("../cloudflare/user-workspace-enhancements.js");
+    const webOwner = await read("../cloudflare/worker-staging.js");
+    expect(webUser).toContain("oqv:assistant-feedback:v1");
+    expect(webUser).toContain("oqUserLiveVoice");
+    expect(webUser).toContain("provider.startLive");
+    expect(webUser).toContain("layer.hidden=!layer.hidden");
+    expect(webUser).toContain("priorListen.remove()");
+    expect(webUser).toContain("SpeechRecognition");
+    expect(webOwner).toContain("oqv:owner-assistant-feedback:v1");
+    expect(webOwner).toContain("ownerLiveVoice");
+    expect(webOwner).toContain("provider.startLive");
+    expect(webOwner).toContain("oqProviderBound");
+    expect(webOwner).toContain("role==='assistant'?'assistant':'system'");
+    expect(webOwner).toContain("Kill Switch · Gate 5");
+    expect(webOwner).not.toContain("/api/v1/owner/message-feedback");
+    expect(webOwner).not.toContain("/api/v1/user/message-feedback");
+  });
+
 });
