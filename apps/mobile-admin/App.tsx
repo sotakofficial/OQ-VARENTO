@@ -207,13 +207,13 @@ export default function App() {
 
         {tab === "overview" && (
           <View style={styles.panel}>
-            <OqVarentoChatPanel auth={auth} ready={stepUp} />
+            <OqVarentoChatPanel auth={auth} ready={stepUp} />}
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
                 <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
                 <Text style={styles.muted}>{employee.specialty}</Text>
-                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>
+                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>\n                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · بانتظار ربط خادم</Text></Pressable>
               </View>
             ))}
             <Text style={styles.heading}>فرق الحماية المستقلة · 5 أدوار</Text>
@@ -222,7 +222,7 @@ export default function App() {
                 <Text style={styles.itemTitle}>{role.id} · {role.name}</Text>
                 <Text style={styles.muted}>{role.responsibility}</Text>
                 <Text style={styles.status}>{role.status === "BETA_STAGING" ? "قيد الربط" : role.status === "HITL" ? "HITL · موافقة بشرية" : "HOLD · متوقف بأمان"}</Text>
-                <Text style={styles.muted}>{role.boundary}</Text>
+                <Text style={styles.muted}>{role.boundary}</Text>\n                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · HOLD</Text></Pressable>
               </View>
             ))}
             <Text style={styles.muted}>الحالة «مفعّل» لا تُعرض لأي وكيل قبل إثبات تشغيل حي واختبار قبول. هذه المصفوفة لا تمنح صلاحيات تنفيذ أو وصول للأسرار.</Text>
