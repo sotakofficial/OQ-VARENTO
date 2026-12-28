@@ -176,11 +176,15 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
   }
   if (url.pathname === "/api/v1/owner/p0-gates") {
     if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
-    const kill = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
+    const [kill, agentControl] = await Promise.all([
+      env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>(),
+      env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ kill_switch_enabled: number }>(),
+    ]);
+    const killSwitchScope = Number(kill?.active || 0) === 1 ? "platform" : Number(agentControl?.kill_switch_enabled || 0) === 1 ? "agent" : "none";
     const gateResult = evaluateP0TrainingGates({
       tenantId: principal.tenant_id, requestTenantId: principal.tenant_id, userId: principal.id,
       actorRole: "owner", hasVerifiedJwt: true, sandboxRequested: false,
-      criticApproved: false, killSwitchScope: Number(kill?.active || 0) === 1 ? "platform" : "none",
+      criticApproved: false, killSwitchScope,
     });
     return safeJson({ gates_status: gateResult.overallDecision, gates: gateResult.gates, audit_log: null });
   }
