@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
+import { OWNER_API, type OwnerP0GateStatus } from "../../packages/sdk/src/api-contracts";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -12,7 +13,15 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "";
+const ownerTransport = async (request: any) => {
+  if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_API_BASE_URL is not configured; owner API remains locked.");
+  const response = await fetch(API_BASE_URL.replace(/\/$/, "") + request.path, { method: request.method, headers: { ...request.headers, Origin: API_BASE_URL }, ...(request.body === undefined ? {} : { body: request.body }) });
+  let body: unknown = null;
+  try { body = await response.json(); } catch { body = { error: "invalid_server_response" }; }
+  return { status: response.status, body };
+};
+const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore(), transport: ownerTransport });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision };
@@ -33,6 +42,11 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [approvals, setApprovals] = useState(initialApprovals);
   const [twoFactor, setTwoFactor] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
   const [stepUp, setStepUp] = useState(false);
   const [killActive, setKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
