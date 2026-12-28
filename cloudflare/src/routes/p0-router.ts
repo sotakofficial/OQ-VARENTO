@@ -104,56 +104,6 @@ const safeJson = (body: unknown, status = 200): Response => Response.json(body, 
 });
 const validId = (value: string): boolean => /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
-export type GateDecision = "PASS" | "HOLD";
-export interface GateCheckItem {
-  gate: 1 | 2 | 3 | 4 | 5;
-  name: string;
-  decision: GateDecision;
-  reason: string;
-}
-export interface AuditLogEntry {
-  audit_id: string;
-  timestamp: string;
-  tenant_id: string;
-  user_id: string;
-  actor_role: "owner" | "ceo" | "agent" | "external_tool";
-  overall_decision: GateDecision;
-  gates: GateCheckItem[];
-}
-export interface EvaluateGatesContext {
-  tenantId: string;
-  requestTenantId: string;
-  userId: string;
-  actorRole: "owner" | "ceo" | "agent" | "external_tool";
-  hasVerifiedJwt: boolean;
-  sandboxRequested?: boolean;
-  duplicateContent?: boolean;
-  missingAiDisclosure?: boolean;
-  ownerApprovalForPublish?: boolean;
-  promptInjectionDetected?: boolean;
-  freeQuotaExceeded?: boolean;
-  paidToolRequested?: boolean;
-  criticApproved?: boolean;
-  selfAdmittedError?: boolean;
-  killSwitchScope?: "none" | "agent" | "project" | "platform";
-}
-export function evaluateP0TrainingGates(ctx: EvaluateGatesContext): { overallDecision: GateDecision; gates: GateCheckItem[]; auditEntry: AuditLogEntry } {
-  const gates: GateCheckItem[] = [];
-  const g1Reason = !ctx.hasVerifiedJwt ? "MISSING_OR_INVALID_JWT" : ctx.sandboxRequested ? "SANDBOX_FORBIDDEN" : ctx.actorRole !== "owner" && ctx.actorRole !== "ceo" ? "UNAUTHORIZED_ACTOR_ROLE" : ctx.tenantId !== ctx.requestTenantId ? "TENANT_MISMATCH" : "VERIFIED";
-  gates.push({ gate: 1, name: "command_chain_and_isolation", decision: g1Reason === "VERIFIED" ? "PASS" : "HOLD", reason: g1Reason });
-  const g2Reason = ctx.duplicateContent ? "DUPLICATE_CONTENT" : ctx.missingAiDisclosure ? "MISSING_AI_DISCLOSURE" : ctx.ownerApprovalForPublish === false ? "OWNER_APPROVAL_REQUIRED" : "NOT_EVALUATED_FOR_CHAT";
-  gates.push({ gate: 2, name: "originality_and_compliance", decision: g2Reason === "NOT_EVALUATED_FOR_CHAT" ? "HOLD" : "HOLD", reason: g2Reason });
-  const g3Reason = ctx.promptInjectionDetected ? "PROMPT_INJECTION_DETECTED" : ctx.freeQuotaExceeded ? "FREE_QUOTA_EXCEEDED" : ctx.paidToolRequested ? "PAID_TOOL_BLOCKED" : "NOT_EVALUATED_FOR_CHAT";
-  gates.push({ gate: 3, name: "free_tier_external_tools", decision: "HOLD", reason: g3Reason });
-  const g4Reason = ctx.criticApproved === true ? "CRITIC_APPROVED" : ctx.selfAdmittedError ? "ERROR_ADMITTED_REWORK" : "CRITIC_REVIEW_REQUIRED";
-  gates.push({ gate: 4, name: "quality_and_red_team", decision: ctx.criticApproved === true ? "PASS" : "HOLD", reason: g4Reason });
-  const scope = ctx.killSwitchScope ?? "none";
-  gates.push({ gate: 5, name: "kill_switch", decision: scope === "none" ? "PASS" : "HOLD", reason: scope === "none" ? "NOMINAL" : "KILL_SWITCH_" + scope.toUpperCase() });
-  const overallDecision: GateDecision = gates.some((gate) => gate.decision === "HOLD") ? "HOLD" : "PASS";
-  const auditEntry: AuditLogEntry = { audit_id: "aud_" + crypto.randomUUID(), timestamp: new Date().toISOString(), tenant_id: ctx.tenantId, user_id: ctx.userId, actor_role: ctx.actorRole, overall_decision: overallDecision, gates };
-  return { overallDecision, gates, auditEntry };
-}
-
 async function handleUserRoutes(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/user/conversations") {
