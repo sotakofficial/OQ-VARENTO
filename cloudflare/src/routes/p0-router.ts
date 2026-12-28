@@ -148,7 +148,12 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
 
   if (url.pathname === "/api/v1/owner/ceo-chat") {
     if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
-    await assertFreshOwnerStepUp(env, principal);
+    try { await assertFreshOwnerStepUp(env, principal); }
+    catch (error) {
+      await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,NULL,?)")
+        .bind(crypto.randomUUID(), principal.tenant_id, principal.id, "owner_ceo_chat_rejected", "ceo_chat", JSON.stringify({ reason: "STEP_UP_REQUIRED" })).run();
+      throw error;
+    }
     let body: { content?: unknown; tenantId?: unknown; sandbox?: unknown };
     try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
     if (body.sandbox === true) return safeJson({ error: "sandbox_forbidden" }, 403);
