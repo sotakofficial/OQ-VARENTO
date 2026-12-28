@@ -14,6 +14,7 @@ export const OWNER_API = Object.freeze({
   securityScan: "/api/v1/owner/security/scan",
   stepUp: "/api/v1/owner/auth/step-up",
   ceoChat: "/api/v1/owner/ceo-chat",
+  p0Gates: "/api/v1/owner/p0-gates",
   stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
   totpEnroll: "/api/v1/owner/auth/mfa/totp/enroll",
   totpConfirm: "/api/v1/owner/auth/mfa/totp/confirm",
@@ -32,6 +33,7 @@ export type OwnerApiPath =
   | typeof OWNER_API.securityScan
   | typeof OWNER_API.stepUp
   | typeof OWNER_API.ceoChat
+  | typeof OWNER_API.p0Gates
   | typeof OWNER_API.stepUpChallenge
   | typeof OWNER_API.totpEnroll
   | typeof OWNER_API.totpConfirm;
@@ -105,3 +107,5 @@ export type OwnerCeoChatResponse = Readonly<{
   auditId: string;
   assistantReply: null;
 }>;
+
+export type OwnerP0GateStatus = Readonly<{ gates_status: "PASS" | "HOLD"; gates: readonly { gate: 1 | 2 | 3 | 4 | 5; name: string; decision: "PASS" | "HOLD"; reason: string }[]; audit_log: null }>;
