@@ -72,9 +72,14 @@ export async function verifyJwtSession(request: Request, env: P0Env, surface: "u
   const secret = surface === "owner" ? env.OWNER_JWT_HS256_SECRET : env.USER_JWT_HS256_SECRET;
   if (!secret || secret.length < 32) throw new P0PolicyError("jwt_verifier_unconfigured", "The server-side JWT verification key is not configured.", 503);
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const signature = decodeBase64Url(parts[2]!);
+  let signature: Uint8Array;
+  try { signature = decodeBase64Url(parts[2]!); }
+  catch { throw new P0PolicyError("jwt_signature_malformed", "JWT signature encoding is invalid.", 401); }
   const signed = enc.encode(parts[0] + "." + parts[1]);
-  if (!(await crypto.subtle.verify("HMAC", key, signature, signed))) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
+  let signatureValid = false;
+  try { signatureValid = await crypto.subtle.verify("HMAC", key, signature, signed); }
+  catch { signatureValid = false; }
+  if (!signatureValid) throw new P0PolicyError("jwt_signature_invalid", "JWT signature verification failed.", 401);
 
   const session = await env.DB.prepare(
     "SELECT u.id,u.email,m.role,m.tenant_id,s.id AS auth_session_id,s.expires_at,s.issuer,s.audience FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id AND m.tenant_id=s.tenant_id WHERE s.id=? AND s.user_id=? AND s.tenant_id=? AND s.issuer=? AND s.audience=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active'"

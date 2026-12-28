@@ -456,9 +456,15 @@ if(/checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|p
  return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ // Versioned mobile APIs are Bearer-JWT only. Reject absent or structurally malformed credentials before routing.
+ // Cookie-only and Sandbox credentials are never considered on this surface.
+ const authorization=request.headers.get("Authorization")||"";
+ const bearerMatch=authorization.match(/^Bearer ([A-Za-z0-9._-]+)$/);
+ if(!bearerMatch)return Response.json({error:"bearer_token_required",message:"A signed Bearer JWT is required; cookie-only and Sandbox sessions are not accepted."},{status:401,headers:sec});
+ if(bearerMatch[1].split(".").length!==3)return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec});
  const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
- if(p0Response)return p0Response;
+ return p0Response||Response.json({error:"versioned_api_route_not_dispatched"},{status:503,headers:sec});
 }
 if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|dispatch|router|execute|run|agents?\/(?:run|dispatch)|tasks?\/(?:run|dispatch)|assistant\/(?:tools|dispatch|execute)|github\/(?:write|commit|push|merge)|project-repositories\/(?:write|sync))(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await globalKillSwitchActive(env)){
  return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
