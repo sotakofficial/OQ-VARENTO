@@ -842,7 +842,7 @@ test('personal assistant app renders connected chat history and composer on both
     assert.match(html, /مواضيع النقاش والجلسات/, name + ': conversation topics');
     assert.match(html, /oq-app-top/, name + ': compact branded application header');
     assert.match(html, /تطبيق لوحة التحكم OQ VARENTO/, name + ': real owner PWA install section');
-    assert.match(html, /href="\/owner-app\.webmanifest"/, name + ': owner PWA manifest route remains linked where authenticated');
+    assert.match(html, /href="\/owner\/app"/, name + ': real owner PWA launch route');
     assert.doesNotMatch(html, /هذه بيئة اختبار؛ لن نعرض نتائج وهمية/, name + ': remove test-environment marketing copy');
     assert.match(html, /id="userConversationItems"/, name + ': conversation history');
     assert.match(html, /id="userChatForm"/, name + ': message composer');
