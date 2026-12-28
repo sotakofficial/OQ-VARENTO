@@ -52,17 +52,17 @@ const approvalRequest = (overrides: Record<string, unknown> = {}) => new Request
 
 describe("P0 API contracts and mobile boundary", () => {
   it("routes mobile personal-assistant sends through the existing scoped chat contract", async () => {
-    let request: { method: string; path: string; headers: Readonly<Record<string,string>>; body?: string } | null = null;
+    const requests: Array<{ method: string; path: string; headers: Readonly<Record<string,string>>; body?: string }> = [];
     const client = new MobileAuthClient({ role: "user", storage: new MemoryMobileStore(), transport: async (next) => {
-      request = next;
+      requests.push(next);
       return { status: 200, body: { ok: true, mode: "conversation", conversation_id: "conversation-a", conversation_title: "Chat", user_message_id: "user-message-a", assistant_message_id: "assistant-message-a", reply: "أهلاً بيك 👋", model: "test-model" } };
     }});
     await client.acceptLoginResponse({ accessToken: "server.jwt", issuer: "oq-user-auth", audience: "oq-user-apps", subject: "user-a", expiresAt: new Date(Date.now() + 60_000).toISOString() });
     const result = await client.sendPersonalAssistantMessage("conversation-a", "مرحباً");
-    expect(request?.method).toBe("POST");
-    expect(request?.path).toBe("/api/user/chat");
-    expect(request?.headers.Authorization).toBe("Bearer server.jwt");
-    expect(request?.body).toContain('"mode":"conversation"');
+    expect(requests[0]?.method).toBe("POST");
+    expect(requests[0]?.path).toBe("/api/user/chat");
+    expect(requests[0]?.headers.Authorization).toBe("Bearer server.jwt");
+    expect(requests[0]?.body).toContain('"mode":"conversation"');
     expect(result.data.assistant_message_id).toBe("assistant-message-a");
     expect(() => assertApiPathForRole("owner", USER_API.personalAssistantChat)).toThrow();
   });
