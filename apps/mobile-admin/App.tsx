@@ -22,7 +22,7 @@ const ownerTransport = async (request: any) => {
   return { status: response.status, body };
 };
 const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore(), ...(API_BASE_URL ? { transport: ownerTransport } : {}) });
-const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
+const colors = { bg: "#090909", panel: "#141414", gold: "#D4AF37", text: "#F3EFE6", muted: "#AAA397", line: "#302B22", red: "#E87575", green: "#A7C7A5" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision };
 const initialApprovals: Approval[] = [
@@ -150,7 +150,7 @@ export default function App() {
           <Text style={styles.headerButtonText}>☰</Text>
         </Pressable>
         <Text numberOfLines={1} style={styles.brand}>OQ VARENTO · OWNER</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="حساب المالك" onPress={() => setDrawerOpen((open) => !open)} style={styles.headerButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح المحادثة" onPress={() => { setTab("director"); setDrawerOpen(false); }} style={styles.headerButton}>
           <Text style={styles.headerButtonText}>◉</Text>
         </Pressable>
       </View>
@@ -170,30 +170,7 @@ export default function App() {
         </View>
       )}
 
-      <View style={styles.securityBanner}>
-        <Text style={styles.bannerTitle}>Billing Kill-Lock: LOCKED</Text>
-        <Text style={styles.muted}>Paid fallback: BLOCKED · User/Owner realms منفصلان</Text>
-        <Text style={styles.muted}>Issuer: oq-owner-auth · Audience: oq-owner-apps</Text>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-        {tabs.map((item) => (
-          <Pressable key={item.id} onPress={() => setTab(item.id)} style={[styles.tab, tab === item.id && styles.activeTab]}>
-            <Text style={[styles.tabText, tab === item.id && styles.activeTabText]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
       {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : !stepUp ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>التحقق الثنائي مطلوب قبل دخول لوحة المالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز TOTP الحالي" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable disabled={!twoFactor.trim()} onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق 2FA من الخادم</Text></Pressable><Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>إلغاء وتسجيل الخروج</Text></Pressable><Text style={styles.muted}>لن تظهر لوحة الإدارة أو أوامر CEO قبل إثبات 2FA صالح والتحقق منه على الخادم.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
-        <View style={styles.panel}>
-          <Text style={styles.heading}>Owner AI CEO · Step-up VERIFIED</Text>
-          <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
-          <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
-          <Pressable onPress={refreshKillSwitchStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث حالة Kill Switch</Text></Pressable>
-          {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
-          <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
-        </View>
-
         {tab === "director" && (
           <View style={styles.panel}>
             <OqVarentoChatPanel auth={auth} ready={stepUp} />
@@ -233,6 +210,15 @@ export default function App() {
         )}
 
         {tab === "security" && (
+          <>
+          <View style={styles.panel}>
+            <Text style={styles.heading}>حالة الحماية والتحكم</Text>
+            <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
+            <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
+            <Pressable onPress={refreshKillSwitchStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث حالة Kill Switch</Text></Pressable>
+            {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
+            <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
+          </View>
           <View style={styles.panel}>
             <Text style={styles.heading}>EMP-023-SEC-PATCHER</Text>
             <Text style={styles.status}>BETA_STAGING · لا يملك صلاحية اعتماد أو دمج أو نشر</Text>
@@ -245,6 +231,7 @@ export default function App() {
             ))}
             <Text style={styles.muted}>الرقع تُعرض في Sandbox فقط. لا توجد كتابة على Production أو وصول إلى الأسرار.</Text>
           </View>
+          </>
         )}
 
         <View style={styles.panel}>
@@ -261,7 +248,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg, direction: "rtl" },
-  header: { minHeight: 54, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomColor: colors.line, borderBottomWidth: 1, gap: 10 },
+  header: { minHeight: 58, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomColor: colors.line, borderBottomWidth: 1, gap: 10, backgroundColor: "#0D0D0D" },
   brand: { color: colors.gold, fontSize: 16, fontWeight: "900", flex: 1, textAlign: "center" },
   headerButton: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   headerButtonText: { color: colors.gold, fontSize: 20, fontWeight: "900" },
@@ -272,8 +259,6 @@ const styles = StyleSheet.create({
   drawerItem: { minHeight: 42, justifyContent: "center", paddingHorizontal: 10, marginTop: 6, backgroundColor: "#0B1220", borderWidth: 1, borderColor: colors.line, borderRadius: 9 },
   drawerItemText: { color: colors.text, fontWeight: "700" },
   drawerHint: { color: colors.muted, fontSize: 10, marginTop: 10 },
-  securityBanner: { backgroundColor: "#241D0B", borderColor: colors.gold, borderWidth: 1, borderRadius: 12, marginHorizontal: 12, marginTop: 10, marginBottom: 8, padding: 11, width: "auto" },
-  bannerTitle: { color: colors.gold, fontWeight: "900" },
   muted: { color: colors.muted, lineHeight: 19, marginTop: 5, fontSize: 11, flexShrink: 1 },
   tabs: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 7 },
   tab: { minHeight: 40, justifyContent: "center", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 9, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
@@ -297,9 +282,9 @@ const styles = StyleSheet.create({
   killActive: { backgroundColor: "#351018" },
   killText: { color: "#FFFFFF", fontWeight: "900", textAlign: "center" },
   card: { width: "100%", minWidth: 0, backgroundColor: "#0B1220", borderColor: colors.line, borderWidth: 1, borderRadius: 11, padding: 12, marginTop: 9 },
-  actions: { flexDirection: "row", gap: 7, marginTop: 12 },
-  actionButton: { flex: 1, minHeight: 40, justifyContent: "center", alignItems: "center", backgroundColor: colors.gold, padding: 8, borderRadius: 8 },
-  actionSecondary: { flex: 1, minHeight: 40, justifyContent: "center", alignItems: "center", borderColor: colors.gold, borderWidth: 1, padding: 8, borderRadius: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 },
+  actionButton: { flex: 1, minWidth: 96, minHeight: 40, justifyContent: "center", alignItems: "center", backgroundColor: colors.gold, padding: 8, borderRadius: 8 },
+  actionSecondary: { flex: 1, minWidth: 96, minHeight: 40, justifyContent: "center", alignItems: "center", borderColor: colors.gold, borderWidth: 1, padding: 8, borderRadius: 8 },
   audit: { color: "#BAC5D6", fontSize: 10, paddingVertical: 6, borderBottomColor: colors.line, borderBottomWidth: 1, flexShrink: 1 },
   footer: { color: "#718096", textAlign: "center", fontSize: 10, marginTop: 10, paddingHorizontal: 8 }
 });
