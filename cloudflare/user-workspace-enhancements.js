@@ -181,6 +181,8 @@ export const userWorkspaceEnhancementsHtml = String.raw`
 <style>
 body:has(#userChatPanel) > header,body:has(#userChatPanel) .foot{display:none!important}
 body:has(#userChatPanel) main.wrap{max-width:none!important;width:100%;margin:0!important;padding:0!important}
+body:has(#userChatPanel) .apphero{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+body:has(#userChatPanel) .apphero > .ey,body:has(#userChatPanel) .apphero > h1,body:has(#userChatPanel) .apphero > p{display:none!important}
 #userChatPanel{display:flex;flex-direction:column;min-height:calc(100dvh - 54px);margin:0;border:0;border-radius:0;background:#0A0D14;box-shadow:none}
 #userChatPanel .oq-user-chat-head{display:none!important}
 #userChatPanel .oq-user-chat-body{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
