@@ -70,6 +70,7 @@ export class MobileAuthClient {
     return candidate;
   }
   async establishSandboxSession(subject: string): Promise<MobileSession> {
+    if (String(this.scope.role) === "owner") throw new MobileAuthError("OWNER_LIVE_AUTH_REQUIRED", "Owner authentication never accepts Sandbox sessions.");
     if (this.options.transport || this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are disabled for this client; use a server-issued JWT.");
     if (!subject.trim()) throw new MobileAuthError("SUBJECT_REQUIRED", "A non-empty subject is required.");
     const session: MobileSession = {
@@ -107,6 +108,16 @@ export class MobileAuthClient {
     return this.acceptLoginResponse(response.body);
   }
 
+  async login(email: string, password: string): Promise<MobileSession> {
+    if (this.scope.role !== "owner") throw new MobileAuthError("OWNER_ONLY", "This login flow is restricted to the owner application.");
+    if (!this.options.transport) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "A live API transport is required for owner authentication.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password || password.length > 128) throw new MobileAuthError("LOGIN_INPUT_INVALID", "Valid owner credentials are required.");
+    const response = await this.options.transport({ method: "POST", path: "/api/auth/login", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: normalizedEmail, password }) });
+    if (response.status < 200 || response.status >= 300) throw new MobileAuthError("LOGIN_REJECTED", "The server rejected owner credentials (HTTP " + response.status + ").");
+    return this.acceptLoginResponse(response.body);
+  }
+
   async acceptLoginResponse(value: unknown): Promise<MobileSession> {
     if (!value || typeof value !== "object") {
       throw new MobileAuthError("LOGIN_RESPONSE_INVALID", "The authentication service did not return a session object.");
@@ -138,7 +149,7 @@ export class MobileAuthClient {
     const session = await this.requireSession();
     if (this.scope.role === "owner" && isStepUpProtectedOwnerRoute(method, path)) this.assertStepUp(session);
     if (!this.options.transport) {
-      if (this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A live authenticated backend transport is required; Sandbox fallback is disabled.");
+      if (this.options.allowSandbox === false || this.scope.role === "user" || this.scope.role === "owner") throw new MobileAuthError("OWNER_LIVE_AUTH_REQUIRED", "Owner API requests cannot use Sandbox or mock fallback.");
       return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };
     }
     const response = await this.options.transport({

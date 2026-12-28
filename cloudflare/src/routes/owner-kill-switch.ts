@@ -9,14 +9,35 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     }>();
     if (!env.GLOBAL_STATE) throw new P0PolicyError("global_kill_kv_unconfigured", "The global kill-switch KV binding is required to report authoritative state.", 503);
     const kvActive = await env.GLOBAL_STATE.get("global_kill_switch") === "1";
-    return Response.json({ active: Number(row?.active) === 1 || kvActive, reason: row?.reason || (kvActive ? "kv_global_kill_switch" : "unknown"), activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
+    const tenantControl = await env.DB.prepare("SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ kill_switch_enabled: number }>();
+    return Response.json({ active: Number(row?.active) === 1 || kvActive, tenantAgentActive: Number(tenantControl?.kill_switch_enabled || 0) === 1, scope: "platform_and_tenant_agent", reason: row?.reason || (kvActive ? "kv_global_kill_switch" : "unknown"), activatedAt: row?.activated_at || null, updatedAt: row?.updated_at || null });
   }
   if (request.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
   await assertFreshOwnerStepUp(env, principal);
-  let body: { active?: unknown; reason?: unknown; confirmation?: unknown };
+  let body: { active?: unknown; reason?: unknown; confirmation?: unknown; scope?: unknown };
   try { body = await request.json() as typeof body; }
   catch { return Response.json({ error: "invalid_json" }, { status: 400 }); }
   if (typeof body.active !== "boolean") return Response.json({ error: "active_boolean_required" }, { status: 400 });
+  const scope = body.scope === undefined ? "platform" : String(body.scope);
+  if (scope === "project") return Response.json({ error: "project_kill_switch_requires_project_runtime_schema" }, { status: 409 });
+  if (scope !== "platform" && scope !== "agent") return Response.json({ error: "kill_switch_scope_invalid" }, { status: 400 });
+  if (scope === "agent") {
+    if (!body.active && body.confirmation !== "RELEASE TENANT AGENT KILL SWITCH") return Response.json({ error: "explicit_release_confirmation_required" }, { status: 400 });
+    const now = new Date().toISOString();
+    const reason = String(body.reason || (body.active ? "owner_tenant_agent_stop" : "owner_tenant_agent_release")).trim().slice(0, 500);
+    if (!reason) return Response.json({ error: "reason_required" }, { status: 400 });
+    const control = await env.DB.prepare("SELECT tenant_id FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ tenant_id: string }>();
+    if (!control) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
+    const auditId = crypto.randomUUID();
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,updated_by=?,updated_at=? WHERE tenant_id=?")
+        .bind(body.active ? 1 : 0, principal.id, now, principal.tenant_id),
+      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(auditId, principal.tenant_id, principal.id, body.active ? "tenant_agent_kill_switch_activated" : "tenant_agent_kill_switch_released", "tenant_agent_runtime", principal.tenant_id, JSON.stringify({ scope, reason, active: body.active, request_id: request.headers.get("CF-Ray") })),
+    ]);
+    if (Number(results[0]?.meta?.changes || 0) !== 1) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
+    return Response.json({ ok: true, active: body.active, scope, tenantId: principal.tenant_id, auditId });
+  }
   const now = new Date().toISOString();
   const reason = String(body.reason || (body.active ? "owner_emergency_stop" : "owner_authorized_release")).trim().slice(0, 500);
   if (!reason) return Response.json({ error: "reason_required" }, { status: 400 });

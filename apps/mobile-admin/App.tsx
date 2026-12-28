@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
+import { OWNER_API, type OwnerP0GateStatus, type OwnerAuditLog } from "../../packages/sdk/src/api-contracts";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -12,13 +13,20 @@ class SecureMobileStore implements MobileKeyValueStore {
 
 I18nManager.allowRTL(true);
 I18nManager.forceRTL(true);
-const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore() });
+const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
+const ownerTransport = async (request: any) => {
+  if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_API_BASE_URL is not configured; owner API remains locked.");
+  const response = await fetch(API_BASE_URL + request.path, { method: request.method, headers: { ...request.headers, Origin: API_BASE_URL }, ...(request.body === undefined ? {} : { body: request.body }) });
+  let body: unknown = null;
+  try { body = await response.json(); } catch { body = { error: "invalid_server_response" }; }
+  return { status: response.status, body };
+};
+const auth = new MobileAuthClient({ role: "owner", storage: new SecureMobileStore(), ...(API_BASE_URL ? { transport: ownerTransport } : {}) });
 const colors = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449", red: "#FF7777", green: "#91D6A9" };
 type Decision = "PENDING" | "APPROVED" | "REJECTED" | "MODIFIED" | "EXPIRED";
 type Approval = { id: string; title: string; commit_sha: string; expires_at: string; status: Decision };
 const initialApprovals: Approval[] = [
-  { id: "APR-701", title: "اعتماد رقعة عزل الجلسات", commit_sha: "a7d8c92f41a6e90b", expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), status: "PENDING" },
-  { id: "APR-702", title: "تحديث سياسة حماية القنوات", commit_sha: "b2e4a10c7d5f8831", expires_at: new Date(Date.now() - 60 * 1000).toISOString(), status: "PENDING" }
+
 ];
 const employees = Array.from({ length: 23 }, (_, index) => ({
   code: "EMP-" + String(index + 1).padStart(3, "0"),
@@ -33,8 +41,15 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [approvals, setApprovals] = useState(initialApprovals);
   const [twoFactor, setTwoFactor] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
+  const [serverAudit, setServerAudit] = useState<OwnerAuditLog[]>([]);
   const [stepUp, setStepUp] = useState(false);
-  const [killActive, setKillActive] = useState(false);
+  const [platformKillActive, setPlatformKillActive] = useState(false);
+  const [tenantAgentKillActive, setTenantAgentKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
   const [patches] = useState([
     { id: "SEC-001", title: "فحص عزل تخزين المستخدم والمالك", status: "SANDBOX_MOCK", finding: "لا توجد نتيجة فحص حية مرتبطة ببيئة إنتاج." },
@@ -42,25 +57,43 @@ export default function App() {
   ]);
   const pendingCount = useMemo(() => approvals.filter((item) => item.status === "PENDING" && Date.parse(item.expires_at) > Date.now()).length, [approvals]);
 
-  async function authenticateSandbox() {
-    try {
-      await auth.establishSandboxSession("owner-mobile-demo");
-      setAudit((items) => ["OWNER_SANDBOX_SESSION_ESTABLISHED", ...items]);
-      Alert.alert("جلسة محاكاة", "تم إنشاء جلسة مالك محلية. هذا ليس تحققاً حقيقياً من هوية المالك.");
-    } catch (error) {
-      Alert.alert("تعذر", error instanceof Error ? error.message : "خطأ");
-    }
+  useEffect(() => {
+    let active = true;
+    auth.restoreSession().then((session) => { if (active) { setAuthenticated(!!session); setStepUp(!!session?.mfaVerified && !!session.stepUpVerifiedUntil && Date.parse(session.stepUpVerifiedUntil) > Date.now()); } }).catch(() => { if (active) { setAuthenticated(false); setStepUp(false); } });
+    return () => { active = false; };
+  }, []);
+
+  async function loginOwner() {
+    setAuthBusy(true);
+    try { await auth.login(email, password); setAuthenticated(true); setPassword(""); setAudit((items) => ["OWNER_BEARER_JWT_AUTHENTICATED", ...items]); }
+    catch (error) { Alert.alert("رفض تسجيل الدخول", error instanceof Error ? error.message : "تعذر تسجيل الدخول."); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function logoutOwner() {
+    try { await auth.request("POST", OWNER_API.logout); }
+    catch (error) { Alert.alert("تعذر إبطال الجلسة على الخادم", error instanceof Error ? error.message : "تم مسح الجلسة المحلية فقط."); }
+    finally { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); setServerAudit([]); }
+  }
+
+  async function refreshKillSwitchStatus() {
+    try { const result = await auth.request<{ active: boolean; tenantAgentActive: boolean }>("GET", OWNER_API.killSwitch); if (result.status === "LIVE") { setPlatformKillActive(result.data.active); setTenantAgentKillActive(result.data.tenantAgentActive); } }
+    catch (error) { Alert.alert("تعذر تحميل Kill Switch", error instanceof Error ? error.message : "تعذر تحميل الحالة."); }
+  }
+
+  async function refreshAuditLogs() {
+    try { const result = await auth.request<{ auditLogs: OwnerAuditLog[] }>("GET", OWNER_API.auditLogs); if (result.status === "LIVE") setServerAudit(result.data.auditLogs || []); }
+    catch (error) { Alert.alert("تعذر تحميل سجل التدقيق", error instanceof Error ? error.message : "تعذر تحميل السجل."); }
+  }
+
+  async function refreshGateStatus() {
+    try { const result = await auth.request<OwnerP0GateStatus>("GET", OWNER_API.p0Gates); if (result.status === "LIVE") setGateStatus(result.data); }
+    catch (error) { Alert.alert("تعذر تحميل البوابات", error instanceof Error ? error.message : "تعذر تحميل الحالة."); }
   }
 
   async function verifyStepUp() {
-    try {
-      await auth.establishSandboxSession("owner-mobile-demo");
-      await auth.verifyStepUp({ type: "totp", code: twoFactor });
-      setStepUp(true);
-      setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]);
-    } catch (error) {
-      Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق");
-    }
+    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); await refreshAuditLogs(); await refreshKillSwitchStatus(); }
+    catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
 
   async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
@@ -86,20 +119,21 @@ export default function App() {
     setAudit((items) => ["APPROVAL_DECISION_" + decision + ":" + id + ":" + target.commit_sha, ...items]);
   }
 
-  async function triggerKillSwitch() {
+  async function triggerKillSwitch(scope: "platform" | "agent" = "platform") {
     if (!stepUp) {
       Alert.alert("Step-up مطلوب", "أكمل تحقق 2FA قبل تفعيل Kill Switch.");
       return;
     }
     try {
-      await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, reason: "owner_mobile_emergency" });
+      await auth.request("POST", "/api/v1/owner/kill-switch", { active: true, scope, reason: "owner_mobile_emergency" });
     } catch (error) {
       Alert.alert("تعذر تفعيل Kill Switch", error instanceof Error ? error.message : "تعذر تنفيذ الطلب.");
       return;
     }
-    setKillActive(true);
-    setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:queues=paused;employees=stopped;status=SANDBOX_MOCK", ...items]);
-    Alert.alert("Kill Switch — SANDBOX_MOCK", "تم تسجيل محاكاة إيقاف الطوابير والموظفين. لا يوجد اتصال بخدمات تشغيل حية.");
+    if (scope === "platform") setPlatformKillActive(true); else setTenantAgentKillActive(true);
+    setAudit((items) => ["EMERGENCY_KILL_SWITCH_ACTIVATED:" + scope + ":LIVE", ...items]);
+    await refreshAuditLogs();
+    Alert.alert("Kill Switch — LIVE", scope === "platform" ? "تم تفعيل إيقاف المنصة على الخادم." : "تم إيقاف تشغيل وكلاء هذا الـ Tenant على الخادم.");
   }
 
   const tabs: { id: AdminTab; label: string }[] = [
@@ -132,7 +166,7 @@ export default function App() {
               <Text style={styles.drawerItemText}>{item.label}</Text>
             </Pressable>
           ))}
-          <Text style={styles.drawerHint}>Owner Executive Director · SANDBOX_MOCK</Text>
+          <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
         </View>
       )}
 
@@ -150,18 +184,19 @@ export default function App() {
         ))}
       </ScrollView>
 
-      <ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
+      {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : !stepUp ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>التحقق الثنائي مطلوب قبل دخول لوحة المالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز TOTP الحالي" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable disabled={!twoFactor.trim()} onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق 2FA من الخادم</Text></Pressable><Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>إلغاء وتسجيل الخروج</Text></Pressable><Text style={styles.muted}>لن تظهر لوحة الإدارة أو أوامر CEO قبل إثبات 2FA صالح والتحقق منه على الخادم.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         <View style={styles.panel}>
-          <Text style={styles.heading}>التحقق بخطوتين للمالك</Text>
-          <TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز 2FA / إثبات Step-up" placeholderTextColor="#778397" secureTextEntry style={styles.input} />
-          <Pressable onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق Step-up (Sandbox)</Text></Pressable>
-          <Pressable onPress={authenticateSandbox} style={styles.secondary}><Text style={styles.secondaryText}>إنشاء جلسة مالك تجريبية</Text></Pressable>
-          <Text style={styles.muted}>حالة Step-up: {stepUp ? "SANDBOX_MOCK VERIFIED" : "LOCKED"} — في وضع LIVE يجب أن يتحقق الخادم من 2FA ولا تكفي قيمة محلية.</Text>
+          <Text style={styles.heading}>Owner AI CEO · Step-up VERIFIED</Text>
+          <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
+          <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
+          <Pressable onPress={refreshKillSwitchStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث حالة Kill Switch</Text></Pressable>
+          {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
+          <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
         </View>
 
         {tab === "director" && (
           <View style={styles.panel}>
-            <OqVarentoChatPanel roleLabel="Owner AI CEO" />
+            <OqVarentoChatPanel auth={auth} ready={stepUp} />
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
@@ -169,17 +204,18 @@ export default function App() {
                 <Text style={styles.status}>{employee.status}</Text>
               </View>
             ))}
-            <Pressable style={[styles.kill, killActive && styles.killActive]} onPress={triggerKillSwitch}>
-              <Text style={styles.killText}>{killActive ? "Kill Switch مفعّل (محاكاة)" : "إيقاف الطوابير والموظفين — طوارئ"}</Text>
+            <Pressable style={[styles.kill, platformKillActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
+              <Text style={styles.killText}>{platformKillActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
             </Pressable>
+            <Pressable style={[styles.kill, tenantAgentKillActive && styles.killActive]} onPress={() => triggerKillSwitch("agent")}><Text style={styles.killText}>{tenantAgentKillActive ? "Tenant Agent Kill Switch مفعّل" : "إيقاف وكلاء هذا الـ Tenant"}</Text></Pressable>
+            <Text style={styles.muted}>Project Kill Switch غير متاح حاليًا: لا يوجد حقل تحكم مستقل بالمشروع في المخطط الحالي، لذلك يرفضه الخادم بدل محاكاة الإيقاف.</Text>
           </View>
         )}
 
         {tab === "approvals" && (
           <View style={styles.panel}>
-            <Text style={styles.heading}>الموافقات — بيانات SANDBOX_MOCK</Text>
-            <Text style={styles.muted}>التحقق من توقيع الخادم الحقيقي: BETA_STAGING. المعروض هنا أمثلة مرتبطة بـ commit_sha وexpires_at وليست موافقات إنتاجية.</Text>
-            <Text style={styles.muted}>كل قرار مرتبط بـ commit_sha وexpires_at. لا يُقبل الاعتماد بعد انتهاء الصلاحية.</Text>
+            <Text style={styles.heading}>الموافقات</Text>
+            <Text style={styles.muted}>لا توجد موافقات حقيقية محمّلة في هذه النسخة؛ لن تُعرض عناصر تجريبية أو تُرسل قرارات على بيانات وهمية.</Text>
             {approvals.map((item) => (
               <View key={item.id} style={styles.card}>
                 <Text style={styles.itemTitle}>{item.id} · {item.title}</Text>
@@ -212,11 +248,13 @@ export default function App() {
         )}
 
         <View style={styles.panel}>
-          <Text style={styles.heading}>Audit Log</Text>
-          {audit.map((entry, index) => <Text key={index} style={styles.audit}>{entry}</Text>)}
+          <Text style={styles.heading}>Server Audit Log · Tenant scoped</Text>
+          {serverAudit.map((entry) => <Text key={entry.id} style={styles.audit}>{entry.created_at} · {entry.event_type} · {entry.resource_type} · {entry.resource_id || "—"}</Text>)}
+          {serverAudit.length === 0 && <Text style={styles.muted}>اضغط تحديث سجل التدقيق لقراءة الأحداث المحفوظة على الخادم.</Text>}
+          <Text style={styles.muted}>واجهة الأحداث المحلية: {audit.length} حدثًا (ليست سجل التدقيق المعتمد).</Text>
         </View>
         <Text style={styles.footer}>Owner storage namespace: oq:owner: · هذا التطبيق منفصل عن تطبيق المستخدم.</Text>
-      </ScrollView>
+      </ScrollView>)}
     </SafeAreaView>
   );
 }

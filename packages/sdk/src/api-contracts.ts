@@ -13,6 +13,10 @@ export const OWNER_API = Object.freeze({
   billingLock: "/api/v1/owner/policies/billing-lock",
   securityScan: "/api/v1/owner/security/scan",
   stepUp: "/api/v1/owner/auth/step-up",
+  logout: "/api/v1/owner/auth/logout",
+  ceoChat: "/api/v1/owner/ceo-chat",
+  p0Gates: "/api/v1/owner/p0-gates",
+  auditLogs: "/api/v1/owner/audit-logs",
   stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
   totpEnroll: "/api/v1/owner/auth/mfa/totp/enroll",
   totpConfirm: "/api/v1/owner/auth/mfa/totp/confirm",
@@ -30,6 +34,10 @@ export type OwnerApiPath =
   | typeof OWNER_API.billingLock
   | typeof OWNER_API.securityScan
   | typeof OWNER_API.stepUp
+  | typeof OWNER_API.logout
+  | typeof OWNER_API.ceoChat
+  | typeof OWNER_API.p0Gates
+  | typeof OWNER_API.auditLogs
   | typeof OWNER_API.stepUpChallenge
   | typeof OWNER_API.totpEnroll
   | typeof OWNER_API.totpConfirm;
@@ -119,3 +127,15 @@ export const API_AUTH_REALMS = Object.freeze({
   billingKillLockDefault: true,
   allowPaidFallbackDefault: false,
 });
+
+export type OwnerCeoChatResponse = Readonly<{
+  accepted: true;
+  messageId: string;
+  createdAt: string;
+  auditId: string;
+  assistantReply: string;
+}>;
+
+export type OwnerP0GateStatus = Readonly<{ gates_status: "PASS" | "HOLD"; gates: readonly { gate: 1 | 2 | 3 | 4 | 5; name: string; decision: "PASS" | "HOLD"; reason: string }[]; audit_log: null }>;
+
+export type OwnerAuditLog = Readonly<{ id: string; event_type: string; resource_type: string; resource_id: string | null; details_json: string; created_at: string }>;
