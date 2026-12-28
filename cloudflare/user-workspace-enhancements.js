@@ -187,6 +187,9 @@ body:has(#userChatPanel) .apphero > .ey,body:has(#userChatPanel) .apphero > h1,b
 #userChatPanel .oq-user-chat-head{display:none!important}
 #userChatPanel .oq-user-chat-body{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
 #userChatPanel .oq-user-chat-list{display:none}
+#userChatPanel .oq-v3-drawer .oq-user-chat-list{display:block!important;max-height:260px;overflow:auto;padding:0;border:0;background:transparent}
+#userChatPanel .oq-v3-drawer .oq-user-chat-list-items{display:flex;flex-direction:column;overflow:auto}
+#userChatPanel .oq-v3-drawer .oq-user-conv{width:100%;max-width:100%}
 #userChatPanel .oq-user-chat-main{min-height:0}
 #userChatPanel .oq-user-messages{flex:1;min-height:0;max-height:none}
 #userChatPanel .oq-v3-header{height:54px;display:flex;align-items:center;padding:6px 12px;background:#0A0D14;border-bottom:1px solid rgba(212,175,90,.16)}
@@ -236,6 +239,8 @@ html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
  const section=(label)=>{const el=document.createElement('strong');el.className='oq-v3-section';el.textContent=label;drawer.appendChild(el)};
  const nav=document.querySelector('.appaside');
  if(nav){section('التنقل');drawer.appendChild(nav);nav.style.display='block';}
+ const conversations=root.querySelector('.oq-user-chat-list');
+ if(conversations){section('محادثاتك');drawer.appendChild(conversations);}
  section('المحادثة وCanvas');
  if(newChat)drawer.appendChild(newChat);
  if(previewToggle)drawer.appendChild(previewToggle);
