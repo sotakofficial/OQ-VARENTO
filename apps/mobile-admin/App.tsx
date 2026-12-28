@@ -56,25 +56,29 @@ export default function App() {
   ]);
   const pendingCount = useMemo(() => approvals.filter((item) => item.status === "PENDING" && Date.parse(item.expires_at) > Date.now()).length, [approvals]);
 
-  async function authenticateSandbox() {
-    try {
-      await auth.establishSandboxSession("owner-mobile-demo");
-      setAudit((items) => ["OWNER_SANDBOX_SESSION_ESTABLISHED", ...items]);
-      Alert.alert("جلسة محاكاة", "تم إنشاء جلسة مالك محلية. هذا ليس تحققاً حقيقياً من هوية المالك.");
-    } catch (error) {
-      Alert.alert("تعذر", error instanceof Error ? error.message : "خطأ");
-    }
+  useEffect(() => {
+    let active = true;
+    auth.restoreSession().then((session) => { if (active) setAuthenticated(!!session); }).catch(() => { if (active) setAuthenticated(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function loginOwner() {
+    setAuthBusy(true);
+    try { await auth.login(email, password); setAuthenticated(true); setPassword(""); setAudit((items) => ["OWNER_BEARER_JWT_AUTHENTICATED", ...items]); }
+    catch (error) { Alert.alert("رفض تسجيل الدخول", error instanceof Error ? error.message : "تعذر تسجيل الدخول."); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function logoutOwner() { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); }
+
+  async function refreshGateStatus() {
+    try { const result = await auth.request<OwnerP0GateStatus>("GET", OWNER_API.p0Gates); if (result.status === "LIVE") setGateStatus(result.data); }
+    catch (error) { Alert.alert("تعذر تحميل البوابات", error instanceof Error ? error.message : "تعذر تحميل الحالة."); }
   }
 
   async function verifyStepUp() {
-    try {
-      await auth.establishSandboxSession("owner-mobile-demo");
-      await auth.verifyStepUp({ type: "totp", code: twoFactor });
-      setStepUp(true);
-      setAudit((items) => ["STEP_UP_2FA_SANDBOX_VERIFIED", ...items]);
-    } catch (error) {
-      Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق");
-    }
+    try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); }
+    catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
 
   async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
