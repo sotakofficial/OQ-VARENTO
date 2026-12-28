@@ -75,7 +75,7 @@ describe("mobile-admin Owner AI CEO security", () => {
     expect(payload.assistantReply).toBeNull();
     const auditCall = calls.find((call) => call.params.includes("owner_ceo_chat_message_received"));
     expect(auditCall).toBeTruthy();
-    const details = String(auditCall?.params.at(-1) || "");
+    const details = String(auditCall?.params[auditCall.params.length - 1] || "");
     expect(details).toContain("content_sha256");
     expect(details).not.toContain(content);
   });
