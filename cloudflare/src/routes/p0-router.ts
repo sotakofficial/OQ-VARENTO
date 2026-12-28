@@ -21,6 +21,56 @@ const safeJson = (body: unknown, status = 200): Response => Response.json(body, 
 });
 const validId = (value: string): boolean => /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
+export type GateDecision = "PASS" | "HOLD";
+export interface GateCheckItem {
+  gate: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  decision: GateDecision;
+  reason: string;
+}
+export interface AuditLogEntry {
+  audit_id: string;
+  timestamp: string;
+  tenant_id: string;
+  user_id: string;
+  actor_role: "owner" | "ceo" | "agent" | "external_tool";
+  overall_decision: GateDecision;
+  gates: GateCheckItem[];
+}
+export interface EvaluateGatesContext {
+  tenantId: string;
+  requestTenantId: string;
+  userId: string;
+  actorRole: "owner" | "ceo" | "agent" | "external_tool";
+  hasVerifiedJwt: boolean;
+  sandboxRequested?: boolean;
+  duplicateContent?: boolean;
+  missingAiDisclosure?: boolean;
+  ownerApprovalForPublish?: boolean;
+  promptInjectionDetected?: boolean;
+  freeQuotaExceeded?: boolean;
+  paidToolRequested?: boolean;
+  criticApproved?: boolean;
+  selfAdmittedError?: boolean;
+  killSwitchScope?: "none" | "agent" | "project" | "platform";
+}
+export function evaluateP0TrainingGates(ctx: EvaluateGatesContext): { overallDecision: GateDecision; gates: GateCheckItem[]; auditEntry: AuditLogEntry } {
+  const gates: GateCheckItem[] = [];
+  const g1Reason = !ctx.hasVerifiedJwt ? "MISSING_OR_INVALID_JWT" : ctx.sandboxRequested ? "SANDBOX_FORBIDDEN" : ctx.actorRole !== "owner" && ctx.actorRole !== "ceo" ? "UNAUTHORIZED_ACTOR_ROLE" : ctx.tenantId !== ctx.requestTenantId ? "TENANT_MISMATCH" : "VERIFIED";
+  gates.push({ gate: 1, name: "command_chain_and_isolation", decision: g1Reason === "VERIFIED" ? "PASS" : "HOLD", reason: g1Reason });
+  const g2Reason = ctx.duplicateContent ? "DUPLICATE_CONTENT" : ctx.missingAiDisclosure ? "MISSING_AI_DISCLOSURE" : ctx.ownerApprovalForPublish === false ? "OWNER_APPROVAL_REQUIRED" : "NOT_EVALUATED_FOR_CHAT";
+  gates.push({ gate: 2, name: "originality_and_compliance", decision: g2Reason === "NOT_EVALUATED_FOR_CHAT" ? "HOLD" : "HOLD", reason: g2Reason });
+  const g3Reason = ctx.promptInjectionDetected ? "PROMPT_INJECTION_DETECTED" : ctx.freeQuotaExceeded ? "FREE_QUOTA_EXCEEDED" : ctx.paidToolRequested ? "PAID_TOOL_BLOCKED" : "NOT_EVALUATED_FOR_CHAT";
+  gates.push({ gate: 3, name: "free_tier_external_tools", decision: "HOLD", reason: g3Reason });
+  const g4Reason = ctx.criticApproved === true ? "CRITIC_APPROVED" : ctx.selfAdmittedError ? "ERROR_ADMITTED_REWORK" : "CRITIC_REVIEW_REQUIRED";
+  gates.push({ gate: 4, name: "quality_and_red_team", decision: ctx.criticApproved === true ? "PASS" : "HOLD", reason: g4Reason });
+  const scope = ctx.killSwitchScope ?? "none";
+  gates.push({ gate: 5, name: "kill_switch", decision: scope === "none" ? "PASS" : "HOLD", reason: scope === "none" ? "NOMINAL" : "KILL_SWITCH_" + scope.toUpperCase() });
+  const overallDecision: GateDecision = gates.some((gate) => gate.decision === "HOLD") ? "HOLD" : "PASS";
+  const auditEntry: AuditLogEntry = { audit_id: "aud_" + crypto.randomUUID(), timestamp: new Date().toISOString(), tenant_id: ctx.tenantId, user_id: ctx.userId, actor_role: ctx.actorRole, overall_decision: overallDecision, gates };
+  return { overallDecision, gates, auditEntry };
+}
+
 async function handleUserRoutes(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/user/conversations") {
@@ -95,6 +145,34 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
 
 async function handleOwnerRoutes(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
   const url = new URL(request.url);
+
+  if (url.pathname === "/api/v1/owner/ceo-chat") {
+    if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
+    await assertFreshOwnerStepUp(env, principal);
+    let body: { content?: unknown; tenantId?: unknown; sandbox?: unknown };
+    try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
+    if (body.sandbox === true) return safeJson({ error: "sandbox_forbidden" }, 403);
+    if (body.tenantId !== undefined && body.tenantId !== principal.tenant_id) return safeJson({ error: "tenant_mismatch" }, 403);
+    const content = String(body.content || "").trim();
+    if (content.length < 1 || content.length > 8000) return safeJson({ error: "message_content_invalid" }, 400);
+    const messageId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const auditId = crypto.randomUUID();
+    const details = { message_id: messageId, content, channel: "owner_ai_ceo", step_up_required: true, assistant_reply: "not_generated_by_this_endpoint" };
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_ceo_chat_message_received','ceo_chat',?,?)")
+      .bind(auditId, principal.tenant_id, principal.id, messageId, JSON.stringify(details)).run();
+    return safeJson({ accepted: true, messageId, createdAt, auditId, assistantReply: null }, 201);
+  }
+  if (url.pathname === "/api/v1/owner/p0-gates") {
+    if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    const kill = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
+    const gateResult = evaluateP0TrainingGates({
+      tenantId: principal.tenant_id, requestTenantId: principal.tenant_id, userId: principal.id,
+      actorRole: "owner", hasVerifiedJwt: true, sandboxRequested: false,
+      criticApproved: false, killSwitchScope: Number(kill?.active || 0) === 1 ? "platform" : "none",
+    });
+    return safeJson({ gates_status: gateResult.overallDecision, gates: gateResult.gates, audit_log: null });
+  }
   if (url.pathname === "/api/v1/owner/approvals") {
     if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
     const rows = await env.DB.prepare("SELECT id,action_type,resource_type,resource_id,status,created_at,decided_at FROM approvals WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
