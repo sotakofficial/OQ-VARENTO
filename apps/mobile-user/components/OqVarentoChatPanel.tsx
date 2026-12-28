@@ -125,14 +125,16 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
             {messages.length === 0
               ? <Text style={styles.note}>ابدأ محادثة جديدة. ستُحفظ الرسائل في حسابك بعد نجاح الاتصال.</Text>
               : messages.map((message) => (
-                <View key={message.id} style={[styles.bubble, message.role === "user" ? styles.userBubble : styles.assistantBubble]}>
-                  <Text style={styles.text}>{message.text}</Text>
+                <View key={message.id} style={[styles.messageGroup, message.role === "user" ? styles.userGroup : message.role === "assistant" ? styles.assistantGroup : styles.systemGroup]}>
+                  <View style={[styles.bubble, message.role === "user" ? styles.userBubble : message.role === "assistant" ? styles.assistantBubble : styles.systemBubble]}>
+                    <Text style={styles.text}>{message.text}</Text>
+                  </View>
+                  {message.role === "assistant" ? <View style={styles.messageActions}>
+                    <TouchableOpacity onPress={() => void speakText(message.id, message.text)} style={[styles.actionButton, styles.listenButton, speakingId === message.id && styles.actionActive]}><Text style={styles.listenText}>{speakingId === message.id ? "■ إيقاف" : "◖ استماع"}</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => rateMessage(message.id, "like")} style={[styles.actionButton, ratings[message.id] === "like" && styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => rateMessage(message.id, "dislike")} style={[styles.actionButton, ratings[message.id] === "dislike" && styles.actionActive]}><Text style={styles.actionText}>👎</Text></TouchableOpacity>
+                  </View> : null}
                 </View>
-                {message.role === "assistant" ? <View style={styles.messageActions}>
-                  <TouchableOpacity onPress={() => void speakText(message.id, message.text)} style={[styles.actionButton, styles.listenButton, speakingId === message.id && styles.actionActive]}><Text style={styles.listenText}>{speakingId === message.id ? "■ إيقاف" : "◖ استماع"}</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => rateMessage(message.id, "like")} style={[styles.actionButton, ratings[message.id] === "like" && styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity>
-                  <TouchableOpacity onPress={() => rateMessage(message.id, "dislike")} style={[styles.actionButton, ratings[message.id] === "dislike" && styles.actionActive]}><Text style={styles.actionText}>👎</Text></TouchableOpacity>
-                </View> : null}
               ))}
           </ScrollView>
           <View style={styles.row}>
@@ -154,9 +156,14 @@ const styles = StyleSheet.create({
   container: { minHeight: 300, backgroundColor: "#0c0c0e", padding: 12, borderRadius: 12 },
   header: { color: "#d4af37", fontSize: 16, fontWeight: "700", marginBottom: 8 },
   feed: { minHeight: 180, maxHeight: 320, marginBottom: 8 },
-  bubble: { padding: 10, borderRadius: 10, marginBottom: 6, maxWidth: "92%" },
+  messageGroup: { maxWidth: "96%", marginBottom: 9 },
+  userGroup: { alignSelf: "flex-end" },
+  assistantGroup: { alignSelf: "flex-start" },
+  systemGroup: { alignSelf: "center" },
+  bubble: { padding: 10, borderRadius: 10, maxWidth: "100%" },
   userBubble: { backgroundColor: "#1f1d16", alignSelf: "flex-end" },
-  assistantBubble: { backgroundColor: "#17181d", alignSelf: "flex-start" },
+  assistantBubble: { backgroundColor: "#17181d", borderColor: "#725b2a", borderWidth: 1 },
+  systemBubble: { backgroundColor: "#10141b" },
   text: { color: "#f5f2e8", fontSize: 14 },
   row: { flexDirection: "row", gap: 6, alignItems: "center" },
   input: { flex: 1, minWidth: 0, backgroundColor: "#17181d", color: "#fff", borderRadius: 8, paddingHorizontal: 10, maxHeight: 110, marginTop: 8 },
