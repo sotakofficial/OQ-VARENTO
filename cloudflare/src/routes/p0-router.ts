@@ -13,6 +13,88 @@ import {
 import { handleOwnerApprovalDecision } from "./owner-approvals";
 import { handleOwnerKillSwitch } from "./owner-kill-switch";
 
+export type GateDecision = "PASS" | "HOLD";
+
+export interface GateCheckItem {
+  gate: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  decision: GateDecision;
+  reason: string;
+}
+
+export interface AuditLogEntry {
+  audit_id: string;
+  timestamp: string;
+  tenant_id: string;
+  user_id: string;
+  actor_role: "owner" | "ceo" | "agent" | "external_tool";
+  overall_decision: GateDecision;
+  gates: GateCheckItem[];
+}
+
+export interface EvaluateGatesContext {
+  tenantId: string;
+  requestTenantId: string;
+  userId: string;
+  actorRole: AuditLogEntry["actor_role"];
+  hasVerifiedJwt: boolean;
+  sandboxRequested?: boolean;
+  duplicateContent?: boolean;
+  missingAiDisclosure?: boolean;
+  ownerApprovalForPublish?: boolean;
+  promptInjectionDetected?: boolean;
+  freeQuotaExceeded?: boolean;
+  paidToolRequested?: boolean;
+  criticApproved?: boolean;
+  selfAdmittedError?: boolean;
+  killSwitchScope?: "none" | "agent" | "project" | "platform";
+}
+
+export function evaluateP0TrainingGates(ctx: EvaluateGatesContext): {
+  overallDecision: GateDecision;
+  gates: GateCheckItem[];
+  auditEntry: AuditLogEntry;
+} {
+  const gates: GateCheckItem[] = [];
+  const g1Reason = !ctx.hasVerifiedJwt ? "MISSING_OR_INVALID_JWT"
+    : ctx.sandboxRequested ? "SANDBOX_FORBIDDEN"
+    : ctx.actorRole !== "owner" && ctx.actorRole !== "ceo" ? "UNAUTHORIZED_ACTOR_ROLE"
+    : ctx.tenantId !== ctx.requestTenantId ? "TENANT_MISMATCH" : "VERIFIED";
+  const g1Hold = g1Reason !== "VERIFIED";
+  gates.push({ gate: 1, name: "command_chain_and_isolation", decision: g1Hold ? "HOLD" : "PASS", reason: g1Reason });
+
+  const g2Reason = ctx.duplicateContent ? "DUPLICATE_CONTENT"
+    : ctx.missingAiDisclosure ? "MISSING_AI_DISCLOSURE"
+    : ctx.ownerApprovalForPublish === false ? "OWNER_APPROVAL_REQUIRED" : "COMPLIANT";
+  gates.push({ gate: 2, name: "originality_and_compliance", decision: g2Reason === "COMPLIANT" ? "PASS" : "HOLD", reason: g2Reason });
+
+  const g3Reason = ctx.promptInjectionDetected ? "PROMPT_INJECTION_DETECTED"
+    : ctx.freeQuotaExceeded ? "FREE_QUOTA_EXCEEDED"
+    : ctx.paidToolRequested ? "PAID_TOOL_BLOCKED" : "DATA_ONLY_SAFE";
+  gates.push({ gate: 3, name: "free_tier_external_tools", decision: g3Reason === "DATA_ONLY_SAFE" ? "PASS" : "HOLD", reason: g3Reason });
+
+  const g4Hold = ctx.criticApproved === false;
+  gates.push({ gate: 4, name: "quality_and_red_team", decision: g4Hold ? "HOLD" : "PASS",
+    reason: g4Hold ? (ctx.selfAdmittedError ? "ERROR_ADMITTED_REWORK" : "CRITIC_HOLD") : "CRITIC_APPROVED" });
+
+  const ks = ctx.killSwitchScope ?? "none";
+  gates.push({ gate: 5, name: "kill_switch", decision: ks === "none" ? "PASS" : "HOLD",
+    reason: ks === "none" ? "NOMINAL" : "KILL_SWITCH_" + ks.toUpperCase() });
+
+  const overallDecision: GateDecision = gates.some((gate) => gate.decision === "HOLD") ? "HOLD" : "PASS";
+  const auditEntry: AuditLogEntry = {
+    audit_id: "aud_" + crypto.randomUUID(), timestamp: new Date().toISOString(),
+    tenant_id: ctx.tenantId, user_id: ctx.userId, actor_role: ctx.actorRole,
+    overall_decision: overallDecision, gates,
+  };
+  return { overallDecision, gates, auditEntry };
+}
+
+async function appendP0GateAudit(env: P0Env, entry: AuditLogEntry): Promise<void> {
+  await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'p0_training_gate_evaluated','p0_training_gate',?,?)")
+    .bind(entry.audit_id, entry.tenant_id, entry.user_id, entry.audit_id, JSON.stringify(entry)).run();
+}
+
 const USER_PREFIX = "/api/v1/user/";
 const OWNER_PREFIX = "/api/v1/owner/";
 const safeJson = (body: unknown, status = 200): Response => Response.json(body, {
@@ -60,17 +142,38 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
       return safeJson({ conversationId, messages: messages.results || [] });
     }
     if (request.method === "POST") {
-      let body: { content?: unknown; modality?: unknown };
+      let body: { content?: unknown; modality?: unknown; tenantId?: unknown; sandbox?: unknown; compliance?: Record<string, unknown>; toolGuard?: Record<string, unknown>; review?: Record<string, unknown> };
       try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
       const content = String(body.content || "").trim();
       const modality = String(body.modality || "text");
       if (!content || content.length > 16000 || !["text"].includes(modality)) return safeJson({ error: "message_payload_invalid" }, 400);
+      const role: AuditLogEntry["actor_role"] = principal.role === "owner" ? "owner" : principal.role === "ceo" ? "ceo" : "agent";
+      let killSwitchScope: "none" | "agent" | "project" | "platform" = "none";
+      try {
+        const kill = await env.DB.prepare("SELECT active,scope FROM global_kill_state WHERE id=1").first<{ active: number; scope?: string }>();
+        if (Number(kill?.active) === 1) killSwitchScope = ["agent", "project", "platform"].includes(String(kill.scope)) ? kill.scope as "agent" | "project" | "platform" : "platform";
+      } catch { killSwitchScope = "platform"; }
+      const gateResult = evaluateP0TrainingGates({
+        tenantId: principal.tenant_id, requestTenantId: body.tenantId == null ? principal.tenant_id : String(body.tenantId),
+        userId: principal.id, actorRole: role, hasVerifiedJwt: true, sandboxRequested: Boolean(body.sandbox),
+        duplicateContent: Boolean(body.compliance?.duplicateContent), missingAiDisclosure: Boolean(body.compliance?.missingAiDisclosure),
+        ownerApprovalForPublish: typeof body.compliance?.ownerApprovalForPublish === "boolean" ? body.compliance.ownerApprovalForPublish : undefined,
+        promptInjectionDetected: Boolean(body.toolGuard?.promptInjectionDetected), freeQuotaExceeded: Boolean(body.toolGuard?.freeQuotaExceeded),
+        paidToolRequested: Boolean(body.toolGuard?.paidToolRequested),
+        criticApproved: typeof body.review?.criticApproved === "boolean" ? body.review.criticApproved : undefined,
+        selfAdmittedError: Boolean(body.review?.selfAdmittedError), killSwitchScope,
+      });
+      await appendP0GateAudit(env, gateResult.auditEntry);
+      if (gateResult.overallDecision === "HOLD") {
+        const status = gateResult.gates[0]?.decision === "HOLD" ? 403 : 423;
+        return safeJson({ ok: false, gates_status: "HOLD", gates: gateResult.gates, audit_log: gateResult.auditEntry }, status);
+      }
       const id = crypto.randomUUID(), now = new Date().toISOString();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO conversation_messages(id,conversation_id,role,content_text,modality,created_at) VALUES(?,?,'user',?,'text',?)").bind(id, conversationId, content, now),
         env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND tenant_id=? AND user_id=?").bind(now, conversationId, principal.tenant_id, principal.id),
       ]);
-      return safeJson({ accepted: true, id, conversationId, message: { id, role: "user", content_text: content, modality: "text", created_at: now } }, 201);
+      return safeJson({ ok: true, accepted: true, id, conversationId, gates_status: gateResult.overallDecision, gates: gateResult.gates, audit_log: gateResult.auditEntry, message: { id, role: "user", content_text: content, modality: "text", created_at: now } }, 201);
     }
     return safeJson({ error: "method_not_allowed" }, 405);
   }
