@@ -1,4 +1,4 @@
-import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, type ApiMethod, type StepUpProof } from "./api-contracts";
+import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, USER_API, type ApiMethod, type StepUpProof, type ConversationListResponse, type ConversationCreateResponse, type ConversationMessagesResponse, type ConversationSendResponse } from "./api-contracts";
 
 export type MobileFeatureStatus = "LIVE" | "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
 export type MobileRole = "user" | "owner";
@@ -33,6 +33,7 @@ export interface MobileAuthOptions {
   role: MobileRole;
   storage: MobileKeyValueStore;
   transport?: MobileTransport;
+  allowSandbox?: boolean;
   now?: () => number;
 }
 export class MobileAuthError extends Error {
@@ -69,7 +70,7 @@ export class MobileAuthClient {
     return candidate;
   }
   async establishSandboxSession(subject: string): Promise<MobileSession> {
-    if (this.options.transport) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are available only without a backend transport.");
+    if (this.options.transport || this.options.allowSandbox === false) throw new MobileAuthError("LIVE_AUTH_REQUIRED", "Sandbox sessions are disabled for this client; use a server-issued JWT.");
     if (!subject.trim()) throw new MobileAuthError("SUBJECT_REQUIRED", "A non-empty subject is required.");
     const session: MobileSession = {
       accessToken: "sandbox." + this.scope.role + "." + subject.trim(),
@@ -119,7 +120,7 @@ export class MobileAuthClient {
     }
     const session = await this.requireSession();
     if (this.scope.role === "owner" && isStepUpProtectedOwnerRoute(method, path)) this.assertStepUp(session);
-    if (!this.options.transport) return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };
+    if (!this.options.transport) {\n      if (this.options.allowSandbox === false || this.scope.role === "user") throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "A live authenticated backend transport is required; Sandbox fallback is disabled.");\n      return { status: "SANDBOX_MOCK", data: this.mockResponse<T>(method, path, body) };\n    }
     const response = await this.options.transport({
       method, path,
       headers: { Authorization: "Bearer " + session.accessToken, "X-Auth-Issuer": this.scope.issuer, "X-Auth-Audience": this.scope.audience, "X-Client-Role": this.scope.role, "Content-Type": "application/json" },
@@ -127,6 +128,20 @@ export class MobileAuthClient {
     });
     if (response.status < 200 || response.status >= 300) throw new MobileAuthError("API_REQUEST_FAILED", "The API request failed with status " + response.status + ".");
     return { status: "LIVE", data: response.body as T };
+  }
+  async listConversations(): Promise<{ status: MobileFeatureStatus; data: ConversationListResponse }> {
+    return this.request<ConversationListResponse>("GET", USER_API.conversations);
+  }
+  async createConversation(title = "محادثة جديدة"): Promise<{ status: MobileFeatureStatus; data: ConversationCreateResponse }> {
+    return this.request<ConversationCreateResponse>("POST", USER_API.conversations, { title });
+  }
+  async getConversationMessages(conversationId: string): Promise<{ status: MobileFeatureStatus; data: ConversationMessagesResponse }> {
+    return this.request<ConversationMessagesResponse>("GET", USER_API.conversationMessages(conversationId));
+  }
+  async sendConversationMessage(conversationId: string, content: string): Promise<{ status: MobileFeatureStatus; data: ConversationSendResponse }> {
+    const trimmed = content.trim();
+    if (!trimmed || trimmed.length > 16000) throw new MobileAuthError("MESSAGE_INVALID", "A message must contain 1–16000 characters.");
+    return this.request<ConversationSendResponse>("POST", USER_API.conversationMessages(conversationId), { content: trimmed, modality: "text" });
   }
   async verifyStepUp(proof: StepUpProof): Promise<void> {
     if (this.scope.role !== "owner") throw new MobileAuthError("OWNER_ONLY", "Step-up authentication is restricted to the owner application.");
