@@ -70,7 +70,39 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
         env.DB.prepare("INSERT INTO conversation_messages(id,conversation_id,role,content_text,modality,created_at) VALUES(?,?,'user',?,'text',?)").bind(id, conversationId, content, now),
         env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND tenant_id=? AND user_id=?").bind(now, conversationId, principal.tenant_id, principal.id),
       ]);
-      return safeJson({ accepted: true, id, conversationId, message: { id, role: "user", content, modality: "text", created_at: now } }, 201);
+      let assistantMessage: { id: string; role: "assistant"; content_text: string; modality: "text"; created_at: string } | undefined;
+      if (env.AI) {
+        try {
+          const generated = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+            messages: [
+              { role: "system", content: "أنت المساعد الشخصي داخل OQ VARENTO. أجب مباشرة وبوضوح عن رسالة المستخدم. لا تدّع تنفيذ إجراءات خارجية أو استخدام أدوات غير متاحة." },
+              { role: "user", content },
+            ],
+            max_tokens: 900,
+            temperature: 0.35,
+          }) as { choices?: Array<{ message?: { content?: unknown } }>; response?: unknown };
+          const answer = typeof generated?.choices?.[0]?.message?.content === "string"
+            ? generated.choices[0].message.content.trim()
+            : typeof generated?.response === "string" ? generated.response.trim() : "";
+          if (answer) {
+            const assistantId = crypto.randomUUID(), assistantAt = new Date().toISOString();
+            await env.DB.prepare("INSERT INTO conversation_messages(id,conversation_id,role,content_text,modality,created_at) VALUES(?,?,'assistant',?,'text',?)")
+              .bind(assistantId, conversationId, answer.slice(0, 16000), assistantAt).run();
+            await env.DB.prepare("UPDATE conversations SET updated_at=? WHERE id=? AND tenant_id=? AND user_id=?")
+              .bind(assistantAt, conversationId, principal.tenant_id, principal.id).run();
+            assistantMessage = { id: assistantId, role: "assistant", content_text: answer.slice(0, 16000), modality: "text", created_at: assistantAt };
+          }
+        } catch {
+          // The user message remains durably stored; a transient AI failure never fabricates a reply.
+        }
+      }
+      return safeJson({
+        accepted: true,
+        id,
+        conversationId,
+        message: { id, role: "user", content_text: content, modality: "text", created_at: now },
+        ...(assistantMessage ? { assistantMessage } : {}),
+      }, 201);
     }
     return safeJson({ error: "method_not_allowed" }, 405);
   }
