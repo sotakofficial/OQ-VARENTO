@@ -151,7 +151,9 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
       let killSwitchScope: "none" | "agent" | "project" | "platform" = "none";
       try {
         const kill = await env.DB.prepare("SELECT active,scope FROM global_kill_state WHERE id=1").first<{ active: number; scope?: string }>();
-        if (Number(kill?.active) === 1) killSwitchScope = ["agent", "project", "platform"].includes(String(kill?.scope)) ? kill.scope as "agent" | "project" | "platform" : "platform";
+        const killScope = kill?.scope ?? null;
+        const killActive = kill !== null && Number(kill.active) === 1;
+        if (killActive) killSwitchScope = killScope !== null && ["agent", "project", "platform"].includes(killScope) ? killScope as "agent" | "project" | "platform" : "platform";
       } catch { killSwitchScope = "platform"; }
       const gateResult = evaluateP0TrainingGates({
         tenantId: principal.tenant_id, requestTenantId: body.tenantId == null ? principal.tenant_id : String(body.tenantId),
