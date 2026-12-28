@@ -37,7 +37,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     const chat = await read("../apps/mobile-admin/components/OqVarentoChatPanel.tsx");
     expect(chat).toContain('role: "assistant", text: result.data.assistantReply');
     expect(chat).toContain('auth.submitMessageFeedback');
-    expect(chat).toContain('m.role === "assistant"');
+    expect(chat).toContain('m.role==="assistant"');
     expect(app).toContain('setDrawerOpen((open) => !open)');
   });
 });

@@ -141,7 +141,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
             <TouchableOpacity onPress={startDictation} style={[styles.micButton, dictating && styles.actionActive]}><Text style={styles.actionText}>{dictating ? "■" : "🎙"}</Text></TouchableOpacity>
             <TouchableOpacity onPress={toggleLive} style={[styles.liveButton, liveActive && styles.actionActive]}><Text style={styles.liveText}>{liveActive ? "LIVE · إيقاف" : "LIVE"}</Text></TouchableOpacity>
             <TextInput value={input} onChangeText={setInput} editable={!sending} placeholder="اكتب رسالتك..." placeholderTextColor="#8b8268" style={styles.input} multiline />
-            <TouchableOpacity disabled={sending || !input.trim()} onPress={sendMessage} style={styles.btn}>
+            <TouchableOpacity disabled={sending || !input.trim()} onPress={() => void sendMessage()} style={styles.btn}>
               <Text style={styles.btnText}>{sending ? "..." : "إرسال"}</Text>
             </TouchableOpacity>
           </View>

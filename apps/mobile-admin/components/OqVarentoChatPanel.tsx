@@ -48,7 +48,7 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
         <TouchableOpacity onPress={startDictation} style={[styles.micButton,dictating&&styles.actionActive]}><Text style={styles.actionText}>{dictating?"■":"🎙"}</Text></TouchableOpacity>
         <TouchableOpacity onPress={toggleLive} style={[styles.liveButton,liveActive&&styles.actionActive]}><Text style={styles.liveText}>{liveActive?"LIVE · إيقاف":"LIVE"}</Text></TouchableOpacity>
         <TextInput value={input} onChangeText={setInput} editable={ready && !busy} placeholder="اكتب أمرك للمدير التنفيذي..." placeholderTextColor="#8b8268" style={styles.input} multiline />
-        <TouchableOpacity disabled={!ready || busy || !input.trim()} onPress={sendMessage} style={[styles.btn, (!ready || busy) && styles.disabled]}>{busy ? <ActivityIndicator color="#0c0c0e" /> : <Text style={styles.btnText}>إرسال</Text>}</TouchableOpacity>
+        <TouchableOpacity disabled={!ready || busy || !input.trim()} onPress={() => void sendMessage()} style={[styles.btn, (!ready || busy) && styles.disabled]}>{busy ? <ActivityIndicator color="#0c0c0e" /> : <Text style={styles.btnText}>إرسال</Text>}</TouchableOpacity>
       </View>
       <Text style={styles.note}>كل طلب يتطلب جلسة Bearer JWT صالحة وتحقق Step-up 2FA حديثًا على الخادم. لا يوجد Sandbox fallback.</Text>
     </View>
