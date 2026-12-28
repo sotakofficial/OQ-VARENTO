@@ -2269,3 +2269,18 @@ test("owner global navigation exposes the protected tool catalog page", async ()
   const source = await readFile(new URL("../cloudflare/worker-staging.js", import.meta.url), "utf8");
   assert.ok(source.includes('<a href="/owner/tools">الأدوات والاتصالات</a>'));
 });
+
+
+test("staging Worker rejects mobile-admin CEO API requests without a Bearer JWT", async () => {
+  const request = new Request("https://oqvarento.test/api/v1/owner/ceo-chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "must not reach CEO chat without auth" }),
+  });
+  const response = await stagingWorker.fetch(request, {}, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    error: "bearer_token_required",
+    message: "A signed bearer JWT is required.",
+  });
+});
