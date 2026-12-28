@@ -38,7 +38,10 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     const firstCall = appendAuditLog.mock.calls.at(0);
     expect(firstCall).toBeDefined();
-    const loggedEntry = firstCall![0];
+    const loggedEntry = firstCall?.[0];
+    if (!loggedEntry) {
+      throw new Error("Expected audit log entry to be recorded");
+    }
     expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
     expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
@@ -60,8 +63,10 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     const call0 = appendAuditLog.mock.calls.at(0);
     expect(call0).toBeDefined();
     const loggedEntry = call0?.[0];
-    expect(loggedEntry).toBeDefined();
-    expect(loggedEntry?.overall_decision).toBe("HOLD");
+    if (!loggedEntry) {
+      throw new Error("Expected audit log entry to be recorded");
+    }
+    expect(loggedEntry.overall_decision).toBe("HOLD");
     expect(saveMessage).not.toHaveBeenCalled();
   });
 
