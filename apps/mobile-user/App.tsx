@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { PushNotificationService } from "../../packages/sdk/src/push-notifications";
+import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -25,26 +26,12 @@ const initialTasks = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("assistant");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [conversation, setConversation] = useState(["أهلاً بك. أنا مديرك الشخصي داخل OQ VARENTO. وضع المحادثة والصوت الحي حالياً SANDBOX_MOCK."]);
   const [tasks] = useState(initialTasks);
   const [channel, setChannel] = useState("");
   const [notifications, setNotifications] = useState(["مرحباً بك في تطبيق OQ VARENTO.", "تذكير: راجع مهامك الشخصية."]);
   const [authStatus, setAuthStatus] = useState("SANDBOX_MOCK");
   const [voiceState, setVoiceState] = useState("متوقف");
   const channelReport = useMemo(() => channel.trim() ? "تم إعداد فحص محلي أولي للقناة. إدخال الرابط وحده لا يجلب إحصاءات حية؛ ربط OAuth ما زال BETA_STAGING." : "أدخل رابط القناة لبدء الفحص.", [channel]);
-
-  async function sendMessage() {
-    if (!message.trim()) return;
-    try {
-      await auth.establishSandboxSession("mobile-user-demo");
-      setAuthStatus("SANDBOX_MOCK");
-      setConversation((items) => [...items, "أنت: " + message.trim(), "المدير الشخصي: استلمت طلبك. هذه استجابة محاكاة محلية، ولم يتم إرسال بياناتك إلى خادم."]);
-      setMessage("");
-    } catch {
-      setConversation((items) => [...items, "تعذر إنشاء جلسة المحاكاة."]);
-    }
-  }
 
   async function addDemoNotification() {
     await push.sendUserTask(
@@ -104,17 +91,8 @@ export default function App() {
         {tab === "assistant" && (
           <View style={styles.panel}>
             <Text style={styles.heading}>المدير الشخصي</Text>
-            <Text style={styles.status}>المحادثة: SANDBOX_MOCK · الصوت الحي: SANDBOX_MOCK</Text>
-            {conversation.map((line, index) => <Text key={index} style={styles.chat}>{line}</Text>)}
-            <TextInput
-              value={message}
-              onChangeText={setMessage}
-              placeholder="اكتب أمرك للمدير الشخصي..."
-              placeholderTextColor="#7E899B"
-              style={styles.input}
-              multiline
-            />
-            <Pressable style={styles.button} onPress={sendMessage}><Text style={styles.buttonText}>إرسال</Text></Pressable>
+            <Text style={styles.status}>واجهة المحادثة الأولية · SANDBOX_MOCK</Text>
+            <OqVarentoChatPanel roleLabel="المدير الشخصي" />
             <Pressable style={styles.secondary} onPress={() => setVoiceState(voiceState === "متوقف" ? "جلسة صوت تجريبية نشطة" : "متوقف")}>
               <Text style={styles.secondaryText}>🎙 الصوت الحي: {voiceState}</Text>
             </Pressable>
