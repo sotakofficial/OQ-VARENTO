@@ -44,7 +44,6 @@ export default function App() {
   const [channel, setChannel] = useState("");
   const [notifications, setNotifications] = useState(["مرحباً بك في تطبيق OQ VARENTO.", "تذكير: راجع مهامك الشخصية."]);
   const [authStatus] = useState(apiBaseUrl ? "LIVE" : "LIVE_REQUIRED · API URL غير مضبوط");
-  const [voiceState, setVoiceState] = useState("متوقف");
   const channelReport = useMemo(() => channel.trim() ? "تم إعداد فحص محلي أولي للقناة. إدخال الرابط وحده لا يجلب إحصاءات حية؛ ربط OAuth ما زال BETA_STAGING." : "أدخل رابط القناة لبدء الفحص.", [channel]);
 
   async function addDemoNotification() {
@@ -66,7 +65,7 @@ export default function App() {
     <SafeAreaView style={[styles.safe, { backgroundColor: theme === "dark" ? "#070A12" : "#F3F5F9", direction }]}>
       <StatusBar barStyle="light-content" backgroundColor={palette.bg} />
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen(true)} style={styles.logoButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen((open) => !open)} style={styles.logoButton}>
           <Text style={styles.logoText}>V</Text>
         </Pressable>
       </View>
@@ -110,10 +109,6 @@ export default function App() {
         {tab === "assistant" && (
           <View style={styles.panel}>
             <OqVarentoChatPanel auth={auth} roleLabel="المدير الشخصي" />
-            <Pressable style={styles.secondary} onPress={() => setVoiceState(voiceState === "متوقف" ? "جلسة صوت تجريبية نشطة" : "متوقف")}>
-              <Text style={styles.secondaryText}>🎙 الصوت الحي: {voiceState}</Text>
-            </Pressable>
-            <Text style={styles.helper}>الصوت تجريبي؛ لا يُفتح الميكروفون.</Text>
           </View>
         )}
 

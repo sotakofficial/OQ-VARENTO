@@ -30,6 +30,7 @@ export interface MobileHttpRequest {
 export interface MobileHttpResponse { status: number; body: unknown; }
 export type MobileTransport = (request: MobileHttpRequest) => Promise<MobileHttpResponse>;
 export interface MobileAuthOptions {
+  feedbackAdapter?: import("./api-contracts").MessageFeedbackAdapter;
   role: MobileRole;
   storage: MobileKeyValueStore;
   transport?: MobileTransport;
@@ -159,6 +160,12 @@ export class MobileAuthClient {
     });
     if (response.status < 200 || response.status >= 300) throw new MobileAuthError("API_REQUEST_FAILED", "The API request failed with status " + response.status + ".");
     return { status: "LIVE", data: response.body as T };
+  }
+  async submitMessageFeedback(event: import("./api-contracts").MessageFeedbackEvent): Promise<"SENT" | "LOCAL_ONLY"> {
+    if (event.role !== "assistant" || !String(event.messageId || "").trim()) return "LOCAL_ONLY";
+    if (!this.options.feedbackAdapter) return "LOCAL_ONLY";
+    await this.options.feedbackAdapter(event);
+    return "SENT";
   }
   async listConversations(): Promise<{ status: MobileFeatureStatus; data: ConversationListResponse }> {
     return this.request<ConversationListResponse>("GET", USER_API.conversations);

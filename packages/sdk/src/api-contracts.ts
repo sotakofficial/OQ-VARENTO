@@ -1,4 +1,7 @@
 export type ApiMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type AssistantMessageRating = "like" | "dislike";
+export type MessageFeedbackEvent = Readonly<{ messageId: string; rating: AssistantMessageRating | null; role: "assistant" }>;
+export type MessageFeedbackAdapter = (event: MessageFeedbackEvent) => Promise<void> | void;
 
 export const USER_API = Object.freeze({
   conversations: "/api/v1/user/conversations",

@@ -149,7 +149,7 @@ export default function App() {
     <SafeAreaView style={[styles.safe, { backgroundColor: theme === "dark" ? colors.bg : "#F3F5F9", direction }]}>
       <StatusBar barStyle={theme === "dark" ? "light-content" : "dark-content"} backgroundColor={theme === "dark" ? colors.bg : "#F3F5F9"} />
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen(true)} style={styles.logoButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen((open) => !open)} style={styles.logoButton}>
           <Text style={styles.logoText}>V</Text>
         </Pressable>
         <Text numberOfLines={1} style={styles.brand}>تطبيق لوحة التحكم</Text>
