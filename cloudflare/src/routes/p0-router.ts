@@ -168,6 +168,12 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
       .bind(auditId, principal.tenant_id, principal.id, messageId, JSON.stringify(details)).run();
     return safeJson({ accepted: true, messageId, createdAt, auditId, assistantReply: null }, 201);
   }
+  if (url.pathname === "/api/v1/owner/audit-logs") {
+    if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    const rows = await env.DB.prepare("SELECT id,event_type,resource_type,resource_id,details_json,created_at FROM audit_logs WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
+      .bind(principal.tenant_id).all();
+    return safeJson({ auditLogs: rows.results || [] });
+  }
   if (url.pathname === "/api/v1/owner/p0-gates") {
     if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
     const kill = await env.DB.prepare("SELECT active FROM global_kill_state WHERE id=1").first<{ active: number }>();
