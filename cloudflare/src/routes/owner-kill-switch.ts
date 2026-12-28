@@ -26,12 +26,16 @@ export async function handleOwnerKillSwitch(request: Request, env: P0Env, princi
     const now = new Date().toISOString();
     const reason = String(body.reason || (body.active ? "owner_tenant_agent_stop" : "owner_tenant_agent_release")).trim().slice(0, 500);
     if (!reason) return Response.json({ error: "reason_required" }, { status: 400 });
-    const changed = await env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,updated_by=?,updated_at=? WHERE tenant_id=?")
-      .bind(body.active ? 1 : 0, principal.id, now, principal.tenant_id).run();
-    if (changed.meta?.changes !== 1) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
+    const control = await env.DB.prepare("SELECT tenant_id FROM agent_runtime_controls WHERE tenant_id=?").bind(principal.tenant_id).first<{ tenant_id: string }>();
+    if (!control) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
     const auditId = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
-      .bind(auditId, principal.tenant_id, principal.id, body.active ? "tenant_agent_kill_switch_activated" : "tenant_agent_kill_switch_released", "tenant_agent_runtime", principal.tenant_id, JSON.stringify({ scope, reason, active: body.active, request_id: request.headers.get("CF-Ray") })).run();
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE agent_runtime_controls SET kill_switch_enabled=?,updated_by=?,updated_at=? WHERE tenant_id=?")
+        .bind(body.active ? 1 : 0, principal.id, now, principal.tenant_id),
+      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(auditId, principal.tenant_id, principal.id, body.active ? "tenant_agent_kill_switch_activated" : "tenant_agent_kill_switch_released", "tenant_agent_runtime", principal.tenant_id, JSON.stringify({ scope, reason, active: body.active, request_id: request.headers.get("CF-Ray") })),
+    ]);
+    if (Number(results[0]?.meta?.changes || 0) !== 1) return Response.json({ error: "tenant_agent_runtime_control_missing" }, { status: 409 });
     return Response.json({ ok: true, active: body.active, scope, tenantId: principal.tenant_id, auditId });
   }
   const now = new Date().toISOString();
