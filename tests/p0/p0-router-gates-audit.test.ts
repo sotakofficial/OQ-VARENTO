@@ -34,7 +34,7 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     const res = await simulateSaveMessageRoute({ authHeader: null, body: { content: "نفّذ أمر النشر", actorRole: "owner" }, appendAuditLog, saveMessage });
     expect(res.status).toBe(403);
     expect(res.payload.gates_status).toBe("HOLD");
-    expect(res.payload.gates[0]).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
+    expect(res.payload.gates[0]!).toMatchObject({ gate: 1, decision: "HOLD", reason: "MISSING_OR_INVALID_JWT" });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
     const loggedEntry = appendAuditLog.mock.calls[0][0];
     expect(loggedEntry.overall_decision).toBe("HOLD");
