@@ -29,6 +29,7 @@ function fakeEnv(role = "owner", withStepUp = false) {
           if (sql.includes("FROM auth_trust_policies")) return { issuer: "oq-owner-auth", audience: "oq-owner-apps", allowed_algorithms_json: '["HS256"]', max_token_age_seconds: 900, clock_skew_seconds: 60, enabled: 1 } as T;
           if (sql.includes("FROM owner_step_up_sessions")) return (withStepUp ? { expires_at: future } : null) as T | null;
           if (sql.includes("FROM global_kill_state")) return { active: 0 } as T;
+          if (sql.includes("FROM agent_runtime_controls")) return { tenant_id: tenantId, kill_switch_enabled: 0 } as T;
           if (sql.includes("FROM system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) } as T;
           return null;
         },
