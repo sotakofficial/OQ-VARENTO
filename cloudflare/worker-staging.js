@@ -456,9 +456,10 @@ if(/checkout|payment|subscribe|subscription|provider|fallback|billing\/upgrade|p
  return Response.json({error:"billing_kill_lock_active",message:"P0 disables all checkout, paid provider activation and paid fallback routes."},{status:423,headers:sec});
 }
 if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/")){
+ // Versioned mobile APIs are Bearer-JWT only. Never fall through to legacy cookie or Sandbox handlers.
  const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
- if(p0Response)return p0Response;
+ return p0Response||Response.json({error:"versioned_api_route_not_dispatched"},{status:503,headers:sec});
 }
 if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|dispatch|router|execute|run|agents?\/(?:run|dispatch)|tasks?\/(?:run|dispatch)|assistant\/(?:tools|dispatch|execute)|github\/(?:write|commit|push|merge)|project-repositories\/(?:write|sync))(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await globalKillSwitchActive(env)){
  return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
