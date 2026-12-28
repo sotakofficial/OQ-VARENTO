@@ -38,16 +38,16 @@ export interface EvaluateGatesContext {
   userId: string;
   actorRole: AuditLogEntry["actor_role"];
   hasVerifiedJwt: boolean;
-  sandboxRequested?: boolean;
-  duplicateContent?: boolean;
-  missingAiDisclosure?: boolean;
-  ownerApprovalForPublish?: boolean;
-  promptInjectionDetected?: boolean;
-  freeQuotaExceeded?: boolean;
-  paidToolRequested?: boolean;
-  criticApproved?: boolean;
-  selfAdmittedError?: boolean;
-  killSwitchScope?: "none" | "agent" | "project" | "platform";
+  sandboxRequested?: boolean | undefined;
+  duplicateContent?: boolean | undefined;
+  missingAiDisclosure?: boolean | undefined;
+  ownerApprovalForPublish?: boolean | undefined;
+  promptInjectionDetected?: boolean | undefined;
+  freeQuotaExceeded?: boolean | undefined;
+  paidToolRequested?: boolean | undefined;
+  criticApproved?: boolean | undefined;
+  selfAdmittedError?: boolean | undefined;
+  killSwitchScope?: "none" | "agent" | "project" | "platform" | undefined;
 }
 
 export function evaluateP0TrainingGates(ctx: EvaluateGatesContext): {
@@ -151,7 +151,7 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
       let killSwitchScope: "none" | "agent" | "project" | "platform" = "none";
       try {
         const kill = await env.DB.prepare("SELECT active,scope FROM global_kill_state WHERE id=1").first<{ active: number; scope?: string }>();
-        if (Number(kill?.active) === 1) killSwitchScope = ["agent", "project", "platform"].includes(String(kill.scope)) ? kill.scope as "agent" | "project" | "platform" : "platform";
+        if (Number(kill?.active) === 1) killSwitchScope = ["agent", "project", "platform"].includes(String(kill?.scope)) ? kill.scope as "agent" | "project" | "platform" : "platform";
       } catch { killSwitchScope = "platform"; }
       const gateResult = evaluateP0TrainingGates({
         tenantId: principal.tenant_id, requestTenantId: body.tenantId == null ? principal.tenant_id : String(body.tenantId),
