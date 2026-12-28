@@ -1,5 +1,6 @@
 export interface P0Env {
   DB: D1Database;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   GLOBAL_STATE?: KVNamespace;
   USER_JWT_HS256_SECRET?: string;
   OWNER_JWT_HS256_SECRET?: string;
