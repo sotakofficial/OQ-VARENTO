@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
-import { OqVarentoChatPanel } from "../../packages/mobile-ui/src/OqVarentoChatPanel";
+import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
