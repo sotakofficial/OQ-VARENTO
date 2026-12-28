@@ -1109,7 +1109,7 @@ body:has(.oq-chat) main.wrap{max-width:none!important;width:100%;margin:0!import
  toggle.addEventListener('click',()=>{layer.hidden=false;toggle.setAttribute('aria-expanded','true')});
  close.addEventListener('click',closeDrawer);
  layer.addEventListener('click',e=>{if(e.target===layer)closeDrawer()});
- drawer.addEventListener('click',e=>{if(e.target.closest('a'))closeDrawer()});
+ drawer.addEventListener('click',e=>{if(e.target.closest('a,.oq-history-item,#newOwnerConversation'))closeDrawer()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!layer.hidden)closeDrawer()});
  if(app){let node=chat.previousElementSibling;while(node&&node!==top){node.hidden=true;node=node.previousElementSibling;}}
  else{let node=top.previousElementSibling;while(node){node.hidden=true;node=node.previousElementSibling;}}

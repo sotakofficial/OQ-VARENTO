@@ -257,7 +257,7 @@ html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
  toggle.addEventListener('click',()=>{layer.hidden=false;toggle.setAttribute('aria-expanded','true')});
  close.addEventListener('click',closeDrawer);
  layer.addEventListener('click',e=>{if(e.target===layer)closeDrawer()});
- drawer.addEventListener('click',e=>{if(e.target.closest('a'))closeDrawer()});
+ drawer.addEventListener('click',e=>{if(e.target.closest('a,.oq-user-conv,#newUserChat'))closeDrawer()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!layer.hidden)closeDrawer()});
 })();
 </script>`;
