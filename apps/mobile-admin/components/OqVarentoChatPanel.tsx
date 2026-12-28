@@ -17,7 +17,7 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
     try {
       const result = await auth.request<OwnerCeoChatResponse>("POST", OWNER_API.ceoChat, { content });
       if (result.status !== "LIVE" || !result.data.accepted) throw new Error("لم يؤكد الخادم استلام الرسالة.");
-      setMessages((prev) => [...prev, { id: result.data.messageId, role: "user", text: content }, { id: result.data.auditId, role: "system", text: "تم استلام الرسالة وتسجيلها في سجل التدقيق. لم يُنشئ هذا المسار ردًا من نموذج AI بعد." }]);
+      setMessages((prev) => [...prev, { id: result.data.messageId, role: "user", text: content }, { id: result.data.auditId, role: "system", text: result.data.assistantReply }]);
       setInput("");
     } catch (error) {
       setMessages((prev) => [...prev, { id: "err-" + Date.now(), role: "system", text: error instanceof Error ? error.message : "تعذر إرسال الأمر." }]);
