@@ -163,7 +163,9 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     const messageId = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const auditId = crypto.randomUUID();
-    const details = { message_id: messageId, content, channel: "owner_ai_ceo", step_up_required: true, assistant_reply: "not_generated_by_this_endpoint" };
+    const contentHashBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content)));
+    const contentSha256 = Array.from(contentHashBytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const details = { message_id: messageId, content_sha256: contentSha256, content_length: content.length, channel: "owner_ai_ceo", step_up_required: true, assistant_reply: "not_generated_by_this_endpoint" };
     await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_ceo_chat_message_received','ceo_chat',?,?)")
       .bind(auditId, principal.tenant_id, principal.id, messageId, JSON.stringify(details)).run();
     return safeJson({ accepted: true, messageId, createdAt, auditId, assistantReply: null }, 201);
