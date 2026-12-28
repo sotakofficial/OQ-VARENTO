@@ -107,7 +107,7 @@ export type OwnerCeoChatResponse = Readonly<{
   messageId: string;
   createdAt: string;
   auditId: string;
-  assistantReply: null;
+  assistantReply: string;
 }>;
 
 export type OwnerP0GateStatus = Readonly<{ gates_status: "PASS" | "HOLD"; gates: readonly { gate: 1 | 2 | 3 | 4 | 5; name: string; decision: "PASS" | "HOLD"; reason: string }[]; audit_log: null }>;
