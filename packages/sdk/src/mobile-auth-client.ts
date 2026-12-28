@@ -90,6 +90,23 @@ export class MobileAuthClient {
     await this.options.storage.setItem(this.sessionKey, JSON.stringify(session));
   }
 
+  async loginWithPassword(email: string, password: string): Promise<MobileSession> {
+    if (this.scope.role !== "user") throw new MobileAuthError("USER_LOGIN_ONLY", "Password login is exposed here only for the mobile-user application.");
+    if (!this.options.transport) throw new MobileAuthError("LIVE_TRANSPORT_REQUIRED", "Configure the live API base URL before signing in.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) throw new MobileAuthError("CREDENTIALS_REQUIRED", "Email and password are required.");
+    const response = await this.options.transport({
+      method: "POST",
+      path: "/api/user/auth/login",
+      headers: { "Content-Type": "application/json", "X-Client-Role": "user" },
+      body: JSON.stringify({ email: normalizedEmail, password }),
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new MobileAuthError("LOGIN_REJECTED", "The authentication server rejected the login (HTTP " + response.status + ").");
+    }
+    return this.acceptLoginResponse(response.body);
+  }
+
   async acceptLoginResponse(value: unknown): Promise<MobileSession> {
     if (!value || typeof value !== "object") {
       throw new MobileAuthError("LOGIN_RESPONSE_INVALID", "The authentication service did not return a session object.");
