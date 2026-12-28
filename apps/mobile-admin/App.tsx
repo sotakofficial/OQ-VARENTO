@@ -59,7 +59,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    auth.restoreSession().then((session) => { if (active) setAuthenticated(!!session); }).catch(() => { if (active) setAuthenticated(false); });
+    auth.restoreSession().then((session) => { if (active) { setAuthenticated(!!session); setStepUp(!!session?.mfaVerified && !!session.stepUpVerifiedUntil && Date.parse(session.stepUpVerifiedUntil) > Date.now()); } }).catch(() => { if (active) { setAuthenticated(false); setStepUp(false); } });
     return () => { active = false; };
   }, []);
 
@@ -175,12 +175,9 @@ export default function App() {
         ))}
       </ScrollView>
 
-      {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
+      {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : !stepUp ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>التحقق الثنائي مطلوب قبل دخول لوحة المالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز TOTP الحالي" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable disabled={!twoFactor.trim()} onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق 2FA من الخادم</Text></Pressable><Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>إلغاء وتسجيل الخروج</Text></Pressable><Text style={styles.muted}>لن تظهر لوحة الإدارة أو أوامر CEO قبل إثبات 2FA صالح والتحقق منه على الخادم.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         <View style={styles.panel}>
-          <Text style={styles.heading}>التحقق بخطوتين للمالك</Text>
-          <TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز 2FA / إثبات Step-up" placeholderTextColor="#778397" secureTextEntry style={styles.input} />
-          <Pressable onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق TOTP من الخادم</Text></Pressable>
-          <Text style={styles.muted}>حالة Step-up: {stepUp ? "SERVER VERIFIED" : "LOCKED"} — التحقق يتم على الخادم.</Text>
+          <Text style={styles.heading}>Owner AI CEO · Step-up VERIFIED</Text>
           <Pressable onPress={refreshGateStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث بوابات P0 الخمس</Text></Pressable>
           <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق من الخادم</Text></Pressable>
           {gateStatus?.gates.map((gate) => <Text key={gate.gate} style={styles.audit}>Gate {gate.gate} · {gate.name} · {gate.decision} · {gate.reason}</Text>)}
