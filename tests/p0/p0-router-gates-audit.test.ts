@@ -50,9 +50,18 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.status).toBe(403);
     expect(res.payload.gates_status).toBe("HOLD");
     const gate0 = res.payload.gates.at(0);
-    expect(gate0).toMatchObject({ gate: 1, decision: "HOLD", reason: "SANDBOX_FORBIDDEN" });
+    expect(gate0).toBeDefined();
+    expect(gate0).toMatchObject({
+      gate: 1,
+      decision: "HOLD",
+      reason: "SANDBOX_FORBIDDEN",
+    });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
-    expect(appendAuditLog.mock.calls[0][0].overall_decision).toBe("HOLD");
+    const call0 = appendAuditLog.mock.calls.at(0);
+    expect(call0).toBeDefined();
+    const loggedEntry = call0?.[0];
+    expect(loggedEntry).toBeDefined();
+    expect(loggedEntry?.overall_decision).toBe("HOLD");
     expect(saveMessage).not.toHaveBeenCalled();
   });
 
@@ -75,10 +84,18 @@ describe("p0-router — HOLD, 403, and audit_log on missing JWT, Sandbox, and te
     expect(res.status).toBe(403);
     expect(res.payload.gates_status).toBe("HOLD");
     const gate0 = res.payload.gates.at(0);
-    expect(gate0).toMatchObject({ gate: 1, decision: "HOLD", reason: "TENANT_MISMATCH" });
+    expect(gate0).toBeDefined();
+    expect(gate0).toMatchObject({
+      gate: 1,
+      decision: "HOLD",
+      reason: "TENANT_MISMATCH",
+    });
     expect(appendAuditLog).toHaveBeenCalledTimes(1);
-    const loggedEntry = appendAuditLog.mock.calls[0][0];
-    expect(loggedEntry.overall_decision).toBe("HOLD");
+    const call0 = appendAuditLog.mock.calls.at(0);
+    expect(call0).toBeDefined();
+    const loggedEntry = call0?.[0];
+    expect(loggedEntry).toBeDefined();
+    expect(loggedEntry?.overall_decision).toBe("HOLD");
     expect(loggedEntry.tenant_id).toBe("tenant-1");
     expect(loggedEntry.audit_id).toMatch(/^aud_/);
     expect(res.payload.audit_log.audit_id).toBe(loggedEntry.audit_id);
