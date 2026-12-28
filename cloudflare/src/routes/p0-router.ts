@@ -147,6 +147,20 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
 async function handleOwnerRoutes(request: Request, env: P0Env, principal: AuthenticatedPrincipal): Promise<Response | null> {
   const url = new URL(request.url);
 
+  if (url.pathname === "/api/v1/owner/auth/logout") {
+    if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
+    const now = new Date().toISOString();
+    const auditId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE auth_sessions SET revoked_at=? WHERE id=? AND tenant_id=? AND user_id=? AND revoked_at IS NULL")
+        .bind(now, principal.auth_session_id, principal.tenant_id, principal.id),
+      env.DB.prepare("UPDATE owner_step_up_sessions SET revoked_at=? WHERE tenant_id=? AND user_id=? AND revoked_at IS NULL")
+        .bind(now, principal.tenant_id, principal.id),
+      env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,?,?)")
+        .bind(auditId, principal.tenant_id, principal.id, "owner_mobile_session_revoked", "auth_session", principal.auth_session_id, "{}"),
+    ]);
+    return safeJson({ ok: true, revoked: true, auditId });
+  }
   if (url.pathname === "/api/v1/owner/ceo-chat") {
     if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
     try { await assertFreshOwnerStepUp(env, principal); }
