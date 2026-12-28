@@ -70,7 +70,11 @@ export default function App() {
     finally { setAuthBusy(false); }
   }
 
-  async function logoutOwner() { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); }
+  async function logoutOwner() {
+    try { await auth.request("POST", OWNER_API.logout); }
+    catch (error) { Alert.alert("تعذر إبطال الجلسة على الخادم", error instanceof Error ? error.message : "تم مسح الجلسة المحلية فقط."); }
+    finally { await auth.clearSession(); setAuthenticated(false); setStepUp(false); setGateStatus(null); setServerAudit([]); }
+  }
 
   async function refreshKillSwitchStatus() {
     try { const result = await auth.request<{ active: boolean; tenantAgentActive: boolean }>("GET", OWNER_API.killSwitch); if (result.status === "LIVE") { setPlatformKillActive(result.data.active); setTenantAgentKillActive(result.data.tenantAgentActive); } }
