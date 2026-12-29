@@ -69,5 +69,5 @@ export function redactNonOwnerPayload<T>(payload: T): T {
 export const OWNER_ONLY_DISCLOSURE_POLICY = Object.freeze({
   ownerRole: "owner" as const, requiresVerifiedBearerJwt: true, requiresStrictTenantMatch: true,
   requiresFreshStepUp: true, nonOwnerDecision: "DENY_403_HOLD" as const,
-  auditMode: "append_only_without_secret_values" as const, ttsSecretForwarding: false, publicLogSecretValues: false,
+  auditMode: "append_only_without_secret_values" as const, ttsSecretForwarding: false, nonOwnerTtsDecision: "DENY_403_HOLD" as const, publicLogSecretValues: false, encodedPayloadScanning: "known_patterns_base64_and_normalized_text" as const,
 });
