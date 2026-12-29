@@ -1,14 +1,16 @@
-const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
+const { getDefaultConfig } = require("expo/metro-config");
 
 const projectRoot = __dirname;
-const sdkRoot = path.resolve(projectRoot, "../../packages/sdk");
+const workspaceRoot = path.resolve(projectRoot, "../..");
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [...(config.watchFolders || []), sdkRoot];
+// The owner app imports the shared SDK and agent registries from the repository
+// workspace. Metro must watch that workspace root when building the web surface.
+config.watchFolders = [workspaceRoot];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
-  path.resolve(projectRoot, "../../node_modules")
+  path.resolve(workspaceRoot, "node_modules"),
 ];
 
 module.exports = config;

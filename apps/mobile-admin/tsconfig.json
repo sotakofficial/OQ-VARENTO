@@ -6,5 +6,9 @@
     "baseUrl": ".",
     "skipLibCheck": true
   },
-  "include": ["App.tsx", "../../packages/sdk/src/**/*.ts"]
+  "include": [
+    "App.tsx",
+    "../../packages/sdk/src/**/*.ts",
+    "../../packages/agents/src/**/*.ts"
+  ]
 }
