@@ -450,7 +450,19 @@ export async function dispatchP0ApiRequest(request: Request, env: P0Env): Promis
   const isUser = pathname.startsWith(USER_PREFIX);
   if (!isOwner && !isUser) return null;
   try {
-    const principal = await verifyJwtSession(request, env, isOwner ? "owner" : "user");
+    const verified = await verifyJwtSession(request, env, isOwner ? "owner" : "user").catch(async (authError) => {
+      if (isOwner) {
+        try {
+          const nonOwner = await verifyJwtSession(request, env, "user");
+          await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'non_owner_owner_surface_denied','security_disclosure',NULL,?)")
+            .bind(crypto.randomUUID(), nonOwner.tenant_id, nonOwner.id, JSON.stringify({ reason: "OWNER_ONLY_SURFACE_ACCESS_ATTEMPT", decision: "DENY_403_HOLD", values_recorded: false })).run();
+          return safeJson({ error: "owner_only", status: "HOLD" }, 403);
+        } catch { /* preserve the original authentication failure */ }
+      }
+      throw authError;
+    });
+    if (verified instanceof Response) return verified;
+    const principal = verified;
     await enforceCentralPolicy(env, pathname);
     if (isOwner) return await handleOwnerRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
     const userResponse = await handleUserRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
