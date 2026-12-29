@@ -118,3 +118,29 @@ A successful TypeScript/Vitest/Worker CI run does not satisfy these browser/devi
 ## Non-regression constraints
 
 No change in this follow-up authorizes modifications to PR #142, PR #159, billing, migrations 0032–0033, wrangler.production.toml, or .github/workflows/ci.yml, or Worker changes belonging to PR #162. Do not weaken Bearer JWT, owner/user session separation, tenant isolation, Tenant HOLD, Gate 5, Step-up, Kill Switch, or append-only audit controls. No merge or deployment is part of this PR work.
+
+## Additive executive operating and disclosure update — 2026-12-29
+
+This section is additive to the preceding matrix; it does not claim that external providers or production runtimes are connected.
+
+### Preparatory work ceiling
+- EMP-001 through EMP-023 are visible to the preparation workflow; the six previously LOCKED employee entries are now SANDBOX_MOCK for preparation visibility only.
+- Employee default routine quotas are represented as null (no daily task, parallelism, runtime, or token ceiling).
+- Preparatory research, planning, drafting, sales/marketing proposals, A/B experiment design, team coordination plans, channel preparation, and partnership proposal drafting may continue without routine owner pauses.
+- This is not a tool grant: the existing least-privilege tool allowlist remains unchanged, and EMP-023 remains restricted to its existing security capabilities.
+- Owner approval remains the final decision for direct financial action, production publication, and legally binding contracts. No employee may grant itself tools or execute those actions.
+
+### Owner-only disclosure boundary
+- Added a central disclosure policy requiring verified Bearer JWT, strict tenant match, and fresh server-verified owner Step-up for privileged owner disclosure surfaces.
+- Non-owner user chat requests that explicitly seek secrets or contain recognized credential/token/private-key patterns are denied with 403/HOLD and an append-only audit event. Audit details contain reason codes only; the attempted value is not recorded.
+- Non-owner JSON responses are passed through sensitive-value and sensitive-field redaction before return.
+- Owner audit-log retrieval now requires fresh Step-up and records a redacted rejection event on failure.
+- Protection roles remain unable to read, emit, or grant secret disclosure. TTS secret forwarding and public-log secret values are disabled by policy.
+- **Important limitation:** pattern-based DLP is defense-in-depth, not a proof that every arbitrary or unknown secret format is detectable. No TTS provider or external secret-vault integration is asserted as connected.
+
+### Integration status remains unchanged
+- TTS provider: UNAVAILABLE.
+- External OAuth/references: UNAVAILABLE pending verified adapters and end-to-end evidence.
+- Automatic publication: HOLD.
+- Live monetization activation and direct payouts: HOLD pending provider verification and owner approval.
+- No external integration is upgraded to PASS by policy metadata or unit tests alone.
