@@ -207,13 +207,14 @@ export default function App() {
 
         {tab === "overview" && (
           <View style={styles.panel}>
-            <OqVarentoChatPanel auth={auth} ready={stepUp} />}
+            <OqVarentoChatPanel auth={auth} ready={stepUp} />
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
                 <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
                 <Text style={styles.muted}>{employee.specialty}</Text>
-                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>\n                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · بانتظار ربط خادم</Text></Pressable>
+                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>
+                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · بانتظار ربط خادم</Text></Pressable>
               </View>
             ))}
             <Text style={styles.heading}>فرق الحماية المستقلة · 5 أدوار</Text>
