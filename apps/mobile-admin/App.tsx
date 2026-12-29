@@ -186,35 +186,37 @@ export default function App() {
           <View style={styles.drawer}>
             <View style={styles.drawerTop}>
               <Text style={styles.drawerTitle}>{translateShell(locale, "ownerPanel")}</Text>
-              <Pressable onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القائمة" onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
             </View>
-            <Text style={styles.drawerSection}>الحوكمة</Text>
-            {tabs.map((item) => (
-              <Pressable key={item.id} style={[styles.drawerItem, tab === item.id && styles.drawerItemActive]} onPress={() => { setTab(item.id); setDrawerOpen(false); }}>
-                <Text style={styles.drawerItemText}>{item.label}</Text>
+            <ScrollView style={styles.drawerScroll} contentContainerStyle={styles.drawerContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text style={styles.drawerSection}>الحوكمة</Text>
+              {tabs.map((item) => (
+                <Pressable key={item.id} accessibilityRole="button" style={[styles.drawerItem, tab === item.id && styles.drawerItemActive]} onPress={() => { setTab(item.id); setDrawerOpen(false); }}>
+                  <Text style={styles.drawerItemText}>{item.label}</Text>
+                </Pressable>
+              ))}
+              <Text style={styles.drawerSection}>الاستعادة الآمنة</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => Alert.alert("تأكيد الاستعادة", "سيطلب الخادم تحقق Step-up، وقد يرفض العملية إذا لم تتوفر نقطة استعادة موثقة.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackCeo, "POST") }])}>
+                <Text style={styles.drawerItemText}>استعادة المدير التنفيذي</Text>
               </Pressable>
-            ))}
-            <Text style={styles.drawerSection}>الاستعادة الآمنة</Text>
-            <Pressable style={styles.drawerItem} onPress={() => Alert.alert("تأكيد الاستعادة", "سيطلب الخادم تحقق Step-up، وقد يرفض العملية إذا لم تتوفر نقطة استعادة موثقة.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackCeo, "POST") }])}>
-              <Text style={styles.drawerItemText}>استعادة المدير التنفيذي</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => Alert.alert("تأكيد استعادة المنصة", "سيطلب الخادم تحقق Step-up، ولن تتم الاستعادة دون مصدر معتمد.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackPlatform, "POST") }])}>
-              <Text style={styles.drawerItemText}>استعادة المنصة</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => void runGovernanceAction(OWNER_API.safetyCheckpoint, "GET")}><Text style={styles.drawerItemText}>تحديث حالة نقطة الأمان</Text></Pressable>
-            <Text style={styles.muted}>{governanceStatus}</Text>
-            <Text style={styles.drawerSection}>مساحة العمل</Text>
-            <Pressable style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
-              <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>
-            </Pressable>
-            <Text style={styles.drawerSection}>{translateShell(locale, "appearance")}</Text>
-            <Pressable style={styles.drawerItem} onPress={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
-              <Text style={styles.drawerItemText}>داكن / فاتح · {theme === "dark" ? "داكن" : "فاتح"}</Text>
-            </Pressable>
-            <Text style={styles.drawerSection}>{translateShell(locale, "language")}</Text>
-            {UI_LANGUAGE_OPTIONS.map((item) => <Pressable key={item.code} style={[styles.drawerItem, localePreference === item.code && styles.languageItemActive]} onPress={() => changeLocale(item.code)}><Text style={styles.drawerItemText}>{item.nativeLabel}{localePreference === item.code ? " ✓" : ""}</Text></Pressable>)}
-            <Text style={styles.muted}>{translateShell(locale, direction === "rtl" ? "rtl" : "ltr")}</Text>
-            <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => Alert.alert("تأكيد استعادة المنصة", "سيطلب الخادم تحقق Step-up، ولن تتم الاستعادة دون مصدر معتمد.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackPlatform, "POST") }])}>
+                <Text style={styles.drawerItemText}>استعادة المنصة</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => void runGovernanceAction(OWNER_API.safetyCheckpoint, "GET")}><Text style={styles.drawerItemText}>تحديث حالة نقطة الأمان</Text></Pressable>
+              <Text style={styles.muted}>{governanceStatus}</Text>
+              <Text style={styles.drawerSection}>مساحة العمل</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
+                <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>
+              </Pressable>
+              <Text style={styles.drawerSection}>{translateShell(locale, "appearance")}</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+                <Text style={styles.drawerItemText}>داكن / فاتح · {theme === "dark" ? "داكن" : "فاتح"}</Text>
+              </Pressable>
+              <Text style={styles.drawerSection}>{translateShell(locale, "language")}</Text>
+              {UI_LANGUAGE_OPTIONS.map((item) => <Pressable key={item.code} accessibilityRole="button" style={[styles.drawerItem, localePreference === item.code && styles.languageItemActive]} onPress={() => changeLocale(item.code)}><Text style={styles.drawerItemText}>{item.nativeLabel}{localePreference === item.code ? " ✓" : ""}</Text></Pressable>)}
+              <Text style={styles.muted}>{translateShell(locale, direction === "rtl" ? "rtl" : "ltr")}</Text>
+              <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
+            </ScrollView>
           </View>
         </View>
       )}
@@ -332,7 +334,9 @@ const styles = StyleSheet.create({
   brand: { color: colors.gold, fontSize: 16, fontWeight: "900", flex: 1, textAlign: "center" },
   headerButton: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   headerButtonText: { color: colors.gold, fontSize: 20, fontWeight: "900" },
-  drawer: { width: "88%", maxWidth: 360, height: "100%", padding: 16, backgroundColor: colors.panel, borderRightWidth: 1, borderColor: colors.gold, zIndex: 2 },
+  drawer: { width: "88%", maxWidth: 360, height: "100%", maxHeight: "100%", padding: 16, backgroundColor: colors.panel, borderRightWidth: 1, borderColor: colors.gold, zIndex: 2, elevation: 24, overflow: "hidden" },
+  drawerScroll: { flex: 1, minHeight: 0 },
+  drawerContent: { paddingBottom: 18 },
   drawerSection: { color: colors.gold, fontWeight: "900", marginTop: 18, marginBottom: 5 },
   drawerItemActive: { borderColor: colors.gold, backgroundColor: "#211d12" },
   drawerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 7 },
