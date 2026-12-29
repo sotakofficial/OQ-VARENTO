@@ -34,6 +34,8 @@ async function mockAuditFetch(url){
 const testOwnerToken = 'ab'.repeat(32);
 const testUserToken = 'cd'.repeat(32);
 const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
+const testOwnerSessionId = 'owner-session-1';
+const testOwnerStepUpHash = createHash('sha256').update(testOwnerSessionId).digest('hex');
 function mockOwnerEnv() {
   return {
     AI: { async run() { return { choices: [{ message: { content: 'تم إنشاء رد اختباري محفوظ.' } }], usage: { prompt_tokens: 5, completion_tokens: 7, neurons: 12 } }; } },
@@ -45,8 +47,9 @@ function mockOwnerEnv() {
           async first() {
             if (sql.includes('FROM auth_sessions') && params[0] === testOwnerHash) return {
               id: 'owner-1', email: 'owner@example.test', display_name: 'Test Owner',
-              role: 'owner', tenant_id: 'oqv-stage-primary', expires_at: '2099-01-01T00:00:00.000Z',
+              role: 'owner', tenant_id: 'oqv-stage-primary', auth_session_id: testOwnerSessionId, expires_at: '2099-01-01T00:00:00.000Z',
             };
+            if (sql.includes('FROM owner_step_up_sessions') && params[0] === 'oqv-stage-primary' && params[1] === 'owner-1' && params[2] === testOwnerStepUpHash) return { expires_at: '2099-01-01T00:00:00.000Z' };
             if (sql.includes('FROM feature_flags')) return { enabled: 0, mode: 'disabled' };
             return null;
           },
