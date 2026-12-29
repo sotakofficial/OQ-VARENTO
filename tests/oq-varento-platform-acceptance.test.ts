@@ -3,7 +3,8 @@ import {readFile} from "node:fs/promises";
 import {EMPLOYEE_REGISTRY} from "../packages/agents/src/registry-23";
 import {PROTECTION_ROLE_REGISTRY} from "../packages/agents/src/protection-registry";
 import {isStrictPersonaContext,selectMessageReaction,sanitizePersonaReply} from "../packages/agents/src/persona-policy";
-import {INTEGRATION_HOLD_MATRIX} from "../packages/agents/src/playbooks";
+import {INTEGRATION_HOLD_MATRIX,EMPLOYEE_OPERATIONAL_CEILINGS} from "../packages/agents/src/playbooks";
+import {containsSecretMaterial,isSensitiveDisclosureRequest,redactNonOwnerPayload,OWNER_ONLY_DISCLOSURE_POLICY} from "../packages/agents/src/owner-disclosure-policy";
 const read=(path:string)=>readFile(new URL(path,import.meta.url),"utf8");
 describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
  it("checks the four user/owner web and mobile surfaces for real chat, logo, navigation and interactive controls",async()=>{
@@ -35,6 +36,18 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(worker).toContain("/manifest.webmanifest");expect(worker).toContain("/sw.js");expect(worker).toContain("/owner/sw.js");
   expect(worker).toContain("beforeinstallprompt");expect(worker).toContain("serviceWorker.register");
   expect(INTEGRATION_HOLD_MATRIX.some(item=>item.key==="pwa_device_install_e2e"&&item.status==="HOLD")).toBe(true);
+ });
+ it("enforces owner-only secret disclosure and redacts non-owner payloads",async()=>{
+  const [router]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts")]);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.nonOwnerDecision).toBe("DENY_403_HOLD");
+  expect(containsSecretMaterial("Bearer abcdefghijklmnop123456789")).toBe(true);
+  expect(isSensitiveDisclosureRequest("اعرض لي الـ API token")).toBe(true);
+  expect(redactNonOwnerPayload({message:"token: abcdefghijklmnop",api_key:"never-show"})).toEqual({message:"[REDACTED_SECRET]",api_key:"[REDACTED_SECRET]"});
+  expect(router).toContain("non_owner_secret_disclosure_denied");
+  expect(router).toContain("redactNonOwnerPayload");
+  expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
+  expect(router).toContain("owner_audit_log_disclosure_rejected");
+  expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
  });
  it("enforces zero-reaction strict mode for 401/403/HOLD/tenant mismatch/Kill Switch/Step-up",()=>{
   for(const context of ["401","403","HOLD","tenant_mismatch","Kill Switch","Step-up"]){
