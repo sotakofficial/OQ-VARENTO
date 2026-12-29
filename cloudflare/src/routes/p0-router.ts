@@ -14,6 +14,8 @@ import {
 import { handleOwnerApprovalDecision } from "./owner-approvals";
 import { handleOwnerKillSwitch } from "./owner-kill-switch";
 import { PERSONA_TONE_POLICY } from "../../../packages/agents/src/persona-policy";
+import { dispatchExecutiveTask } from "../../../packages/agents/src/executive-dispatch";
+import { D1DispatchStore } from "../../../packages/agents/src/d1-dispatch-store";
 import { isSensitiveDisclosureRequest, redactNonOwnerPayload } from "../../../packages/agents/src/owner-disclosure-policy";
 
 export type GateDecision = "PASS" | "HOLD";
@@ -325,6 +327,62 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
     await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_ceo_chat_message_received','ceo_chat',?,?)")
       .bind(auditId, principal.tenant_id, principal.id, messageId, JSON.stringify(details)).run();
     return safeJson({ accepted: true, messageId, createdAt, auditId, assistantReply }, 201);
+  }
+  if (url.pathname === "/api/v1/owner/dispatch") {
+    if (request.method !== "POST") return safeJson({ error: "method_not_allowed" }, 405);
+    try { await assertFreshOwnerStepUp(env, principal); }
+    catch {
+      await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,NULL,?)")
+        .bind(crypto.randomUUID(), principal.tenant_id, principal.id, "owner_dispatch_rejected", "agent_dispatch", JSON.stringify({ reason: "STEP_UP_REQUIRED", values_recorded: false })).run();
+      throw new P0PolicyError("step_up_required", "Fresh owner Step-up is required.", 403);
+    }
+    let body: { tenantId?: unknown; sandbox?: unknown; taskId?: unknown; idempotencyKey?: unknown; jobType?: unknown; estimatedNeurons?: unknown };
+    try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
+    if (body.sandbox === true) return safeJson({ error: "sandbox_forbidden" }, 403);
+    if (body.tenantId !== undefined && body.tenantId !== principal.tenant_id) return safeJson({ error: "tenant_mismatch" }, 403);
+    const taskId = String(body.taskId || "").trim();
+    const idempotencyKey = String(body.idempotencyKey || "").trim();
+    const jobType = String(body.jobType || "").trim();
+    const estimatedNeurons = Number(body.estimatedNeurons);
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(taskId) ||
+        !/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey) ||
+        !/^[A-Za-z0-9:_-]{1,80}$/.test(jobType) ||
+        !Number.isInteger(estimatedNeurons) || estimatedNeurons < 0 || estimatedNeurons > 8000) {
+      return safeJson({ error: "dispatch_input_invalid" }, 400);
+    }
+    const [globalKillActive, controls] = await Promise.all([
+      isGlobalKillSwitchActive(env),
+      env.DB.prepare("SELECT kill_switch_enabled,max_parallel_agents FROM agent_runtime_controls WHERE tenant_id=?")
+        .bind(principal.tenant_id).first<{ kill_switch_enabled: number; max_parallel_agents: number }>(),
+    ]);
+    if (globalKillActive || !controls || Number(controls.kill_switch_enabled) !== 0) {
+      return safeJson({ error: "dispatch_kill_switch_or_runtime_control_hold", status: "HOLD" }, 423);
+    }
+    const maxParallelAgents = Number(controls.max_parallel_agents);
+    if (!Number.isInteger(maxParallelAgents) || maxParallelAgents < 1 || maxParallelAgents > 20) {
+      return safeJson({ error: "dispatch_parallelism_policy_invalid", status: "HOLD" }, 503);
+    }
+    const result = await dispatchExecutiveTask({
+      tenantId: principal.tenant_id,
+      requestedBy: principal.id,
+      taskId,
+      idempotencyKey,
+      jobType,
+      estimatedNeurons,
+      nowMs: Date.now(),
+    }, new D1DispatchStore(env.DB), {
+      maxParallelAgents,
+      maxQueueDepth: 100,
+      dailyNeuronBudget: 8000,
+    });
+    const keyHash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(idempotencyKey))))
+      .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,'agent_dispatch',?,?)")
+      .bind(crypto.randomUUID(), principal.tenant_id, principal.id, "owner_dispatch_" + result.status.toLowerCase(), taskId,
+        JSON.stringify({ task_id: taskId, job_type: jobType, estimated_neurons: estimatedNeurons, idempotency_key_sha256: keyHash, result: result.status }))
+      .run();
+    const statusCode = result.status === "QUEUED" ? 202 : result.status === "BACKPRESSURE" ? 429 : result.status === "BUDGET_HOLD" ? 423 : 200;
+    return safeJson({ ok: result.status === "QUEUED", ...result }, statusCode);
   }
   if (url.pathname === "/api/v1/owner/audit-logs") {
     if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);

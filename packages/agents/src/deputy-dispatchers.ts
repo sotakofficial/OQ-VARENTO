@@ -16,5 +16,5 @@ export function chooseDeputy(department:EmployeeDepartment,idempotencyKey:string
 /** Pure deterministic routing; no request/session state is retained by the CEO or deputies. */
 export async function dispatchThroughDeputy(input:ExecutiveDispatchInput&{department:EmployeeDepartment},store:DispatchStore):Promise<DispatchResult>{
  const employeeCode=chooseDeputy(input.department,input.idempotencyKey);
- return dispatchExecutiveTask({...input,payload:{delegateEmployeeCode:employeeCode,task:input.payload}},store);
+ return dispatchExecutiveTask({...input,delegateEmployeeCode:employeeCode},store);
 }

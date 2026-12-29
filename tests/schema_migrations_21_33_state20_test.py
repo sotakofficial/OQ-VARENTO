@@ -9,6 +9,7 @@ from pathlib import Path
 import json
 import sqlite3
 import unittest
+import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -269,6 +270,11 @@ class State20MigrationDryRunTests(unittest.TestCase):
         self.assertIn("trg_employee_memory_record_scope_insert", names)
         self.assertIn("trg_employee_memory_record_scope_update", names)
         self.assertEqual(sum(n.startswith("trg_employee_memory_record_scope_") for n in names), 2)
+
+
+class Migration34DispatchStoreTests(unittest.TestCase):
+    def test_migration_34_dispatch_store_acceptance(self):
+        runpy.run_path(str(ROOT / "tests" / "schema_migration_0034_test.py"))
 
 
 if __name__ == "__main__":

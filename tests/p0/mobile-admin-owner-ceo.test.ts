@@ -29,7 +29,9 @@ function fakeEnv(role = "owner", withStepUp = false) {
           if (sql.includes("FROM auth_trust_policies")) return { issuer: "oq-owner-auth", audience: "oq-owner-apps", allowed_algorithms_json: '["HS256"]', max_token_age_seconds: 900, clock_skew_seconds: 60, enabled: 1 } as T;
           if (sql.includes("FROM owner_step_up_sessions")) return (withStepUp ? { expires_at: future } : null) as T | null;
           if (sql.includes("FROM global_kill_state")) return { active: 0 } as T;
-          if (sql.includes("FROM agent_runtime_controls")) return { tenant_id: tenantId, kill_switch_enabled: 0 } as T;
+          if (sql.includes("FROM agent_runtime_controls")) return { tenant_id: tenantId, kill_switch_enabled: 0, max_parallel_agents: 3 } as T;
+          if (sql.includes("FROM tasks WHERE id=? AND tenant_id=?")) return { id: "task-a" } as T;
+          if (sql.includes("FROM agent_jobs WHERE tenant_id=? AND task_id=?")) return null as T | null;
           if (sql.includes("FROM system_settings")) return { value_json: JSON.stringify({ mode: "free-only", paid_services_allowed: false, automatic_upgrades_allowed: false }) } as T;
           return null;
         },
@@ -86,6 +88,35 @@ describe("mobile-admin Owner AI CEO security", () => {
     expect(response?.status).toBe(403);
     expect(calls.some((call) => call.sql.includes("owner_role_access_rejected"))).toBe(true);
     expect(calls.some((call) => call.params.some((value) => typeof value === "string" && value.includes('"actor_role":"agent"')))).toBe(true);
+  });
+
+  it("queues a task using tenant and actor taken from the verified JWT principal", async () => {
+    const { response, calls } = await ownerRequest("/api/v1/owner/dispatch", "POST", {
+      taskId: "task-a", idempotencyKey: "request:123456789012", jobType: "research", estimatedNeurons: 10,
+    }, "owner", true);
+    expect(response?.status).toBe(202);
+    const payload = await response?.json() as { status: string; tenantId: string; taskId: string };
+    expect(payload).toMatchObject({ status: "QUEUED", tenantId, taskId: "task-a" });
+    const insert = calls.find((call) => call.sql.includes("INSERT INTO agent_jobs"));
+    expect(insert?.params).toContain(tenantId);
+    expect(insert?.params).toContain(userId);
+  });
+
+  it("rejects a tenant override on the D1 dispatch endpoint and keeps JWT tenant authoritative", async () => {
+    const { response, calls } = await ownerRequest("/api/v1/owner/dispatch", "POST", {
+      tenantId: "tenant-b", taskId: "task-a", idempotencyKey: "request:123456789012", jobType: "research", estimatedNeurons: 10,
+    }, "owner", true);
+    expect(response?.status).toBe(403);
+    expect((await response?.json()) as { error: string }).toMatchObject({ error: "tenant_mismatch" });
+    expect(calls.some((call) => call.sql.includes("INSERT INTO agent_jobs"))).toBe(false);
+  });
+
+  it("rejects D1 dispatch without fresh owner Step-up before touching the queue", async () => {
+    const { response, calls } = await ownerRequest("/api/v1/owner/dispatch", "POST", {
+      taskId: "task-a", idempotencyKey: "request:123456789012", jobType: "research", estimatedNeurons: 10,
+    }, "owner", false);
+    expect(response?.status).toBe(403);
+    expect(calls.some((call) => call.sql.includes("INSERT INTO agent_jobs"))).toBe(false);
   });
 
   it("rejects cross-tenant CEO chat payloads after authentication", async () => {

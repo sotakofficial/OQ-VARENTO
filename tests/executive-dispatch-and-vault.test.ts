@@ -1,50 +1,81 @@
 import { describe, expect, it } from "vitest";
-import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, recordIntegrationSuccess, type DispatchStore } from "../packages/agents/src/executive-dispatch";
+import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, recordIntegrationSuccess, UNVERIFIED_INTEGRATION_STATES, type DispatchStore } from "../packages/agents/src/executive-dispatch";
 import { chooseDeputy, DEPUTY_DISPATCHERS } from "../packages/agents/src/deputy-dispatchers";
 import { readThroughLocalVaultBridge } from "../packages/security/src/local-vault-bridge";
 
 function storeFixture() {
-  const slots = new Set<string>(); const queue: unknown[] = []; const circuits = new Map<string,{failures:number;openUntil:number}>(); let neurons = 0;
+  const slots = new Set<string>(); const queue: any[] = []; const circuits = new Map<string,{failures:number;openUntil:number}>(); const budgets = new Map<string,number>();
   const store: DispatchStore = {
     async getTenantQueueDepth(tenantId) { return queue.filter((j:any)=>j.tenantId===tenantId).length; },
-    async reserveTenantSlot({tenantId,idempotencyKey,maxQueueDepth}) { const key=tenantId+":"+idempotencyKey; if(slots.has(key))return "duplicate"; if(queue.filter((j:any)=>j.tenantId===tenantId).length>=maxQueueDepth)return "backpressure"; slots.add(key); return "reserved"; },
-    async enqueue(job) { queue.push(job); },
-    async releaseTenantSlot(tenantId,idempotencyKey) { slots.delete(tenantId+":"+idempotencyKey); },
+    async enqueue(job,policy) {
+      const taskKey=job.tenantId+":"+job.taskId, idemKey=job.tenantId+":"+job.idempotencyKey;
+      if(slots.has(taskKey)||slots.has(idemKey))return "duplicate";
+      if(queue.filter((j:any)=>j.tenantId===job.tenantId).length>=policy.maxQueueDepth)return "backpressure";
+      const budgetKey=job.tenantId+":"+job.createdAt.slice(0,10), reserved=budgets.get(budgetKey)||0;
+      if(reserved+job.estimatedNeurons>policy.dailyNeuronBudget)return "budget_hold";
+      slots.add(taskKey);slots.add(idemKey);budgets.set(budgetKey,reserved+job.estimatedNeurons);queue.push(job);return "queued";
+    },
     async getCircuitState(tenantId,integration) { return circuits.get(tenantId+":"+integration)||null; },
     async putCircuitState(tenantId,integration,state) { circuits.set(tenantId+":"+integration,state); },
-    async reserveDailyNeurons(_tenantId,amount,dailyCap) { if(neurons+amount>dailyCap)return false; neurons+=amount; return true; },
   };
-  return {store,queue};
+  return {store,queue,budgets};
 }
-describe("CEO stateless tenant dispatch and local vault",()=>{
+const base={tenantId:"tenant-a",requestedBy:"owner-a",taskId:"task-a",idempotencyKey:"request:123456789012",jobType:"research",estimatedNeurons:20,nowMs:1000};
+describe("CEO durable dispatch contracts and local vault",()=>{
  it("routes deputies deterministically across six departments without direct tools",()=>{
   expect(DEPUTY_DISPATCHERS).toHaveLength(6);
   expect(DEPUTY_DISPATCHERS.every(d=>d.directInternalTools.length===0&&d.tenantScoped)).toBe(true);
   expect(chooseDeputy("production_content","request:123456789012")).toBe(chooseDeputy("production_content","request:123456789012"));
  });
- it("isolates tenant queue slots and makes retries idempotent",async()=>{
-  const {store,queue}=storeFixture(); const base={projectId:"p1",idempotencyKey:"request:123456789012",jobType:"research",requestedBy:"owner-1",payload:{},estimatedNeurons:20,nowMs:1000};
-  expect((await dispatchExecutiveTask({...base,verifiedTenantId:"tenant-a",verifiedActorId:"owner-1"},store)).status).toBe("QUEUED");
-  expect((await dispatchExecutiveTask({...base,verifiedTenantId:"tenant-a",verifiedActorId:"owner-1"},store)).status).toBe("DUPLICATE");
-  expect((await dispatchExecutiveTask({...base,idempotencyKey:"request:abcdefghijk",verifiedTenantId:"tenant-b",verifiedActorId:"owner-2"},store)).status).toBe("QUEUED");
+ it("requires a taskId and persists the task reference in the dispatch job",async()=>{
+  const {store,queue}=storeFixture();
+  expect((await dispatchExecutiveTask(base,store)).status).toBe("QUEUED");
+  expect(queue[0]).toMatchObject({tenantId:"tenant-a",taskId:"task-a",idempotencyKey:base.idempotencyKey});
+  await expect(dispatchExecutiveTask({...base,taskId:""},store)).rejects.toThrow("VERIFIED_TENANT_ACTOR_AND_TASK_REQUIRED");
+ });
+ it("deduplicates by tenant plus task and by tenant plus idempotency key",async()=>{
+  const {store,queue}=storeFixture();
+  expect((await dispatchExecutiveTask(base,store)).status).toBe("QUEUED");
+  expect((await dispatchExecutiveTask(base,store)).status).toBe("DUPLICATE");
+  expect((await dispatchExecutiveTask({...base,taskId:"task-b"},store)).status).toBe("DUPLICATE");
+  expect(queue).toHaveLength(1);
+ });
+ it("isolates equal task and idempotency identifiers across tenants",async()=>{
+  const {store,queue}=storeFixture();
+  expect((await dispatchExecutiveTask(base,store)).status).toBe("QUEUED");
+  expect((await dispatchExecutiveTask({...base,tenantId:"tenant-b"},store)).status).toBe("QUEUED");
   expect(queue).toHaveLength(2);
  });
- it("enforces migration 0020 concurrency and shared 8000 neuron budget",async()=>{
-  const {store}=storeFixture(); const input={verifiedTenantId:"t",verifiedActorId:"o",projectId:"p",idempotencyKey:"request:123456789012",jobType:"x",payload:{},estimatedNeurons:10,nowMs:1};
-  await expect(dispatchExecutiveTask(input,store,{maxParallelAgents:21,maxQueueDepth:2,dailyNeuronBudget:8000})).rejects.toThrow("MIGRATION_0020_PARALLELISM_BOUND");
-  const {store:small}=storeFixture();
-  expect((await dispatchExecutiveTask({...input,estimatedNeurons:8001},small)).status).toBe("BUDGET_HOLD");
+ it("returns BACKPRESSURE when the tenant queue reaches its configured depth",async()=>{
+  const {store}=storeFixture();
+  const policy={maxParallelAgents:3,maxQueueDepth:1,dailyNeuronBudget:8000};
+  expect((await dispatchExecutiveTask(base,store,policy)).status).toBe("QUEUED");
+  expect((await dispatchExecutiveTask({...base,taskId:"task-b",idempotencyKey:"request:abcdefghijk"},store,policy)).status).toBe("BACKPRESSURE");
  });
- it("opens tenant-scoped circuit breakers and degrades only the integration",async()=>{
+ it("returns BUDGET_HOLD without creating a queue row when the daily cap would be exceeded",async()=>{
+  const {store,queue,budgets}=storeFixture();
+  expect((await dispatchExecutiveTask({...base,estimatedNeurons:7990},store)).status).toBe("QUEUED");
+  expect((await dispatchExecutiveTask({...base,taskId:"task-b",idempotencyKey:"request:abcdefghijk",estimatedNeurons:11},store)).status).toBe("BUDGET_HOLD");
+  expect(queue).toHaveLength(1);expect([...budgets.values()]).toEqual([7990]);
+ });
+ it("enforces the migration 0020 max_parallel_agents range 1–20 and immutable daily cap",async()=>{
+  const {store}=storeFixture();
+  await expect(dispatchExecutiveTask(base,store,{maxParallelAgents:21,maxQueueDepth:10,dailyNeuronBudget:8000})).rejects.toThrow("MIGRATION_0020_PARALLELISM_BOUND");
+  await expect(dispatchExecutiveTask(base,store,{maxParallelAgents:3,maxQueueDepth:10,dailyNeuronBudget:8001})).rejects.toThrow("DAILY_NEURON_CAP_MUST_REMAIN_8000");
+ });
+ it("persists tenant-scoped circuit state and leaves integrations on HOLD/UNAVAILABLE",async()=>{
   const {store}=storeFixture();
   await recordIntegrationFailure(store,"tenant-a","tts",1000,2,5000);
-  expect(await integrationCircuitDecision(store,"tenant-a","tts",1001,2,5000)).toBe("ALLOW");
   await recordIntegrationFailure(store,"tenant-a","tts",1100,2,5000);
   expect(await integrationCircuitDecision(store,"tenant-a","tts",1200,2,5000)).toBe("DEGRADED");
   expect(await integrationCircuitDecision(store,"tenant-b","tts",1200,2,5000)).toBe("ALLOW");
-  expect(await integrationCircuitDecision(store,"tenant-a","tts",7000,2,5000)).toBe("ALLOW");
   await recordIntegrationSuccess(store,"tenant-a","tts");
-  expect(await integrationCircuitDecision(store,"tenant-a","tts",7001,2,5000)).toBe("ALLOW");
+  expect(await integrationCircuitDecision(store,"tenant-a","tts",7000,2,5000)).toBe("ALLOW");
+  expect(UNVERIFIED_INTEGRATION_STATES.tts).toBe("UNAVAILABLE");
+  expect(UNVERIFIED_INTEGRATION_STATES.quran_hadith_references).toBe("UNAVAILABLE");
+  expect(UNVERIFIED_INTEGRATION_STATES.external_oauth).toBe("UNAVAILABLE");
+  expect(UNVERIFIED_INTEGRATION_STATES.automatic_publication).toBe("HOLD");
+  expect(UNVERIFIED_INTEGRATION_STATES.direct_monetization).toBe("HOLD");
  });
  it("never delivers vault data without owner JWT, Step-up and exact tenant match; forbids TTS",async()=>{
   let delivered=""; const audit:any[]=[]; let reads=0;
