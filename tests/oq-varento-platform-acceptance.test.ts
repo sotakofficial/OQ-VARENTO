@@ -17,7 +17,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(userWeb).toContain("oq-v3-logo");expect(userWeb).toContain("oq-v3-drawer-layer");
   expect(ownerWeb).toContain("oq-v3-owner-logo");expect(ownerWeb).toContain("oq-v3-owner-drawer-layer");
   expect(ownerWeb.match(/document\.createElement\('button'\)/g)?.length??0).toBeGreaterThan(5);
-  expect(userChat).toContain("auth.sendPersonalAssistantMessage");expect(ownerChat).toContain("auth.sendPersonalAssistantMessage");
+  expect(userChat).toContain("auth.sendPersonalAssistantMessage");expect(ownerChat).toContain("auth.request");expect(ownerChat).toContain("OWNER_API.ceoChat");
  });
  it("checks the 23-agent roster, independent protection roles and no automatic protection grants",()=>{
   expect(EMPLOYEE_REGISTRY).toHaveLength(23);expect(new Set(EMPLOYEE_REGISTRY.map(agent=>agent.code)).size).toBe(23);
