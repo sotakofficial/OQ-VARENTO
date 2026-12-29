@@ -12,7 +12,7 @@ A CI pass validates only the checks that ran. Skipped smoke tests are not deploy
 
 ## Employee matrix — EMP-001 through EMP-023
 
-The existing 23-person registry remains authoritative and unchanged. No employee is upgraded to live by this UI. All 23 employees require owner approval; their tool grants remain deny-by-default except the explicitly listed EMP-023 security capabilities.
+The 23-person registry remains authoritative. All 23 employees have open preparatory work on demand across research, analysis, marketing, sales preparation, channels, partnerships, and offer preparation, inside or outside the project. This is not a grant of external account access or external execution. Routine work does not require owner approval. Employees have no direct internal-system tools and must route internal project work through the executive AI CEO.
 
 | ID | Existing role | Status presented in owner UI | Operational boundary |
 |---|---|---|---|
@@ -38,9 +38,9 @@ The existing 23-person registry remains authoritative and unchanged. No employee
 | EMP-020 | Operations Specialist | HITL · Sandbox | Operational plans only |
 | EMP-021 | Research Specialist | HITL · Sandbox | Cross-domain research drafts only |
 | EMP-022 | Trend Intelligence Specialist | HITL · Sandbox | Trend intelligence needs verified fresh sources |
-| EMP-023 | Autonomous Security and Vulnerability Patcher | قيد الربط · Staging | Existing allowlist remains limited to security evidence read, approved security tests, patch preparation, and kill-switch recommendation; cannot approve, merge, deploy, or read secrets |
+| EMP-023 | Autonomous Security and Vulnerability Patcher | قيد الربط · Staging | No direct tools; CEO-mediated preparation only; cannot approve, merge, deploy, or read secrets |
 
-**Count:** 13 SANDBOX_MOCK → HITL/Sandbox; 4 BETA_STAGING → قيد الربط; 6 LOCKED → HOLD. No employee is marked مفعّل because no live employee runtime acceptance evidence is established by this PR.
+**Count:** 19 SANDBOX_MOCK and 4 BETA_STAGING. Registry availability does not mean 23 production runtimes are live; external tools remain deny-by-default and unverified integrations remain HOLD.
 
 ## Independent protection roles
 
@@ -156,3 +156,20 @@ This section is additive to the preceding matrix; it does not claim that externa
 
 ### Clarification — approval scope is high-impact only
 The earlier employee matrix's generic owner-approval wording is superseded for preparatory work. In the registry, all 23 employees now have requiresOwnerApproval=false for routine preparation and carry an explicit ownerApprovalRequiredFor list limited to direct financial action, production publication, and legally binding contracts. The owner remains the final approver for those three classes; drafts, analysis, planning, experiment design, channel preparation, and proposals do not wait for those approvals.
+
+
+## Executive authority and operating capacity (additive update)
+
+- The executive AI CEO is the sole operational executor authorized by this policy to develop the project architecture and coordinate internal project access. All 23 employees are CEO-mediated and receive no direct internal-system tool grants or credentials.
+- The owner remains the final approval authority for exactly these high-impact actions: direct financial action, production publication/deployment, and legally binding contracts. Preparatory research, analysis, drafts, marketing/sales preparation, channel planning, partnership research, and offer preparation do not need routine owner approval.
+- The 23 employees may prepare work across project and non-project domains on demand. External account actions, purchases, payouts, messages, channel publication, and binding commitments remain unavailable unless a verified connector and its approval gates are implemented.
+- Database parallelism remains constrained by migration 0020 to 1–20. Changing that limit requires a separate migration; this PR does not alter migrations.
+- The shared testing AI budget remains capped at **8,000 neurons/day**. It is a shared resource/cost guard, not an employee task quota. No unbounded AI spend is enabled.
+
+## Owner-only disclosure and DLP limits
+
+- Non-owner disclosure attempts are denied with 403/HOLD and an append-only audit event that records the decision/reason only, not the secret value. Owner routes continue to require the verified owner identity, strict tenant scope, and fresh Step-up before privileged access.
+- Detection now checks known secret patterns in normal text, normalized/fragmented text, and candidate Base64-decoded text. Non-owner output containing a detected encoded secret is replaced with a generic redaction marker. User chat modalities remain text-only; no TTS secret-forwarding path is enabled.
+- **No regex, Base64 decoder, or output sanitizer can provide an absolute guarantee against every unknown secret, arbitrary encoding, steganographic payload, or semantic inference.** The defensible guarantee is architectural: secret values must not be injected into non-owner prompts, logs, employee context, or TTS/provider payloads in the first place. Any future secret-bearing source or TTS integration remains HOLD until source-level access control, taint/data-classification enforcement, egress controls, and adversarial acceptance tests are in place.
+- TTS, Quran/Hadith reference providers, OAuth integrations, automated production publishing/deployment, and direct monetization remain **HOLD/UNAVAILABLE** until provider wiring and end-to-end evidence exist.
+- The previously cited CI Run #52438312507 is **FAILURE**: Vitest Step 10 succeeded, but the isolated core-api bootstrap failed to compile `cloudflare/worker-staging.js:1171`; consequently Worker Runtime Step 22 was **SKIPPED**. The malformed error response was corrected in this PR. A subsequent run on the final HEAD is required before declaring CI PASS.
