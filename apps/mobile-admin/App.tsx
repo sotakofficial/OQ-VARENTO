@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Image } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
+import { UI_LANGUAGE_OPTIONS, resolveUiLocale, resolveLocaleDirection, translateShell, type UiLocalePreference } from "../../packages/agents/src/locale-policy";
 import { OWNER_API, type OwnerP0GateStatus, type OwnerAuditLog } from "../../packages/sdk/src/api-contracts";
 import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
 import { PROTECTION_ROLE_REGISTRY } from "../../packages/agents/src/protection-registry";
@@ -14,7 +15,6 @@ class SecureMobileStore implements MobileKeyValueStore {
 }
 
 I18nManager.allowRTL(true);
-I18nManager.forceRTL(true);
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
 const ownerTransport = async (request: any) => {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_API_BASE_URL is not configured; owner API remains locked.");
@@ -41,7 +41,11 @@ export default function App() {
   const [tab, setTab] = useState<AdminTab>("overview");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [direction, setDirection] = useState<"rtl" | "ltr">("rtl");
+  const [localePreference, setLocalePreference] = useState<UiLocalePreference>("auto");
+  const locale = resolveUiLocale(localePreference, Intl.DateTimeFormat().resolvedOptions().locale);
+  const direction = resolveLocaleDirection(locale);
+  useEffect(() => { let active = true; SecureStore.getItemAsync("oq:owner:locale").then((saved) => { if (!active) return; const valid = saved === "auto" || UI_LANGUAGE_OPTIONS.some((item) => item.code === saved); setLocalePreference(valid ? saved as UiLocalePreference : "auto"); }).catch(() => { if (active) setLocalePreference("auto"); }); return () => { active = false; }; }, []);
+  const changeLocale = (next: UiLocalePreference) => { setLocalePreference(next); void SecureStore.setItemAsync("oq:owner:locale", next).catch(() => {}); };
   const [approvals, setApprovals] = useState(initialApprovals);
   const [twoFactor, setTwoFactor] = useState("");
   const [email, setEmail] = useState("");
@@ -159,11 +163,11 @@ export default function App() {
   }
 
   const tabs: { id: AdminTab; label: string }[] = [
-    { id: "overview", label: "نظرة عامة" },
-    { id: "agents", label: "الموظفون / الوكلاء" },
-    { id: "approvals", label: "موافقات HITL (" + pendingCount + ")" },
-    { id: "killswitch", label: "Kill Switch · Gate 5" },
-    { id: "audit", label: "سجل التدقيق" }
+    { id: "overview", label: translateShell(locale, "overview") },
+    { id: "agents", label: translateShell(locale, "agents") },
+    { id: "approvals", label: translateShell(locale, "approvals") + " (" + pendingCount + ")" },
+    { id: "killswitch", label: translateShell(locale, "killSwitch") },
+    { id: "audit", label: translateShell(locale, "audit") }
   ];
 
   return (
@@ -171,9 +175,9 @@ export default function App() {
       <StatusBar barStyle={theme === "dark" ? "light-content" : "dark-content"} backgroundColor={theme === "dark" ? colors.bg : "#F3F5F9"} />
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen((open) => !open)} style={styles.logoButton}>
-          <Text style={styles.logoText}>V</Text>
+          <Image source={require("./assets/icon.png")} style={styles.logoImage} resizeMode="contain" />
         </Pressable>
-        <Text numberOfLines={1} style={styles.brand}>تطبيق لوحة التحكم</Text>
+        <Text numberOfLines={1} style={styles.brand}>{translateShell(locale, "ownerPanel")}</Text>
       </View>
 
       {drawerOpen && (
@@ -181,7 +185,7 @@ export default function App() {
           <Pressable accessibilityRole="button" accessibilityLabel="إغلاق الستارة" style={styles.drawerBackdrop} onPress={() => setDrawerOpen(false)} />
           <View style={styles.drawer}>
             <View style={styles.drawerTop}>
-              <Text style={styles.drawerTitle}>لوحة التحكم</Text>
+              <Text style={styles.drawerTitle}>{translateShell(locale, "ownerPanel")}</Text>
               <Pressable onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
             </View>
             <Text style={styles.drawerSection}>الحوكمة</Text>
@@ -203,13 +207,13 @@ export default function App() {
             <Pressable style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
               <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>
             </Pressable>
-            <Text style={styles.drawerSection}>العرض</Text>
+            <Text style={styles.drawerSection}>{translateShell(locale, "appearance")}</Text>
             <Pressable style={styles.drawerItem} onPress={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
               <Text style={styles.drawerItemText}>داكن / فاتح · {theme === "dark" ? "داكن" : "فاتح"}</Text>
             </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => setDirection((value) => value === "rtl" ? "ltr" : "rtl")}>
-              <Text style={styles.drawerItemText}>RTL / LTR · {direction.toUpperCase()}</Text>
-            </Pressable>
+            <Text style={styles.drawerSection}>{translateShell(locale, "language")}</Text>
+            {UI_LANGUAGE_OPTIONS.map((item) => <Pressable key={item.code} style={[styles.drawerItem, localePreference === item.code && styles.languageItemActive]} onPress={() => changeLocale(item.code)}><Text style={styles.drawerItemText}>{item.nativeLabel}{localePreference === item.code ? " ✓" : ""}</Text></Pressable>)}
+            <Text style={styles.muted}>{translateShell(locale, direction === "rtl" ? "rtl" : "ltr")}</Text>
             <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
           </View>
         </View>
@@ -321,7 +325,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg, direction: "rtl" },
   header: { minHeight: 54, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", borderBottomColor: colors.line, borderBottomWidth: 1, gap: 12 },
   logoButton: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#111622", borderWidth: 1, borderColor: colors.gold },
-  logoText: { color: colors.gold, fontSize: 27, fontWeight: "900" },
+  logoImage: { width: 34, height: 34 },
+  languageItemActive: { borderColor: colors.gold, backgroundColor: "#241D0B" },
   drawerLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, justifyContent: "flex-start" },
   drawerBackdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.62)" },
   brand: { color: colors.gold, fontSize: 16, fontWeight: "900", flex: 1, textAlign: "center" },

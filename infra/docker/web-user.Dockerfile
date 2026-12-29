@@ -7,6 +7,7 @@ WORKDIR /app
 COPY apps/mobile-user/ ./apps/mobile-user/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/agents/ ./packages/agents/
+RUN test -s /app/apps/mobile-user/assets/icon.png && test -s /app/apps/mobile-user/assets/adaptive-icon.png
 WORKDIR /app/apps/mobile-user
 RUN npx expo export --platform web --output-dir /out
 FROM nginx:1.27-alpine

@@ -14,7 +14,8 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('accessibilityLabel="فتح الستارة"');
     expect(app).toContain('Canvas · مساحة العمل');
     expect(app).toContain('داكن / فاتح');
-    expect(app).toContain('RTL / LTR');
+    expect(app).toContain('UI_LANGUAGE_OPTIONS.map');
+    expect(app).toContain('resolveLocaleDirection(locale)');
     expect(app).toContain('إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم');
     expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
     expect(app).toContain('allowSandbox: false');
@@ -30,10 +31,10 @@ describe("OQ VARENTO v3 surface boundaries", () => {
 
   it("keeps the mobile owner surface separate and its four governance destinations inside the drawer", async () => {
     const app = await read("../apps/mobile-admin/App.tsx");
-    expect(app).toContain('تطبيق لوحة التحكم');
-    expect(app).toContain('موافقات HITL');
-    expect(app).toContain('Kill Switch · Gate 5');
-    expect(app).toContain('سجل التدقيق');
+    expect(app).toContain('translateShell(locale, "ownerPanel")');
+    expect(app).toContain('translateShell(locale, "approvals")');
+    expect(app).toContain('translateShell(locale, "killSwitch")');
+    expect(app).toContain('translateShell(locale, "audit")');
     expect(app).toContain('await auth.verifyStepUp');
     expect(app).toContain('/api/v1/owner/kill-switch');
     expect(app).toContain('OWNER_API.auditLogs');
@@ -51,7 +52,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('استعادة المدير التنفيذي');
     expect(app).toContain('استعادة المنصة');
     expect(app).toContain('تحديث حالة نقطة الأمان');
-    expect(app).toContain('الموظفون / الوكلاء');
+    expect(app).toContain('translateShell(locale, "agents")');
     expect(app).toContain('disabled');
     expect(app).toContain('employee.specialty');
     expect(app).toContain('HITL · Sandbox فقط');
