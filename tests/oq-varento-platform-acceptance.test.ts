@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {readFile} from "node:fs/promises";
 import {EMPLOYEE_REGISTRY} from "../packages/agents/src/registry-23";
-import {PROTECTION_ROLE_REGISTRY} from "../packages/agents/src/protection-registry";
+import {PROTECTION_ROLE_REGISTRY,PROTECTION_ROLE_DISCLOSURE_POLICY} from "../packages/agents/src/protection-registry";
 import {isStrictPersonaContext,selectMessageReaction,sanitizePersonaReply} from "../packages/agents/src/persona-policy";
 import {INTEGRATION_HOLD_MATRIX,EMPLOYEE_OPERATIONAL_CEILINGS} from "../packages/agents/src/playbooks";
 import {containsSecretMaterial,isSensitiveDisclosureRequest,redactNonOwnerPayload,OWNER_ONLY_DISCLOSURE_POLICY} from "../packages/agents/src/owner-disclosure-policy";
@@ -23,6 +23,8 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
  it("checks the 23-agent roster, independent protection roles and no automatic protection grants",()=>{
   expect(EMPLOYEE_REGISTRY).toHaveLength(23);expect(new Set(EMPLOYEE_REGISTRY.map(agent=>agent.code)).size).toBe(23);
   expect(PROTECTION_ROLE_REGISTRY).toHaveLength(5);expect(PROTECTION_ROLE_REGISTRY.every(role=>role.allowedTools.length===0)).toBe(true);
+  expect(PROTECTION_ROLE_DISCLOSURE_POLICY.protectionRolesCanReadSecretValues).toBe(false);
+  expect(PROTECTION_ROLE_DISCLOSURE_POLICY.protectionRolesCanEmitSecretValues).toBe(false);
  });
  it("checks Bearer, tenant, Gate 5 and append-only owner governance boundaries",async()=>{
   const [router,contracts]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts"),read("../packages/sdk/src/api-contracts.ts")]);
