@@ -1,5 +1,6 @@
 export * from "../owner-disclosure-policy";
 export * from "../operational-ceilings";
+export * from "../executive-authority";
 export * from "./types";
 export * from "./enterprise-strategy";
 export * from "./workforce-enablement";
