@@ -18,7 +18,7 @@ export const CONTENT_GROWTH_BLUEPRINT: AgentBlueprint = Object.freeze({
   {id:"q5_sandbox_diff",check:"مقارنة نسختين على الأقل في Sandbox",required:true}
  ]},
  verification:{unitTestTarget:"tests/playbooks-verification.test.ts",requiresRealCiPass:true,allowSyntheticPass:false}
-});
+} satisfies AgentBlueprint));
 export function validateAgentBlueprint(blueprint:AgentBlueprint,targetMode:"sandbox"|"live"="sandbox",hasExplicitApproval=false):BlueprintValidationResult {
  const errors:string[]=[];
  if(!blueprint.id.trim())errors.push("MISSING_AGENT_ID");
@@ -60,5 +60,6 @@ export const INTEGRATION_HOLD_MATRIX = Object.freeze([
  {key:"automatic_publication",status:"HOLD" as HoldStatus,reason:"النشر الآلي متوقف حتى OAuth موثق وموافقة بشرية وقراءة تحقق."},
  {key:"live_monetization_activation",status:"HOLD" as HoldStatus,reason:"لا تفعيل مباشر دون سياسة رسمية وموافقة المالك وتأكيد المزود."},
  {key:"tts_provider",status:"UNAVAILABLE" as HoldStatus,reason:"محرك TTS الفعلي غير مثبت في هذه الحزمة."},
- {key:"quran_hadith_reference_service",status:"UNAVAILABLE" as HoldStatus,reason:"لا يوجد تكامل مرجعي خارجي موثق هنا؛ يلزم مصدر معتمد ومراجعة."}
+ {key:"quran_hadith_reference_service",status:"UNAVAILABLE" as HoldStatus,reason:"لا يوجد تكامل مرجعي خارجي موثق هنا؛ يلزم مصدر معتمد ومراجعة."},
+ {key:"pwa_device_install_e2e",status:"HOLD" as HoldStatus,reason:"مسارات manifest وservice worker موجودة؛ يلزم اختبار تثبيت فعلي على متصفحات وأجهزة مدعومة."}
 ]);

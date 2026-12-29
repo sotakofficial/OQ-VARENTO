@@ -1,6 +1,6 @@
 import type { PlaybookPack } from "./types";
 export interface CurriculumUnit { id:string; domain:string; lesson:string; exercise:string; acceptance:string; }
-const units:CurriculumUnit[] = [
+const units = [
  ["01","strategy","صياغة الرؤية والمشكلة والرسالة","اكتب فرضية مشروع مع نتيجة قابلة للقياس","الرؤية والمشكلة منفصلتان ومحددتان"],
  ["02","strategy","شرائح العملاء ومهامهم","أنشئ 3 شرائح مع احتياجات وأدلة","كل شريحة مرتبطة بمصدر أو افتراض"],
  ["03","strategy","نموذج العمل واقتصاديات الوحدة","احسب التكلفة والهامش وفق مدخلات معلنة","لا توجد أرقام بلا مصدر"],
@@ -24,8 +24,8 @@ const units:CurriculumUnit[] = [
  ["21","compliance","الخصوصية والامتثال","صنف البيانات والاحتفاظ والحذف","لا بيانات شخصية بلا غرض وسياسة"],
  ["22","religious-reference","القرآن والحديث الصحيح فقط","تحقق من النص والمصدر والدرجة","لا اقتباس دون مرجع موثوق؛ غير المحقق HOLD"],
  ["23","tts-preflight","مخارج الحروف والتشكيل والوقف","اختبر الأسماء والأرقام والنطق","مراجعة صوتية بشرية عند غياب محرك موثق"]
-].map(([id,domain,lesson,exercise,acceptance])=>({id,domain,lesson,exercise,acceptance}));
-export const intensiveCurriculumUnits:readonly CurriculumUnit[]=Object.freeze(units.map(unit=>Object.freeze(unit)));
+] as const;
+export const intensiveCurriculumUnits:readonly CurriculumUnit[]=Object.freeze(units.map(([id,domain,lesson,exercise,acceptance])=>Object.freeze({id,domain,lesson,exercise,acceptance})));
 export const intensiveCurriculaPack = {
  id:"intensive-curricula",version:"1.0.0",title:"Intensive Multi-Discipline Curricula",
  purpose:"منهج تدريبي مرقم وعميق للموظفين مع تمارين ومعايير قبول قابلة للاختبار.",
