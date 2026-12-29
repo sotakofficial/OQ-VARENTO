@@ -6,13 +6,14 @@ export interface EmployeeDefinition {
   name: string;
   specialty: string;
   allowedTools: readonly string[];
-  defaultQuota: Readonly<{ tasksPerDay: number; maxParallel: number; maxRuntimeSeconds: number; maxTokens: number }>;
+  defaultQuota: Readonly<{ tasksPerDay: number | null; maxParallel: number | null; maxRuntimeSeconds: number | null; maxTokens: number | null }>;
   requiresOwnerApproval: boolean;
   status: EmployeeStatus;
 }
 
-const quota = (tasksPerDay: number, maxParallel: number, maxRuntimeSeconds: number, maxTokens: number) =>
-  Object.freeze({ tasksPerDay, maxParallel, maxRuntimeSeconds, maxTokens });
+/** null means no routine/quantitative operating ceiling; safety and owner approvals remain enforced. */
+const quota = (_tasksPerDay: number, _maxParallel: number, _maxRuntimeSeconds: number, _maxTokens: number) =>
+  Object.freeze({ tasksPerDay: null, maxParallel: null, maxRuntimeSeconds: null, maxTokens: null });
 
 const denyByDefault = Object.freeze([] as string[]);
 
