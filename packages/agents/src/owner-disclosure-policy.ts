@@ -9,7 +9,8 @@ const SECRET_PATTERNS: readonly RegExp[] = Object.freeze([
   /\b(?:token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|private[_-]?key|secret)\s*[:=]\s*["']?[^\s,"'}]{6,}/gi,
 ]);
 function matchesSecretPattern(value: string): boolean {
-  return SECRET_PATTERNS.some((pattern) => { pattern.lastIndex = 0; return pattern.test(value); });
+  return SECRET_PATTERNS.some((pattern) => { pattern.lastIndex = 0; return pattern.test(value); })
+    || /Bearer[A-Za-z0-9._~+\/-]{12,}/i.test(value);
 }
 function decodeBase64Candidates(value: string): string[] {
   const candidates: string[] = [];
