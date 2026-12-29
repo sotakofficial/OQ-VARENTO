@@ -49,7 +49,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(router).toContain("redactNonOwnerPayload");
   expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
   expect(router).toContain("owner_audit_log_disclosure_rejected");
-  expect(worker).toContain("ownerAssistantStepUpActive");expect(worker).toContain("owner_assistant_step_up_rejected");
+  expect(worker).toContain("ownerAssistantStepUpActive");expect(worker).toContain("owner_assistant_step_up_rejected");expect(worker).toContain("isNonOwnerSecretRequest");expect(worker).toContain("redactNonOwnerText");expect(worker).toContain("auditNonOwnerDisclosureHold");
   expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
  });
  it("enforces zero-reaction strict mode for 401/403/HOLD/tenant mismatch/Kill Switch/Step-up",()=>{
