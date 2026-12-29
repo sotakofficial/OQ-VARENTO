@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {EMPLOYEE_REGISTRY} from "../packages/agents/src/registry-23";
 import {PROTECTION_ROLE_REGISTRY,PROTECTION_ROLE_DISCLOSURE_POLICY} from "../packages/agents/src/protection-registry";
 import {isStrictPersonaContext,selectMessageReaction,sanitizePersonaReply} from "../packages/agents/src/persona-policy";
-import {INTEGRATION_HOLD_MATRIX,EMPLOYEE_OPERATIONAL_CEILINGS,SHARED_TESTING_DAILY_NEURON_BUDGET,DATABASE_PARALLELISM_CONSTRAINT,CEO_EXECUTIVE_AUTHORITY} from "../packages/agents/src/playbooks";
+import {INTEGRATION_HOLD_MATRIX,EMPLOYEE_OPERATIONAL_CEILINGS,SHARED_TESTING_DAILY_NEURON_BUDGET,DATABASE_PARALLELISM_CONSTRAINT,CEO_EXECUTIVE_AUTHORITY,OPTIONAL_ROLE_EXTENSIONS,PLAYBOOK_PACKS} from "../packages/agents/src/playbooks";
 import {containsSecretMaterial,isSensitiveDisclosureRequest,redactNonOwnerPayload,OWNER_ONLY_DISCLOSURE_POLICY} from "../packages/agents/src/owner-disclosure-policy";
 const read=(path:string)=>readFile(new URL(path,import.meta.url),"utf8");
 describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
@@ -68,6 +68,8 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(SHARED_TESTING_DAILY_NEURON_BUDGET).toBe(8000);
   expect(DATABASE_PARALLELISM_CONSTRAINT).toEqual({migration:"0020",minimum:1,maximum:20,requiresSeparateMigrationToChange:true});
   expect(CEO_EXECUTIVE_AUTHORITY.exclusiveInternalSystemAccess).toBe(true);
+  expect(OPTIONAL_ROLE_EXTENSIONS.every(role=>role.directInternalTools.length===0&&role.executionAuthority==="CEO_MEDIATED")).toBe(true);
+  expect(PLAYBOOK_PACKS.some(pack=>pack.id==="tenant-resilience-local-studio"&&pack.status==="HOLD")).toBe(true);
   expect(CEO_EXECUTIVE_AUTHORITY.ownerFinalApprovalRequiredFor).toEqual(["direct_financial_action","production_publication","legally_binding_contract"]);
   for(const [key,status] of [["tts_provider","UNAVAILABLE"],["quran_hadith_reference_service","UNAVAILABLE"],["external_channel_oauth","UNAVAILABLE"],["automatic_publication","HOLD"],["live_monetization_activation","HOLD"]] as const){expect(INTEGRATION_HOLD_MATRIX.find(item=>item.key===key)?.status).toBe(status)}
  });
