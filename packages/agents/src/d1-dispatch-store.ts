@@ -3,6 +3,15 @@ import type { DispatchStore, ExecutiveDispatchJob, TenantDispatchPolicy } from "
 type ExistingJob = { id: string; idempotency_key: string | null; status: string };
 type RuntimeControl = { kill_switch_enabled: number; max_parallel_agents: number };
 
+interface D1PreparedStatementLike {
+  bind(...values: unknown[]): D1PreparedStatementLike;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<{ meta?: { changes?: number } }>;
+}
+interface D1DatabaseLike {
+  prepare(query: string): D1PreparedStatementLike;
+}
+
 function changed(result: { meta?: { changes?: number } }): number {
   return Number(result.meta?.changes ?? 0);
 }
@@ -17,14 +26,16 @@ function classifyWriteError(error: unknown): "backpressure" | "budget_hold" | nu
 /**
  * D1-backed durable dispatch store. A single INSERT/UPDATE statement is the
  * reservation boundary; migration 0034 triggers reserve the daily neuron budget
- * in the same SQLite statement and reject queue/budget races atomically.
+ * in the same SQLite statement and reject queue/budget races atomically. Only
+ * idempotency-marked project AI dispatch rows are counted or charged; other
+ * agent_jobs remain outside these dispatch-specific ceilings.
  */
 export class D1DispatchStore implements DispatchStore {
-  constructor(private readonly db: D1Database) {}
+  constructor(private readonly db: D1DatabaseLike) {}
 
   async getTenantQueueDepth(tenantId: string): Promise<number> {
     const row = await this.db.prepare(
-      "SELECT COUNT(*) AS depth FROM agent_jobs WHERE tenant_id=? AND status IN ('queued','scheduled','running')",
+      "SELECT COUNT(*) AS depth FROM agent_jobs WHERE tenant_id=? AND idempotency_key IS NOT NULL AND status IN ('queued','scheduled','running')",
     ).bind(tenantId).first<{ depth: number }>();
     return Number(row?.depth ?? 0);
   }

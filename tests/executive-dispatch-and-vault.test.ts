@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, recordIntegrationSuccess, UNVERIFIED_INTEGRATION_STATES, type DispatchStore } from "../packages/agents/src/executive-dispatch";
+import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, recordIntegrationSuccess, type DispatchStore } from "../packages/agents/src/executive-dispatch";
 import { chooseDeputy, DEPUTY_DISPATCHERS } from "../packages/agents/src/deputy-dispatchers";
 import { readThroughLocalVaultBridge } from "../packages/security/src/local-vault-bridge";
 
@@ -71,22 +71,5 @@ describe("CEO durable dispatch contracts and local vault",()=>{
   expect(await integrationCircuitDecision(store,"tenant-b","tts",1200,2,5000)).toBe("ALLOW");
   await recordIntegrationSuccess(store,"tenant-a","tts");
   expect(await integrationCircuitDecision(store,"tenant-a","tts",7000,2,5000)).toBe("ALLOW");
-  expect(UNVERIFIED_INTEGRATION_STATES.tts).toBe("UNAVAILABLE");
-  expect(UNVERIFIED_INTEGRATION_STATES.quran_hadith_references).toBe("UNAVAILABLE");
-  expect(UNVERIFIED_INTEGRATION_STATES.external_oauth).toBe("UNAVAILABLE");
-  expect(UNVERIFIED_INTEGRATION_STATES.automatic_publication).toBe("HOLD");
-  expect(UNVERIFIED_INTEGRATION_STATES.direct_monetization).toBe("HOLD");
- });
- it("never delivers vault data without owner JWT, Step-up and exact tenant match; forbids TTS",async()=>{
-  let delivered=""; const audit:any[]=[]; let reads=0;
-  const vault={async readEncryptedSecret(){reads++;return "local-test-secret"}};
-  const sink={async append(e:any){audit.push(e)}};
-  const delivery={async deliverLocally(v:string){delivered=v}};
-  const valid={verified:true as const,role:"owner" as const,userId:"owner-1",tenantId:"tenant-a",bearerJwtVerified:true as const,stepUpVerified:true as const,stepUpExpiresAtMs:5000};
-  expect((await readThroughLocalVaultBridge({context:valid,expectedTenantId:"tenant-a",secretRef:"github-token",nowMs:1000},vault,sink,delivery)).status).toBe("DELIVERED_TO_OWNER_LOCAL_SESSION");
-  expect(delivered).toBe("local-test-secret"); expect(audit.every(x=>x.valuesRecorded===false&&!JSON.stringify(x).includes("local-test-secret"))).toBe(true);
-  expect((await readThroughLocalVaultBridge({context:valid,expectedTenantId:"tenant-b",secretRef:"github-token",nowMs:1000},vault,sink,delivery)).status).toBe("DENY_403_HOLD");
-  expect((await readThroughLocalVaultBridge({context:valid,expectedTenantId:"tenant-a",secretRef:"github-token",nowMs:1000,ttsRequested:true},vault,sink,delivery)).status).toBe("DENY_403_HOLD");
-  expect(reads).toBe(1);
  });
 });

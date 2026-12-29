@@ -1,4 +1,6 @@
--- Tenant-scoped durable dispatch reservations.
+-- Tenant-scoped durable reservations for project AI dispatch jobs only.
+-- A row is a project AI dispatch job only when idempotency_key IS NOT NULL.
+-- Legacy/manual/non-AI agent_jobs remain outside DispatchStore queue and neuron ceilings.
 -- Existing agent_jobs / agent_job_events columns and tenant triggers are preserved.
 ALTER TABLE agent_jobs ADD COLUMN idempotency_key TEXT;
 ALTER TABLE agent_jobs ADD COLUMN job_type TEXT;
@@ -7,8 +9,7 @@ ALTER TABLE agent_jobs ADD COLUMN dispatch_budget_date TEXT;
 ALTER TABLE agent_jobs ADD COLUMN dispatch_queue_limit INTEGER NOT NULL DEFAULT 100 CHECK(dispatch_queue_limit BETWEEN 1 AND 1000);
 ALTER TABLE agent_jobs ADD COLUMN delegate_employee_code TEXT;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_jobs_tenant_task_unique
-  ON agent_jobs(tenant_id,task_id);
+-- UNIQUE(tenant_id,task_id) is already enforced by migration 0020; do not add a second constraint.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_jobs_tenant_idempotency_unique
   ON agent_jobs(tenant_id,idempotency_key)
   WHERE idempotency_key IS NOT NULL;
@@ -44,7 +45,8 @@ BEGIN
   ) THEN RAISE(ABORT,'dispatch_runtime_control_hold') END;
   SELECT CASE WHEN (
     SELECT COUNT(*) FROM agent_jobs j
-    WHERE j.tenant_id=NEW.tenant_id AND j.status IN ('queued','scheduled','running')
+    WHERE j.tenant_id=NEW.tenant_id AND j.idempotency_key IS NOT NULL
+      AND j.status IN ('queued','scheduled','running')
   )>=NEW.dispatch_queue_limit THEN RAISE(ABORT,'dispatch_backpressure') END;
   SELECT CASE WHEN COALESCE((
     SELECT b.reserved_neurons FROM tenant_neuron_budget b
@@ -68,6 +70,7 @@ BEGIN
   SELECT CASE WHEN (
     SELECT COUNT(*) FROM agent_jobs j
     WHERE j.tenant_id=NEW.tenant_id AND j.id<>NEW.id
+      AND j.idempotency_key IS NOT NULL
       AND j.status IN ('queued','scheduled','running')
   )>=NEW.dispatch_queue_limit THEN RAISE(ABORT,'dispatch_backpressure') END;
   SELECT CASE WHEN COALESCE((

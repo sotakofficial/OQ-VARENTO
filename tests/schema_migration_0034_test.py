@@ -23,11 +23,11 @@ CREATE TABLE agent_job_events(
 );
 """)
 db.executescript(Path("migrations/0034_tenant_d1_dispatch_store.sql").read_text(encoding="utf-8"))
-db.executemany("INSERT INTO tenants(id) VALUES(?)", [("ta",), ("tb",)])
-db.executemany("INSERT INTO users(id) VALUES(?)", [("ua",), ("ub",)])
-db.executemany("INSERT INTO tenant_memberships(tenant_id,user_id) VALUES(?,?)", [("ta","ua"),("tb","ub")])
-db.executemany("INSERT INTO tasks(id,tenant_id) VALUES(?,?)", [("task-a","ta"),("task-b","tb"),("task-c","ta"),("task-d","tb")])
-db.executemany("INSERT INTO agent_runtime_controls(tenant_id,max_parallel_agents) VALUES(?,?)", [("ta",3),("tb",2)])
+db.executemany("INSERT INTO tenants(id) VALUES(?)", [("ta",), ("tb",), ("tc",)])
+db.executemany("INSERT INTO users(id) VALUES(?)", [("ua",), ("ub",), ("uc",)])
+db.executemany("INSERT INTO tenant_memberships(tenant_id,user_id) VALUES(?,?)", [("ta","ua"),("tb","ub"),("tc","uc")])
+db.executemany("INSERT INTO tasks(id,tenant_id) VALUES(?,?)", [("task-a","ta"),("task-b","tb"),("task-c","ta"),("task-d","tb"),("task-e","tc"),("task-f","tc")])
+db.executemany("INSERT INTO agent_runtime_controls(tenant_id,max_parallel_agents) VALUES(?,?)", [("ta",3),("tb",2),("tc",2)])
 
 def add_job(job_id, tenant, task, idem, neurons, date="2026-12-30", queue_limit=100):
     db.execute(
@@ -71,6 +71,14 @@ else:
     raise AssertionError("queue limit was ignored")
 assert db.execute("SELECT COUNT(*) FROM agent_jobs WHERE tenant_id='tb'").fetchone() == (1,)
 assert db.execute("SELECT COUNT(*) FROM agent_job_events").fetchone() == (0,)
+
+# Legacy/non-AI queue rows are excluded from dispatch queue and neuron ceilings.
+db.execute(
+    "INSERT INTO agent_jobs(id,tenant_id,task_id,status,priority,created_by,created_at,updated_at) VALUES('legacy','tc','task-e','queued',3,'uc','2026-12-30T00:00:00Z','2026-12-30T00:00:00Z')"
+)
+assert db.execute("SELECT reserved_neurons FROM tenant_neuron_budget WHERE tenant_id='tc'").fetchone() is None
+add_job("ai-1","tc","task-f","idem:tc123456789012",5,queue_limit=1)
+assert db.execute("SELECT reserved_neurons FROM tenant_neuron_budget WHERE tenant_id='tc' AND usage_date='2026-12-30'").fetchone() == (5,)
 
 db.execute("UPDATE agent_runtime_controls SET kill_switch_enabled=1 WHERE tenant_id='tb'")
 try:

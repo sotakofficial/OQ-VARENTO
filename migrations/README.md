@@ -97,3 +97,6 @@ The Production state-20 test fixture is schema-only (no live data). The migratio
 
 
 - `0034_tenant_d1_dispatch_store.sql`: adds tenant-scoped dispatch idempotency and neuron reservations, database-enforced queue backpressure, immutable reservation metadata, and tenant-scoped circuit-breaker state. The migration is additive and leaves migrations 0020 and 0032–0033 unchanged. Apply to Staging only after CI and schema acceptance; Production is not included.
+
+
+- Dispatch scope clarification: Migration 0034's queue-depth and 8,000-neuron reservations apply only to project AI dispatch jobs marked with a non-null `idempotency_key`. Legacy/manual/non-AI `agent_jobs` rows without that marker are excluded from dispatch queue depth and neuron reservations. Tenant/JWT/RBAC/RLS isolation remains applicable to user data and tenant-owned records independently of dispatch budgets. The existing `UNIQUE(tenant_id, task_id)` invariant is supplied by migration 0020 and is not redefined by 0034.
