@@ -1,5 +1,8 @@
 export * from "../owner-disclosure-policy";
 export * from "../operational-ceilings";
+export * from "../executive-dispatch";
+export * from "../local-role-adapters";
+export * from "../role-extensions";
 export * from "./types";
 export * from "./enterprise-strategy";
 export * from "./workforce-enablement";
@@ -19,7 +22,8 @@ import { monetizationAccelerationPack } from "./monetization-acceleration";
 import { ventureAndMarketingStudioPack } from "./venture-and-marketing-studio";
 import { agentTemplateFactoryPack } from "./agent-template-factory";
 import { intensiveCurriculaPack } from "./intensive-curricula";
-export const PLAYBOOK_PACKS:readonly PlaybookPack[]=Object.freeze([enterpriseStrategyPack,workforceEnablementPack,commerceOperationsPack,originalContentGrowthPack,monetizationAccelerationPack,ventureAndMarketingStudioPack,agentTemplateFactoryPack,intensiveCurriculaPack]);
+import { resilienceAndLocalStudioPack } from "./resilience-and-local-studio";
+export const PLAYBOOK_PACKS:readonly PlaybookPack[]=Object.freeze([enterpriseStrategyPack,workforceEnablementPack,commerceOperationsPack,originalContentGrowthPack,monetizationAccelerationPack,ventureAndMarketingStudioPack,agentTemplateFactoryPack,intensiveCurriculaPack,resilienceAndLocalStudioPack]);
 export function validatePlaybookRegistry():readonly string[] {
  const errors:string[]=[];const ids=new Set<string>();
  for(const pack of PLAYBOOK_PACKS){if(ids.has(pack.id))errors.push("DUPLICATE_PLAYBOOK_ID:"+pack.id);ids.add(pack.id);if(pack.version!=="1.0.0")errors.push("UNSUPPORTED_PLAYBOOK_VERSION:"+pack.id);if(pack.defaultMode!=="sandbox"||pack.externalExecution!==false)errors.push("UNSAFE_EXECUTION_DEFAULT:"+pack.id);if(!pack.checks.some(check=>check.required))errors.push("MISSING_REQUIRED_CHECK:"+pack.id);}
