@@ -1,7 +1,7 @@
 import { describe,expect,it } from "vitest";
 import { EMPLOYEE_REGISTRY } from "../packages/agents/src/registry-23";
 import { PROTECTION_ROLE_REGISTRY } from "../packages/agents/src/protection-registry";
-import { PLAYBOOK_PACKS,validatePlaybookRegistry,CONTENT_GROWTH_BLUEPRINT,validateAgentBlueprint,evaluateSandboxPromotion,ventureProjectTemplate,marketingCampaignTemplate,REQUIRED_AGENT_TEMPLATE_FIELDS,REQUIRED_DOCUMENT_FIELDS,validateRequiredFields,intensiveCurriculumUnits,INTEGRATION_HOLD_MATRIX } from "../packages/agents/src/playbooks";
+import { PLAYBOOK_PACKS,validatePlaybookRegistry,CONTENT_GROWTH_BLUEPRINT,validateAgentBlueprint,evaluateSandboxPromotion,ventureProjectTemplate,marketingCampaignTemplate,REQUIRED_AGENT_TEMPLATE_FIELDS,REQUIRED_DOCUMENT_FIELDS,validateRequiredFields,intensiveCurriculumUnits,INTEGRATION_HOLD_MATRIX,EMPLOYEE_OPERATIONAL_CEILINGS,OWNER_APPROVAL_BOUNDARIES,PLATFORM_EXECUTION_GUARDRAILS,OWNER_ONLY_DISCLOSURE_POLICY,canContinuePreparatoryWork } from "../packages/agents/src/playbooks";
 describe("playbook exports, agent blueprint and sandbox governance",()=>{
  it("exports all requested specialist packs with unique IDs and fail-closed defaults",()=>{
   expect(PLAYBOOK_PACKS.length).toBeGreaterThanOrEqual(8);expect(validatePlaybookRegistry()).toEqual([]);
@@ -39,6 +39,25 @@ describe("playbook exports, agent blueprint and sandbox governance",()=>{
   expect(evaluateSandboxPromotion({...base,sandboxVariantsCompared:1}).canPromote).toBe(false);
   expect(evaluateSandboxPromotion({...base,metricsVerified:false}).canPromote).toBe(false);
   expect(evaluateSandboxPromotion({...base,externalDependencies:[{key:"oauth",state:"UNAVAILABLE",reason:"not connected"}]}).canPromote).toBe(false);
+ });
+ it("opens uncapped preparatory work for all 23 employees without granting execution authority",()=>{
+  expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
+  expect(EMPLOYEE_OPERATIONAL_CEILINGS.every(item=>item.preparatoryWork==="OPEN"&&item.routineTaskLimit===null&&item.parallelWorkLimit===null&&item.runtimeLimitSeconds===null&&item.tokenBudgetLimit===null)).toBe(true);
+  expect(EMPLOYEE_REGISTRY.every(employee=>Object.values(employee.defaultQuota).every(value=>value===null))).toBe(true);
+  expect(EMPLOYEE_REGISTRY.every(employee=>employee.requiresOwnerApproval)).toBe(true);
+  expect(OWNER_APPROVAL_BOUNDARIES).toEqual(["direct_financial_action","production_publication","legally_binding_contract"]);
+  expect(canContinuePreparatoryWork("EMP-023")).toBe(true);
+  expect(canContinuePreparatoryWork("EMP-999")).toBe(false);
+  expect(PLATFORM_EXECUTION_GUARDRAILS.employeeCount).toBe(23);
+  expect(EMPLOYEE_REGISTRY.every(employee=>employee.allowedTools.length===0||employee.code==="EMP-023")).toBe(true);
+ });
+ it("declares owner-only disclosure, tenant/Step-up gates and no TTS/public-log secret forwarding",()=>{
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.requiresVerifiedBearerJwt).toBe(true);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.requiresStrictTenantMatch).toBe(true);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.requiresFreshStepUp).toBe(true);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.nonOwnerDecision).toBe("DENY_403_HOLD");
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.ttsSecretForwarding).toBe(false);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.publicLogSecretValues).toBe(false);
  });
  it("keeps external publishing, monetization, TTS and reference integrations explicitly held",()=>{
   expect(INTEGRATION_HOLD_MATRIX.some(item=>item.key==="external_channel_oauth"&&item.status==="UNAVAILABLE")).toBe(true);
