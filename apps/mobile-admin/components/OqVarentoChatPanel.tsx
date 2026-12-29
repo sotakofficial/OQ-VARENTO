@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { MobileAuthClient } from "../../../packages/sdk/src/mobile-auth-client";
 import { OWNER_API, type OwnerCeoChatResponse } from "../../../packages/sdk/src/api-contracts";
-import { selectMessageReaction } from "../../../packages/agents/src/persona-policy";
+import { selectMessageReaction, sanitizePersonaReply } from "../../../packages/agents/src/persona-policy";
 
 type ChatMessage = { id: string; role: "user" | "assistant" | "system"; text: string };
 type Rating = "like" | "dislike";
@@ -33,9 +33,9 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
       const result = await auth.request<OwnerCeoChatResponse>("POST", OWNER_API.ceoChat, { content });
       if (result.status !== "LIVE" || !result.data.accepted) throw new Error("لم يؤكد الخادم استلام الرسالة.");
       const assistantId = "owner-ai-" + Date.now().toString(36);
-      setMessages((prev) => [...prev, { id: result.data.messageId, role: "user", text: content }, { id: assistantId, role: "assistant", text: result.data.assistantReply }]);
+      setMessages((prev) => [...prev, { id: result.data.messageId, role: "user", text: content }, { id: assistantId, role: "assistant", text: sanitizePersonaReply(result.data.assistantReply, content) }]);
       if (!provided) setInput("");
-      if (fromLive) await speakText(assistantId, result.data.assistantReply);
+      if (fromLive) await speakText(assistantId, sanitizePersonaReply(result.data.assistantReply, content));
     } catch (error) {
       setMessages((prev) => [...prev, { id: "err-" + Date.now(), role: "system", text: error instanceof Error ? error.message : "تعذر إرسال الأمر." }]);
     } finally { setBusy(false); }

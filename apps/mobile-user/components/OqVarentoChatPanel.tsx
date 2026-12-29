@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import type { MobileAuthClient } from "../../../packages/sdk/src/mobile-auth-client";
 import type { ConversationMessage } from "../../../packages/sdk/src/api-contracts";
-import { selectMessageReaction } from "../../../packages/agents/src/persona-policy";
+import { selectMessageReaction, sanitizePersonaReply } from "../../../packages/agents/src/persona-policy";
 
 type ChatMessage = { id: string; role: "user" | "assistant" | "system"; text: string };
 type Rating = "like" | "dislike";
@@ -31,11 +31,13 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
   const startDictation = () => { const voice=globalThis as any; const Ctor=voice.SpeechRecognition||voice.webkitSpeechRecognition; if(!Ctor){Alert.alert("الإملاء غير مدعوم","اكتب رسالتك مباشرة أو هيّئ مزوّد إملاء.");return;} if(dictating){try{recognitionRef.current?.stop()}catch{}return;} try{const rec=new Ctor();rec.lang="ar-EG";rec.continuous=false;rec.interimResults=false;rec.onstart=()=>setDictating(true);rec.onresult=(event:any)=>{const spoken=event.results?.[0]?.[0]?.transcript||"";if(spoken)setInput((value)=>value?value+" "+spoken:spoken)};rec.onerror=()=>setError("تعذر تشغيل الإملاء الصوتي.");rec.onend=()=>{setDictating(false);recognitionRef.current=null};recognitionRef.current=rec;rec.start()}catch{setDictating(false);setError("تعذر بدء الإملاء الصوتي.");} };
   const toggleLive = async () => { if(liveRef.current){liveRef.current=false;try{await liveSessionRef.current?.stop?.()}catch{}liveSessionRef.current=null;try{recognitionRef.current?.stop()}catch{}recognitionRef.current=null;setLiveActive(false);stopSpeech();return;} const provider=auth.voiceProvider||(globalThis as any).OQVARENTO_VOICE_PROVIDER; if(provider?.startLive){try{liveRef.current=true;setLiveActive(true);liveSessionRef.current=await provider.startLive({language:"ar-EG",style:"young-egyptian-professional",onTranscript:(spoken:string)=>{if(spoken.trim())void sendMessage(spoken,true)},onState:(state:string)=>{if(state==="closed"||state==="error"){liveRef.current=false;setLiveActive(false);}}});return;}catch{liveRef.current=false;setLiveActive(false);}} const globals=globalThis as any;const Ctor=globals.SpeechRecognition||globals.webkitSpeechRecognition;if(!Ctor){Alert.alert("الصوت المباشر غير متاح","لم يُهيّأ مزوّد صوت مباشر ولا يدعم الجهاز التعرف الصوتي.");return;} try{const rec=new Ctor();rec.lang="ar-EG";rec.continuous=false;rec.interimResults=false;rec.onresult=(event:any)=>{const spoken=event.results?.[0]?.[0]?.transcript||"";if(spoken){liveRef.current=false;setLiveActive(false);try{rec.stop()}catch{}void sendMessage(spoken,true)}};rec.onerror=()=>{liveRef.current=false;setLiveActive(false);setError("انقطع التعرف الصوتي؛ أعد تشغيل الجلسة.");};rec.onend=()=>{if(!liveRef.current){recognitionRef.current=null;setLiveActive(false)}};recognitionRef.current=rec;liveRef.current=true;setLiveActive(true);rec.start()}catch{liveRef.current=false;setLiveActive(false);setError("تعذر بدء جلسة الصوت.");} };
 
-  const mapMessages = (items: ConversationMessage[]) => items.map((item) => ({
-    id: item.id,
-    role: item.role,
-    text: item.content_text,
-  }));
+  const mapMessages = (items: ConversationMessage[]) => {
+    let latestUserMessage = "";
+    return items.map((item) => {
+      if (item.role === "user") latestUserMessage = item.content_text;
+      return { id: item.id, role: item.role, text: item.role === "assistant" ? sanitizePersonaReply(item.content_text, latestUserMessage) : item.content_text };
+    });
+  };
 
   const restoreHistory = async () => {
     const listed = await auth.listConversations();
