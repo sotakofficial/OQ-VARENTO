@@ -105,7 +105,7 @@ export async function integrationCircuitDecision(
   const state = await store.getCircuitState(tenantId, integration);
   if (!state) return "ALLOW";
   if (state.openUntil > nowMs) return "DEGRADED";
-  if (state.failures >= failureThreshold) return "HOLD";
+  // Cooldown elapsed: allow one half-open probe; caller records success or another failure.
   return "ALLOW";
 }
 
