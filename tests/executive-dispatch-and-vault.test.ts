@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, type DispatchStore } from "../packages/agents/src/executive-dispatch";
+import { dispatchExecutiveTask, integrationCircuitDecision, recordIntegrationFailure, recordIntegrationSuccess, type DispatchStore } from "../packages/agents/src/executive-dispatch";
 import { chooseDeputy, DEPUTY_DISPATCHERS } from "../packages/agents/src/deputy-dispatchers";
 import { readThroughLocalVaultBridge } from "../packages/security/src/local-vault-bridge";
 
@@ -37,6 +37,9 @@ describe("CEO stateless tenant dispatch and local vault",()=>{
   await recordIntegrationFailure(store,"tenant-a","tts",1100,2,5000);
   expect(await integrationCircuitDecision(store,"tenant-a","tts",1200,2,5000)).toBe("DEGRADED");
   expect(await integrationCircuitDecision(store,"tenant-b","tts",1200,2,5000)).toBe("ALLOW");
+  expect(await integrationCircuitDecision(store,"tenant-a","tts",7000,2,5000)).toBe("ALLOW");
+  await recordIntegrationSuccess(store,"tenant-a","tts");
+  expect(await integrationCircuitDecision(store,"tenant-a","tts",7001,2,5000)).toBe("ALLOW");
  });
  it("never delivers vault data without owner JWT, Step-up and exact tenant match; forbids TTS",async()=>{
   let delivered=""; const audit:any[]=[]; let reads=0;
