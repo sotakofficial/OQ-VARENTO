@@ -104,5 +104,6 @@ export function assertRegistryIntegrity(): void {
     if (employee.requiresOwnerApproval !== false) throw new Error("PREPARATORY_WORK_MUST_NOT_REQUIRE_OWNER_APPROVAL");
     if (EMPLOYEE_OWNER_APPROVAL_BOUNDARIES.some((boundary) => !employee.ownerApprovalRequiredFor.includes(boundary))) throw new Error("HIGH_IMPACT_OWNER_APPROVAL_BOUNDARIES_REQUIRED");
     if (employee.ownerOnlyDisclosureRequired !== true) throw new Error("OWNER_ONLY_DISCLOSURE_POLICY_REQUIRED_FOR_EMPLOYEES");
+    if (employee.executionAuthority !== "CEO_MEDIATED" || employee.allowedTools.length !== 0) throw new Error("EMPLOYEE_DIRECT_INTERNAL_ACCESS_FORBIDDEN");
   }
 }
