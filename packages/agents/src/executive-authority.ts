@@ -12,6 +12,13 @@ export const CEO_EXECUTIVE_AUTHORITY = Object.freeze({
   ] as const),
   ownerIsFinalApprovalAuthority: true,
   ceoIsOperationalExecutor: true,
+  ceoMayResearchExternalSources: true,
+  ceoMayUseWebAndBrowserForResearch: true,
+  ceoMayPrepareExternalWorkAndPartnerships: true,
+  ceoMayBuildAndTestPwaLocally: true,
+  ceoMayCoordinateDelegationAndSandboxTests: true,
+  ceoMayPerformExternalSideEffectsWithoutOwnerApproval: false,
+  employeeDirectWebBrowserAccess: false,
   employeePreparatoryWorkOutsideProject: "OPEN" as const,
   employeeExternalExecution: "DENY_BY_DEFAULT" as const,
 });
