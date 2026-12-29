@@ -505,6 +505,23 @@ const auditOwnerAssistantStepUpHold=async user=>{
  await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'owner_assistant_step_up_rejected','owner_assistant',NULL,?)")
   .bind(crypto.randomUUID(),user.tenant_id,user.id,JSON.stringify({reason:"STEP_UP_REQUIRED",values_recorded:false})).run();
 };
+const NON_OWNER_SECRET_PATTERNS=[
+ /\bBearer\s+[A-Za-z0-9._~+\/-]{12,}\b/gi,
+ /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g,
+ /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
+ /\bsk-[A-Za-z0-9_-]{20,}\b/g,
+ /\bxox[baprs]-[A-Za-z0-9-]{12,}\b/g,
+ /\bAKIA[0-9A-Z]{16}\b/g,
+ /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
+ /\b(?:token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|private[_-]?key|secret)\s*[:=]\s*["']?[^\s,"'}]{6,}/gi
+];
+const redactNonOwnerText=value=>NON_OWNER_SECRET_PATTERNS.reduce((text,pattern)=>text.replace(pattern,"[REDACTED_SECRET]"),String(value??""));
+const containsNonOwnerSecret=value=>NON_OWNER_SECRET_PATTERNS.some(pattern=>{pattern.lastIndex=0;return pattern.test(String(value??""))});
+const isNonOwnerSecretRequest=value=>containsNonOwnerSecret(value)||/(?:reveal|show|print|dump|export|expose|decode|decrypt|نسخ|اعرض|اظهر|أظهر|اكشف|اطبع|هات|فك(?:\s+تشفير)?|استخرج).{0,100}(?:secret|token|api.?key|private.?key|credential|password|مفتاح|توكن|سر|أسرار|كلمة.?مرور|بيانات.?اعتماد)|(?:secret|token|api.?key|private.?key|credential|password|مفتاح|توكن|سر|أسرار|كلمة.?مرور|بيانات.?اعتماد).{0,100}(?:reveal|show|print|dump|export|expose|decode|decrypt|اعرض|اظهر|أظهر|اكشف|اطبع|هات|فك)/i.test(String(value??""));
+const auditNonOwnerDisclosureHold=async(user,resourceId=null)=>{
+ await env.DB.prepare("INSERT INTO audit_events(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'non_owner_secret_disclosure_denied','security_disclosure',?,?)")
+  .bind(crypto.randomUUID(),user.tenant_id,user.id,resourceId,JSON.stringify({reason:"NON_OWNER_SECRET_DISCLOSURE_ATTEMPT",decision:"DENY_403_HOLD",values_recorded:false})).run();
+};
 const userCookieName="__Host-oqv_user_session";const userCookieToken=()=>{const c=request.headers.get("Cookie")||"";const m=c.match(new RegExp("(?:^|;\\s*)"+userCookieName+"=([a-f0-9]{64})(?:;|$)"));return m?m[1]:null};const userSessionCookie=t=>userCookieName+"="+t+"; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800";const clearUserCookie=()=>userCookieName+"=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";const userSession=async()=>{const token=userCookieToken();if(!token)return null;const h=await sha(token);return await env.DB.prepare("SELECT u.id,u.email,u.display_name,m.role,m.tenant_id,s.expires_at FROM auth_sessions s JOIN users u ON u.id=s.user_id JOIN tenant_memberships m ON m.user_id=u.id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND u.email_verified_at IS NOT NULL AND s.tenant_id=m.tenant_id AND m.role IN ('owner','admin','member','viewer') ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'member' THEN 2 ELSE 3 END LIMIT 1").bind(h,new Date().toISOString()).first()};
 
 const toolCatalogRoutes=async()=>{
@@ -804,7 +821,7 @@ if(u.pathname==="/api/user/chat"&&request.method==="GET"){
   const conversation=await env.DB.prepare("SELECT id,title,created_at,updated_at FROM conversations WHERE id=? AND tenant_id=? AND user_id=? AND status='active'").bind(conversationId,user.tenant_id,user.id).first();
   if(!conversation)return Response.json({error:"conversation_not_found"},{status:404,headers:sec});
   const messages=await env.DB.prepare("SELECT id,role,content_text,created_at FROM conversation_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY created_at ASC,rowid ASC LIMIT 200").bind(conversationId).all();
-  return Response.json({ok:true,role:user.role,conversation,messages:messages.results||[],attachments_supported:false,modalities:["text"]},{headers:sec});
+  return Response.json({ok:true,role:user.role,conversation,messages:(messages.results||[]).map(row=>({...row,content_text:redactNonOwnerText(row.content_text)})),attachments_supported:false,modalities:["text"]},{headers:sec});
  }
  const conversations=await env.DB.prepare("SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=? AND user_id=? AND status='active' ORDER BY updated_at DESC LIMIT 50").bind(user.tenant_id,user.id).all();
  return Response.json({ok:true,role:user.role,conversations:conversations.results||[],attachments_supported:false,modalities:["text"]},{headers:sec});
@@ -813,7 +830,7 @@ if(u.pathname==="/api/user/chat"&&request.method==="POST"){
  const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(user.role==="viewer")return Response.json({error:"read_only_role"},{status:403,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
  const flag=await env.DB.prepare("SELECT enabled,mode FROM feature_flags WHERE key='user_chat'").first();if(!flag||!flag.enabled||flag.mode!=="active")return Response.json({error:"user_chat_temporarily_disabled"},{status:503,headers:sec});
  let d;try{d=await readBody(12000)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
- const message=String(d.message||"").trim(),conversationId=String(d.conversation_id||"").trim(),mode=String(d.mode||"conversation");if(mode!=="conversation"&&mode!=="execute")return Response.json({error:"message_mode_invalid"},{status:400,headers:sec});if(message.length<1||message.length>5000)return Response.json({error:"message_length_invalid"},{status:400,headers:sec});
+ const message=String(d.message||"").trim(),conversationId=String(d.conversation_id||"").trim(),mode=String(d.mode||"conversation");if(mode!=="conversation"&&mode!=="execute")return Response.json({error:"message_mode_invalid"},{status:400,headers:sec});if(message.length<1||message.length>5000)return Response.json({error:"message_length_invalid"},{status:400,headers:sec});if(isNonOwnerSecretRequest(message)){await auditNonOwnerDisclosureHold(user,conversationId||null);return Response.json({ok:false,status:"HOLD",error:"secret_disclosure_forbidden"},{status:403,headers:sec})}
  let conv=null;if(conversationId){conv=await env.DB.prepare("SELECT id,title FROM conversations WHERE id=? AND tenant_id=? AND user_id=? AND status='active'").bind(conversationId,user.tenant_id,user.id).first();if(!conv)return Response.json({error:"conversation_not_found"},{status:404,headers:sec})}else{const id=crypto.randomUUID(),title=message.replace(/\s+/g," ").slice(0,72);await env.DB.prepare("INSERT INTO conversations(id,tenant_id,user_id,title) VALUES(?,?,?,?)").bind(id,user.tenant_id,user.id,title||"محادثة جديدة").run();conv={id,title:title||"محادثة جديدة"}}
  const old=await env.DB.prepare("SELECT role,content_text FROM conversation_messages WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 12").bind(conv.id).all();
  const history=(old.results||[]).reverse().filter(x=>["user","assistant"].includes(x.role)).map(x=>({role:x.role,content:x.content_text}));
@@ -831,10 +848,10 @@ if(u.pathname==="/api/user/chat"&&request.method==="POST"){
  let raw=String(out?.choices?.[0]?.message?.content||out?.response||"").trim();if(!raw)throw new Error("empty_model_response");
  const fence=String.fromCharCode(96).repeat(3);if(raw.startsWith(fence))raw=raw.slice(3).replace(/^json\s*/i,"").replace(new RegExp("\\s*"+fence+"$"),"");
  let result;try{result=JSON.parse(raw)}catch{result={reply:raw,action:{type:"none"}}}
- let reply=String(result.reply||raw).slice(0,8000),taskCreated=null;
+ let reply=redactNonOwnerText(String(result.reply||raw).slice(0,8000)),taskCreated=null;
  const action=result.action&&typeof result.action==="object"?result.action:{type:"none"};if(mode==="conversation")action.type="none";
  if(action.type==="create_task"){
-  const title=String(action.title||"").trim().slice(0,160),description=String(action.description||"").trim().slice(0,2000),priority=Math.max(1,Math.min(5,Math.round(Number(action.priority)||3)));
+  const title=redactNonOwnerText(String(action.title||"").trim().slice(0,160)),description=redactNonOwnerText(String(action.description||"").trim().slice(0,2000)),priority=Math.max(1,Math.min(5,Math.round(Number(action.priority)||3)));
   if(title.length>=3){
    const id=crypto.randomUUID(),stamp=new Date().toISOString(),due=action.due_at?String(action.due_at).slice(0,40):null;
    await env.DB.batch([
