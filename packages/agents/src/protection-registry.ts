@@ -5,6 +5,9 @@ export const PROTECTION_ROLE_DISCLOSURE_POLICY = Object.freeze({
   protectionRolesCanReadSecretValues: false,
   protectionRolesCanEmitSecretValues: false,
   protectionRolesCanGrantDisclosure: false,
+  protectionRolesCanReadSensitivePayloads: false,
+  protectionRolesCanForwardToTts: false,
+  allEmployeeInternalAccessMustBeCeoMediated: true,
 });
 
 export type ProtectionRoleStatus = "BETA_STAGING" | "SANDBOX_MOCK" | "HITL" | "HOLD";
