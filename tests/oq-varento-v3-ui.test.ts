@@ -83,6 +83,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(webOwner).not.toContain("/api/v1/user/message-feedback");
   });
 
+  // OQ-VARENTO is a public repository: owner-only architecture artifacts must not be committed or served as static assets.
   it("keeps owner architecture and repository portfolio documents out of public and user-facing surfaces", async () => {
     const userApp = await read("../apps/mobile-user/App.tsx");
     const userChat = await read("../apps/mobile-user/components/OqVarentoChatPanel.tsx");
