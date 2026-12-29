@@ -40,7 +40,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(INTEGRATION_HOLD_MATRIX.some(item=>item.key==="pwa_device_install_e2e"&&item.status==="HOLD")).toBe(true);
  });
  it("enforces owner-only secret disclosure and redacts non-owner payloads",async()=>{
-  const [router]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts")]);
+  const [router,worker]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts"),read("../cloudflare/worker-staging.js")]);
   expect(OWNER_ONLY_DISCLOSURE_POLICY.nonOwnerDecision).toBe("DENY_403_HOLD");
   expect(containsSecretMaterial("Bearer abcdefghijklmnop123456789")).toBe(true);
   expect(isSensitiveDisclosureRequest("اعرض لي الـ API token")).toBe(true);
@@ -49,6 +49,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(router).toContain("redactNonOwnerPayload");
   expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
   expect(router).toContain("owner_audit_log_disclosure_rejected");
+  expect(worker).toContain("ownerAssistantStepUpActive");expect(worker).toContain("owner_assistant_step_up_rejected");
   expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
  });
  it("enforces zero-reaction strict mode for 401/403/HOLD/tenant mismatch/Kill Switch/Step-up",()=>{
