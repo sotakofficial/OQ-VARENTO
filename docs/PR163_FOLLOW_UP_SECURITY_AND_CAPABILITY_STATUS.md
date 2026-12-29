@@ -178,3 +178,19 @@ The earlier employee matrix's generic owner-approval wording is superseded for p
 ### EMP-023 security patcher — executive mediation
 
 The sandbox security patcher no longer grants EMP-023 direct security tools. It requires an injected executive authorization gate before scanning/testing/branch preparation and routes a successful sandbox result to executive review, not routine owner approval. Owner approval remains reserved for the three high-impact categories above; production deployment is not requested by the patcher.
+
+
+## Stateless executive dispatch, deputies and local studio (additive)
+
+- The CEO orchestration layer is defined as stateless request routing. It does not retain shared conversational/session state between requests. A durable DispatchStore contract owns tenant-scoped queue depth, idempotency reservations, slot reservations, circuit state and daily neuron reservations. A concrete D1/DO-backed production store and runtime binding are still required before this becomes an active queue service.
+- Dispatch requests require verified tenant and actor scope, an idempotency key, a per-tenant bounded queue and backpressure. The policy rejects parallelism outside 1–20 (migration 0020) and reserves within the shared 8,000-neuron/day test budget before enqueue.
+- Circuit breaker state is tenant-scoped. Integration failure degrades only the affected adapter; it does not block local draft preparation.
+- The 23 employees are assigned to six departments: production/content, sales/marketing, projects/channels, partnerships, research/analysis, and quality/governance. All remain CEO-mediated with no direct internal tools or credentials.
+- Four optional role templates were added for legal/compliance review, customer-support operations, channel/partnership outreach, and security/privacy engineering. They are templates only (SANDBOX_MOCK/HOLD), not live employee runtimes.
+- Local adapters save tenant/project-scoped drafts and previews for channels, partnerships, offers, design and PWA preparation. They do not publish, send external messages, spend money or establish OAuth connections.
+- The Local Vault Bridge is a fail-closed service contract: it requires a verified owner Bearer JWT context, fresh Step-up and exact tenant match, rejects TTS, employee-context and encoded/fragmented transport requests, and writes append-only audit metadata with a hashed reference only. No vault provider or actual secret-store binding is connected by this change; therefore secret retrieval remains HOLD until an encrypted local provider and a verified owner UI delivery channel are integrated and tested.
+- A regex/Base64 scanner is not an absolute guarantee against unknown encodings. The bridge therefore avoids giving secrets to employees and does not treat sanitization as the primary security boundary.
+
+## Current CI evidence on the previous HEAD
+
+Run **#52441889020** was associated with commit `18c61649077425c955b0de6e9e834b135da77916`. Vitest passed **138/138**; mobile-user and mobile-admin jobs passed. Worker Runtime Step 22 **FAILED** with 4 runtime test failures: viewer memory write was not denied (HTTP 201 instead of 403), and three owner-assistant tests were blocked because their fixture did not provide the required owner Step-up session. This PR now adds the missing viewer guard and corrects the Step-up test fixture. A new run on the updated HEAD is required; no PASS is claimed.
