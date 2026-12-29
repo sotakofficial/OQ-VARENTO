@@ -151,7 +151,7 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
       const modality = String(body.modality || "text");
       if (isSensitiveDisclosureRequest(content)) {
         const auditId = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'non_owner_secret_disclosure_denied','security_disclosure',?,?)")
+        await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'non_owner_secret_disclosure_denied','security_disclosure',NULL,?)")
           .bind(auditId, principal.tenant_id, principal.id, conversationId, JSON.stringify({ reason: "NON_OWNER_SECRET_DISCLOSURE_ATTEMPT", decision: "DENY_403_HOLD", values_recorded: false })).run();
         return safeJson({ ok: false, status: "HOLD", error: "secret_disclosure_forbidden", auditId }, 403);
       }
