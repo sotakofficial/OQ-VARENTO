@@ -793,7 +793,7 @@ if(u.pathname==="/api/user/memories"&&request.method==="GET"){
  return Response.json({ok:true,memories:rows.results||[],limit:50},{headers:sec});
 }
 if(u.pathname==="/api/user/memories"&&request.method==="POST"){
- const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});const memoryTable=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_personal_memories'").first();if(!memoryTable)return Response.json({error:"memory_store_unavailable"},{status:503,headers:sec});
+ const user=await userSession();if(!user)return Response.json({error:"not_authenticated"},{status:401,headers:sec});if(user.role==="viewer")return Response.json({error:"read_only_role"},{status:403,headers:sec});if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});const memoryTable=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_personal_memories'").first();if(!memoryTable)return Response.json({error:"memory_store_unavailable"},{status:503,headers:sec});
  let d;try{d=await readBody(4096)}catch(e){return Response.json({error:e.message||"invalid_request"},{status:400,headers:sec})}
  const memory=String(d.memory_text||"").trim();if(memory.length<3||memory.length>1000)return Response.json({error:"memory_length_invalid"},{status:400,headers:sec});
  const count=await env.DB.prepare("SELECT COUNT(*) n FROM user_personal_memories WHERE tenant_id=? AND user_id=?").bind(user.tenant_id,user.id).first();if(Number(count?.n||0)>=50)return Response.json({error:"memory_limit_reached",limit:50},{status:409,headers:sec});
