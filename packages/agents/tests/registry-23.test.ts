@@ -6,6 +6,7 @@ describe("employee registry", () => {
     expect(() => assertRegistryIntegrity()).not.toThrow();
     expect(EMPLOYEE_REGISTRY).toHaveLength(23);
     expect(new Set(EMPLOYEE_REGISTRY.map((employee) => employee.code)).size).toBe(23);
+    expect(new Set(EMPLOYEE_REGISTRY.map((employee) => employee.department))).toEqual(new Set(["production_content","sales_marketing","projects_channels","partnerships","research_analysis","quality_governance"]));
   });
 
   it("keeps employee 23 least privileged", () => {
