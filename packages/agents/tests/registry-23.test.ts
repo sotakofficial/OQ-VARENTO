@@ -21,6 +21,8 @@ describe("employee registry", () => {
     expect(listEmployeesForUser().every((employee) => employee.status !== "LOCKED")).toBe(true);
     expect(listEmployeesForUser().every((employee) => Object.values(employee.defaultQuota).every((value) => value === null))).toBe(true);
     expect(listEmployeesForUser().every((employee) => employee.allowedTools.length === 0 || employee.code === "EMP-023")).toBe(true);
+    expect(listEmployeesForUser().every((employee) => employee.requiresOwnerApproval === false)).toBe(true);
+    expect(listEmployeesForUser().every((employee) => employee.ownerApprovalRequiredFor.length === 3)).toBe(true);
   });
 
   it("does not permit automatic tool escalation", () => {
