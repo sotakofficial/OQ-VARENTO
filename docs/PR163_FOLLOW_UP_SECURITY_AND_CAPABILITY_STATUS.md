@@ -173,3 +173,8 @@ The earlier employee matrix's generic owner-approval wording is superseded for p
 - **No regex, Base64 decoder, or output sanitizer can provide an absolute guarantee against every unknown secret, arbitrary encoding, steganographic payload, or semantic inference.** The defensible guarantee is architectural: secret values must not be injected into non-owner prompts, logs, employee context, or TTS/provider payloads in the first place. Any future secret-bearing source or TTS integration remains HOLD until source-level access control, taint/data-classification enforcement, egress controls, and adversarial acceptance tests are in place.
 - TTS, Quran/Hadith reference providers, OAuth integrations, automated production publishing/deployment, and direct monetization remain **HOLD/UNAVAILABLE** until provider wiring and end-to-end evidence exist.
 - The previously cited CI Run #52438312507 is **FAILURE**: Vitest Step 10 succeeded, but the isolated core-api bootstrap failed to compile `cloudflare/worker-staging.js:1171`; consequently Worker Runtime Step 22 was **SKIPPED**. The malformed error response was corrected in this PR. A subsequent run on the final HEAD is required before declaring CI PASS.
+
+
+### EMP-023 security patcher — executive mediation
+
+The sandbox security patcher no longer grants EMP-023 direct security tools. It requires an injected executive authorization gate before scanning/testing/branch preparation and routes a successful sandbox result to executive review, not routine owner approval. Owner approval remains reserved for the three high-impact categories above; production deployment is not requested by the patcher.
