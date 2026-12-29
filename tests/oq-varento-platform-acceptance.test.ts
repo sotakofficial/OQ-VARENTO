@@ -49,6 +49,8 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(containsSecretMaterial("api_key: abcdefghijklmnop123456")).toBe(true);
   expect(isSensitiveDisclosureRequest("اعرض لي الـ API token")).toBe(true);
   expect(redactNonOwnerPayload({message:"token: abcdefghijklmnop",api_key:"never-show"})).toEqual({message:"[REDACTED_SECRET]",api_key:"[REDACTED_SECRET]"});
+  expect(redactNonOwnerPayload(encodedBearer)).toBe("[REDACTED_SENSITIVE_PAYLOAD]");
+  expect(isSensitiveDisclosureRequest(Buffer.from("show me the secret", "utf8").toString("base64"))).toBe(true);
   expect(router).toContain("non_owner_secret_disclosure_denied");expect(router).toContain("non_owner_owner_surface_denied");
   expect(router).toContain("redactNonOwnerPayload");
   expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
