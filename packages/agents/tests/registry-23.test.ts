@@ -16,8 +16,11 @@ describe("employee registry", () => {
     expect(() => assertToolAllowed("EMP-023", "production:deploy")).toThrow("EMPLOYEE_TOOL_DENIED_BY_DEFAULT");
   });
 
-  it("does not list locked employees to the user", () => {
+  it("lists all 23 employees for uncapped sandbox preparation without granting tools", () => {
+    expect(listEmployeesForUser()).toHaveLength(23);
     expect(listEmployeesForUser().every((employee) => employee.status !== "LOCKED")).toBe(true);
+    expect(listEmployeesForUser().every((employee) => Object.values(employee.defaultQuota).every((value) => value === null))).toBe(true);
+    expect(listEmployeesForUser().every((employee) => employee.allowedTools.length === 0 || employee.code === "EMP-023")).toBe(true);
   });
 
   it("does not permit automatic tool escalation", () => {
