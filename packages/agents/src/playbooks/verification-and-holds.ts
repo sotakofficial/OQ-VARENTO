@@ -18,7 +18,7 @@ export const CONTENT_GROWTH_BLUEPRINT: AgentBlueprint = Object.freeze({
   {id:"q5_sandbox_diff",check:"مقارنة نسختين على الأقل في Sandbox",required:true}
  ]},
  verification:{unitTestTarget:"tests/playbooks-verification.test.ts",requiresRealCiPass:true,allowSyntheticPass:false}
-} satisfies AgentBlueprint));
+} satisfies AgentBlueprint);
 export function validateAgentBlueprint(blueprint:AgentBlueprint,targetMode:"sandbox"|"live"="sandbox",hasExplicitApproval=false):BlueprintValidationResult {
  const errors:string[]=[];
  if(!blueprint.id.trim())errors.push("MISSING_AGENT_ID");
