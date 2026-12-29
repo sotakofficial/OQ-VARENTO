@@ -1,3 +1,4 @@
+import { getEmployeeToneInstruction } from "./tone-persona-pack";
 import { EMPLOYEE_REGISTRY } from "./registry-23";
 export const PERSONA_TONE_POLICY = [
 "النبرة الافتراضية: لهجة مصرية طبيعية راقية وودودة، مباشرة ومختصرة، بلا فصحى مصطنعة أو رطانة.",
@@ -20,7 +21,7 @@ export function sanitizePersonaReply(reply:string,context=""):string {
 }
 export function getEmployeePersonaInstruction(code:string,baseInstruction=""):string {
  if(!EMPLOYEE_REGISTRY.some(employee=>employee.code===code))throw new Error("UNKNOWN_EMPLOYEE_PERSONA");
- return [baseInstruction.trim(),PERSONA_TONE_POLICY].filter(Boolean).join("\n\n");
+ return [baseInstruction.trim(),PERSONA_TONE_POLICY,getEmployeeToneInstruction(code)].filter(Boolean).join("\n\n");
 }
 export function getAllEmployeePersonaInstructions():Readonly<Record<string,string>> {
  return Object.freeze(Object.fromEntries(EMPLOYEE_REGISTRY.map(employee=>[employee.code,getEmployeePersonaInstruction(employee.code)])));
