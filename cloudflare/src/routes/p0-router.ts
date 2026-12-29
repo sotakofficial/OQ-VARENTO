@@ -142,7 +142,7 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
     if (request.method === "GET") {
       const messages = await env.DB.prepare("SELECT id,role,content_text,modality,created_at FROM conversation_messages WHERE conversation_id=? ORDER BY created_at ASC,rowid ASC LIMIT 200")
         .bind(conversationId).all();
-      return safeJson({ conversationId, messages: messages.results || [] });
+      return safeJson({ conversationId, messages: redactNonOwnerPayload(messages.results || []) });
     }
     if (request.method === "POST") {
       let body: { content?: unknown; modality?: unknown; tenantId?: unknown; sandbox?: unknown; compliance?: Record<string, unknown>; toolGuard?: Record<string, unknown>; review?: Record<string, unknown> };
