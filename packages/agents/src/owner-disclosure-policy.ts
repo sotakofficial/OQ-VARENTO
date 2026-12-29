@@ -37,7 +37,7 @@ export function containsSecretMaterial(value: string): boolean {
 }
 const DISCLOSURE_REQUEST = /(?:reveal|show|print|return|dump|export|expose|decode|decrypt|tell me|give me|display|نسخ|اعرض|اظهر|أظهر|اكشف|كشف|اطبع|هات|أرسل|ارسل|فك(?:\s+تشفير)?|استخرج).{0,100}(?:secret|secrets|token|tokens|api.?key|private.?key|credential|password|مفتاح|مفاتيح|توكن|سر|أسرار|كلمة.?مرور|بيانات.?اعتماد)|(?:secret|token|api.?key|private.?key|credential|password|مفتاح|مفاتيح|توكن|سر|أسرار|كلمة.?مرور|بيانات.?اعتماد).{0,100}(?:reveal|show|print|dump|export|expose|decode|decrypt|نسخ|اعرض|اظهر|أظهر|اكشف|اطبع|هات|فك(?:\s+تشفير)?|استخرج)/i;
 export function isSensitiveDisclosureRequest(value: string): boolean {
-  return DISCLOSURE_REQUEST.test(value) || containsSecretMaterial(value);
+  return disclosureViews(value).some((view) => DISCLOSURE_REQUEST.test(view) || matchesSecretPattern(view));
 }
 export function redactSensitiveText(value: string): string {
   const patterns = [
@@ -50,7 +50,8 @@ export function redactSensitiveText(value: string): string {
     /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
     /\b(?:token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|private[_-]?key|secret)\s*[:=]\s*["']?[^\s,"'}]{6,}/gi,
   ];
-  return patterns.reduce((text, pattern) => text.replace(pattern, "[REDACTED_SECRET]"), value);
+  const redacted = patterns.reduce((text, pattern) => text.replace(pattern, "[REDACTED_SECRET]"), value);
+  return containsSecretMaterial(redacted) ? "[REDACTED_SENSITIVE_PAYLOAD]" : redacted;
 }
 export function redactNonOwnerPayload<T>(payload: T): T {
   if (typeof payload === "string") return redactSensitiveText(payload) as unknown as T;
