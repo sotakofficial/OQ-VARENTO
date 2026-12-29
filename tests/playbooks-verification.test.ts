@@ -44,7 +44,7 @@ describe("playbook exports, agent blueprint and sandbox governance",()=>{
   expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
   expect(EMPLOYEE_OPERATIONAL_CEILINGS.every(item=>item.preparatoryWork==="OPEN"&&item.routineTaskLimit===null&&item.parallelWorkLimit===null&&item.runtimeLimitSeconds===null&&item.tokenBudgetLimit===null)).toBe(true);
   expect(EMPLOYEE_REGISTRY.every(employee=>Object.values(employee.defaultQuota).every(value=>value===null))).toBe(true);
-  expect(EMPLOYEE_REGISTRY.every(employee=>employee.requiresOwnerApproval)).toBe(true);
+  expect(EMPLOYEE_REGISTRY.every(employee=>employee.requiresOwnerApproval&&employee.ownerOnlyDisclosureRequired===true)).toBe(true);
   expect(OWNER_APPROVAL_BOUNDARIES).toEqual(["direct_financial_action","production_publication","legally_binding_contract"]);
   expect(canContinuePreparatoryWork("EMP-023")).toBe(true);
   expect(canContinuePreparatoryWork("EMP-999")).toBe(false);
