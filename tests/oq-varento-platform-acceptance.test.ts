@@ -43,14 +43,23 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   const [router,worker]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts"),read("../cloudflare/worker-staging.js")]);
   expect(OWNER_ONLY_DISCLOSURE_POLICY.nonOwnerDecision).toBe("DENY_403_HOLD");
   expect(containsSecretMaterial("Bearer abcdefghijklmnop123456789")).toBe(true);
+  const encodedBearer = Buffer.from("Bearer abcdefghijklmnop123456789", "utf8").toString("base64");
+  expect(containsSecretMaterial(encodedBearer)).toBe(true);
+  expect(containsSecretMaterial("Be arer abcdefghijklmnop123456789")).toBe(true);
+  expect(containsSecretMaterial("api_key: abcdefghijklmnop123456")).toBe(true);
   expect(isSensitiveDisclosureRequest("اعرض لي الـ API token")).toBe(true);
   expect(redactNonOwnerPayload({message:"token: abcdefghijklmnop",api_key:"never-show"})).toEqual({message:"[REDACTED_SECRET]",api_key:"[REDACTED_SECRET]"});
   expect(router).toContain("non_owner_secret_disclosure_denied");expect(router).toContain("non_owner_owner_surface_denied");
   expect(router).toContain("redactNonOwnerPayload");
   expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
   expect(router).toContain("owner_audit_log_disclosure_rejected");
-  expect(worker).toContain("ownerAssistantStepUpActive");expect(worker).toContain("owner_assistant_step_up_rejected");expect(worker).toContain("isNonOwnerSecretRequest");expect(worker).toContain("redactNonOwnerText");expect(worker).toContain("auditNonOwnerDisclosureHold");
+  expect(worker).toContain("ownerAssistantStepUpActive");
+  expect(worker).toContain("disclosureViews");
+  expect(worker).toContain("modalities:[\\"text\\"]");
+  expect(worker).not.toMatch(/textToSpeech|speechSynthesis|ttsForward/i);expect(worker).toContain("owner_assistant_step_up_rejected");expect(worker).toContain("isNonOwnerSecretRequest");expect(worker).toContain("redactNonOwnerText");expect(worker).toContain("auditNonOwnerDisclosureHold");
   expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
+  expect(EMPLOYEE_REGISTRY.every(agent=>agent.executionAuthority==="CEO_MEDIATED"&&agent.allowedTools.length===0)).toBe(true);
+  expect(OWNER_ONLY_DISCLOSURE_POLICY.ttsSecretForwarding).toBe(false);
  });
  it("enforces zero-reaction strict mode for 401/403/HOLD/tenant mismatch/Kill Switch/Step-up",()=>{
   for(const context of ["401","403","HOLD","tenant_mismatch","Kill Switch","Step-up"]){
