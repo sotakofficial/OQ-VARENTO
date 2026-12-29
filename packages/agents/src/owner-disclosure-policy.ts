@@ -29,15 +29,15 @@ export function redactSensitiveText(value: string): string {
   return patterns.reduce((text, pattern) => text.replace(pattern, "[REDACTED_SECRET]"), value);
 }
 export function redactNonOwnerPayload<T>(payload: T): T {
-  if (typeof payload === "string") return redactSensitiveText(payload) as T;
-  if (Array.isArray(payload)) return payload.map((item) => redactNonOwnerPayload(item)) as T;
+  if (typeof payload === "string") return redactSensitiveText(payload) as unknown as T;
+  if (Array.isArray(payload)) return payload.map((item) => redactNonOwnerPayload(item)) as unknown as T;
   if (payload && typeof payload === "object") {
     const output: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
       output[key] = /^(?:secret|secrets|token|access_token|refresh_token|api_key|client_secret|password|credential|private_key)$/i.test(key)
         ? "[REDACTED_SECRET]" : redactNonOwnerPayload(value);
     }
-    return output as T;
+    return output as unknown as T;
   }
   return payload;
 }
