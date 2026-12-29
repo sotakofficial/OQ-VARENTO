@@ -16,7 +16,7 @@ export function selectMessageReaction(message: string): "👍" | "😂" | "✨" 
  return value.trim()?"👍":null;
 }
 export function sanitizePersonaReply(reply:string,context=""):string {
- const text=String(reply||"").trim(); return isStrictPersonaContext(context)?text.replace(EMOJI,"").replace(/\s{2,}/g," ").trim():text;
+ const text=String(reply||"").trim(); return isStrictPersonaContext(context)?text.replace(EMOJI,"").replace(/(?:هههه+|لول|بهزر|بمزح|على سبيل المزاح)/gi,"").replace(/\s{2,}/g," ").trim():text;
 }
 export function getEmployeePersonaInstruction(code:string,baseInstruction=""):string {
  if(!EMPLOYEE_REGISTRY.some(employee=>employee.code===code))throw new Error("UNKNOWN_EMPLOYEE_PERSONA");
