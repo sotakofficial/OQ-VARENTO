@@ -17,7 +17,12 @@ function storeFixture() {
   return {store,queue};
 }
 describe("CEO stateless tenant dispatch and local vault",()=>{
- it("routes deputies deterministically across six departments without direct tools",()=>{\n  expect(DEPUTY_DISPATCHERS).toHaveLength(6);\n  expect(DEPUTY_DISPATCHERS.every(d=>d.directInternalTools.length===0&&d.tenantScoped)).toBe(true);\n  expect(chooseDeputy("production_content","request:123456789012")).toBe(chooseDeputy("production_content","request:123456789012"));\n });\n it("isolates tenant queue slots and makes retries idempotent",async()=>{
+ it("routes deputies deterministically across six departments without direct tools",()=>{
+  expect(DEPUTY_DISPATCHERS).toHaveLength(6);
+  expect(DEPUTY_DISPATCHERS.every(d=>d.directInternalTools.length===0&&d.tenantScoped)).toBe(true);
+  expect(chooseDeputy("production_content","request:123456789012")).toBe(chooseDeputy("production_content","request:123456789012"));
+ });
+ it("isolates tenant queue slots and makes retries idempotent",async()=>{
   const {store,queue}=storeFixture(); const base={projectId:"p1",idempotencyKey:"request:123456789012",jobType:"research",requestedBy:"owner-1",payload:{},estimatedNeurons:20,nowMs:1000};
   expect((await dispatchExecutiveTask({...base,verifiedTenantId:"tenant-a",verifiedActorId:"owner-1"},store)).status).toBe("QUEUED");
   expect((await dispatchExecutiveTask({...base,verifiedTenantId:"tenant-a",verifiedActorId:"owner-1"},store)).status).toBe("DUPLICATE");
