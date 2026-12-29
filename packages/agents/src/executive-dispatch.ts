@@ -121,6 +121,10 @@ export async function recordIntegrationFailure(
   });
 }
 
+export async function recordIntegrationSuccess(store: DispatchStore, tenantId: string, integration: string): Promise<void> {
+  await store.putCircuitState(tenantId, integration, { failures: 0, openUntil: 0 });
+}
+
 export const UNVERIFIED_INTEGRATION_STATES: Readonly<Record<string, IntegrationState>> = Object.freeze({
   tts: "UNAVAILABLE",
   quran_hadith_references: "UNAVAILABLE",
