@@ -13,7 +13,7 @@ function setup(){
  return{patcher:new SandboxSecurityPatcher(sandbox,reviews,gate),calls};
 }
 describe("EMP-023 sandbox security patcher",()=>{
- it("scans, tests before and after, and creates an owner approval without deploying",async()=>{
+ it("scans, tests before and after, and creates an executive review without deploying",async()=>{
   const {patcher,calls}=setup();
   const source="const response = await fetch(request.url);";
   const result=await patcher.inspectAndPrepare({tenantId:"tenant-a",projectId:"project-a",employeeId:"EMP-023-SEC-PATCHER",baseSha:sha,files:[{path:"src/unsafe.ts",content:source}],patch:[{path:"src/unsafe.ts",before:source,after:"const response = await fetch(allowlistedUrl);",rationale:"Constrain remote request target"}]});
