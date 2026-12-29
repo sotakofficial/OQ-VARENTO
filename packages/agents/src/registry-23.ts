@@ -23,20 +23,20 @@ export const EMPLOYEE_REGISTRY: readonly EmployeeDefinition[] = Object.freeze([
   { code: "EMP-003", name: "Content Planner", specialty: "Editorial calendars and content planning", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-004", name: "Scriptwriter and Story Editor", specialty: "Scripts, story structure, dialogue and narrative editing", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 300, 14000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-005", name: "Creative Producer", specialty: "Creative direction, production briefs and shot plans", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 300, 12000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
-  { code: "EMP-006", name: "Video and Audio Editor", specialty: "Video and audio edit planning and quality review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 12000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-006", name: "Video and Audio Editor", specialty: "Video and audio edit planning and quality review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 12000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-007", name: "Thumbnail and Design Specialist", specialty: "Thumbnail, graphic and visual design briefs", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 300, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-008", name: "SEO and Metadata Specialist", specialty: "Search optimization, metadata and structured content", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 180, 8000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
-  { code: "EMP-009", name: "Publishing and Scheduling Operator", specialty: "Publishing packages and schedule preparation", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 6000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-009", name: "Publishing and Scheduling Operator", specialty: "Publishing packages and schedule preparation", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 6000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-010", name: "Community Manager", specialty: "Community response drafts and moderation triage", allowedTools: denyByDefault, defaultQuota: quota(12, 2, 180, 8000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-011", name: "Analytics and Growth Analyst", specialty: "Performance analysis, measurement and growth experiments", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-012", name: "Safety, Copyright and Policy Reviewer", specialty: "Safety, rights, policy and claims review", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "BETA_STAGING" },
-  { code: "EMP-013", name: "Monetization and Partnerships Analyst", specialty: "Monetization analysis and partnership research", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 8000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-013", name: "Monetization and Partnerships Analyst", specialty: "Monetization analysis and partnership research", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 180, 8000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-014", name: "Repurposing and Localization Specialist", specialty: "Content adaptation, translation and localization", allowedTools: denyByDefault, defaultQuota: quota(10, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-015", name: "Channel QA Auditor", specialty: "Independent channel deliverable quality audits", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 180, 8000), requiresOwnerApproval: true, status: "BETA_STAGING" },
-  { code: "EMP-016", name: "Software Engineering Specialist", specialty: "Application engineering and code review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 16000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-016", name: "Software Engineering Specialist", specialty: "Application engineering and code review", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 600, 16000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-017", name: "Quality Assurance Engineer", specialty: "Test design, regression analysis and acceptance validation", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 360, 12000), requiresOwnerApproval: true, status: "BETA_STAGING" },
-  { code: "EMP-018", name: "Data Engineering Specialist", specialty: "Data modelling, pipelines and data quality", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 360, 12000), requiresOwnerApproval: true, status: "LOCKED" },
-  { code: "EMP-019", name: "Finance Operations Specialist", specialty: "Financial operations analysis and reconciliation preparation", allowedTools: denyByDefault, defaultQuota: quota(3, 1, 180, 6000), requiresOwnerApproval: true, status: "LOCKED" },
+  { code: "EMP-018", name: "Data Engineering Specialist", specialty: "Data modelling, pipelines and data quality", allowedTools: denyByDefault, defaultQuota: quota(4, 1, 360, 12000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
+  { code: "EMP-019", name: "Finance Operations Specialist", specialty: "Financial operations analysis and reconciliation preparation", allowedTools: denyByDefault, defaultQuota: quota(3, 1, 180, 6000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-020", name: "Operations Specialist", specialty: "Operational planning, process design and service readiness", allowedTools: denyByDefault, defaultQuota: quota(6, 2, 240, 9000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-021", name: "Research Specialist", specialty: "Cross-domain research and evidence validation", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
   { code: "EMP-022", name: "Trend Intelligence Specialist", specialty: "Trend signals, forecasting and opportunity analysis", allowedTools: denyByDefault, defaultQuota: quota(8, 2, 240, 10000), requiresOwnerApproval: true, status: "SANDBOX_MOCK" },
@@ -85,7 +85,7 @@ export function assertNoToolEscalation(
 }
 
 export function listEmployeesForUser(): readonly EmployeeDefinition[] {
-  return EMPLOYEE_REGISTRY.filter((employee) => employee.status !== "LOCKED");
+  return EMPLOYEE_REGISTRY;
 }
 
 export function assertRegistryIntegrity(): void {
