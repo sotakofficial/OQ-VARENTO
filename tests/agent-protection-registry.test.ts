@@ -3,12 +3,12 @@ import { EMPLOYEE_REGISTRY, assertRegistryIntegrity } from "../packages/agents/s
 import { PROTECTION_ROLE_REGISTRY, assertProtectionRolesFailClosed } from "../packages/agents/src/protection-registry";
 
 describe("OQ VARENTO workforce status registry", () => {
-  it("preserves the complete 23-person employee roster and its current lifecycle states", () => {
+  it("exposes all 23 employees for preparation while retaining sandbox/staging-only lifecycle states", () => {
     assertRegistryIntegrity();
     expect(EMPLOYEE_REGISTRY).toHaveLength(23);
-    expect(EMPLOYEE_REGISTRY.filter((employee) => employee.status === "SANDBOX_MOCK")).toHaveLength(13);
+    expect(EMPLOYEE_REGISTRY.filter((employee) => employee.status === "SANDBOX_MOCK")).toHaveLength(19);
     expect(EMPLOYEE_REGISTRY.filter((employee) => employee.status === "BETA_STAGING")).toHaveLength(4);
-    expect(EMPLOYEE_REGISTRY.filter((employee) => employee.status === "LOCKED")).toHaveLength(6);
+    expect(EMPLOYEE_REGISTRY.filter((employee) => employee.status === "LOCKED")).toHaveLength(0);
     expect(EMPLOYEE_REGISTRY.find((employee) => employee.code === "EMP-023")?.name).toBe("Autonomous Security and Vulnerability Patcher");
   });
 
