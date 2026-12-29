@@ -1,6 +1,7 @@
 export * from "../owner-disclosure-policy";
 export * from "../operational-ceilings";
 export * from "../executive-dispatch";
+export * from "../deputy-dispatchers";
 export * from "../local-role-adapters";
 export * from "../role-extensions";
 export * from "./types";
