@@ -1,3 +1,12 @@
+import { OWNER_ONLY_DISCLOSURE_POLICY } from "./owner-disclosure-policy";
+
+export const PROTECTION_ROLE_DISCLOSURE_POLICY = Object.freeze({
+  policy: OWNER_ONLY_DISCLOSURE_POLICY,
+  protectionRolesCanReadSecretValues: false,
+  protectionRolesCanEmitSecretValues: false,
+  protectionRolesCanGrantDisclosure: false,
+});
+
 export type ProtectionRoleStatus = "BETA_STAGING" | "SANDBOX_MOCK" | "HITL" | "HOLD";
 
 export interface ProtectionRole {
