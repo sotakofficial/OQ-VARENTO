@@ -1,7 +1,5 @@
-import { EMPLOYEE_REGISTRY, getEmployee } from "./registry-23";
-export const OWNER_APPROVAL_BOUNDARIES = Object.freeze([
-  "direct_financial_action", "production_publication", "legally_binding_contract",
-] as const);
+import { EMPLOYEE_REGISTRY, EMPLOYEE_OWNER_APPROVAL_BOUNDARIES, getEmployee } from "./registry-23";
+export const OWNER_APPROVAL_BOUNDARIES = EMPLOYEE_OWNER_APPROVAL_BOUNDARIES;
 export type OwnerApprovalBoundary = typeof OWNER_APPROVAL_BOUNDARIES[number];
 export interface EmployeeOperationalCeiling {
   employeeCode: string; preparatoryWork: "OPEN"; routineTaskLimit: null; parallelWorkLimit: null;
