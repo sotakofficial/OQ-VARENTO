@@ -237,7 +237,7 @@ export default function App() {
               <View key={employee.code} style={styles.employeeCard}>
                 <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
                 <Text style={styles.muted}>{employee.specialty}</Text>
-                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · موافقة المالك مطلوبة</Text>
+                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · التحضير مفتوح؛ موافقة المالك للماليات والنشر الإنتاجي والتعاقد الملزم</Text>
                 <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · بانتظار ربط خادم</Text></Pressable>
               </View>
             ))}
