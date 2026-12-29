@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPLOYEE_REGISTRY } from "../packages/agents/src/registry-23";
+import { getEmployeePersonaInstruction } from "../packages/agents/src/persona-policy";
 import {
   OQ_VARENTO_TONE_PERSONA_PACK,
   buildOwnerReturnReport,
@@ -14,6 +15,7 @@ describe("OQ VARENTO shared tone and persona pack", () => {
     expect(EMPLOYEE_REGISTRY).toHaveLength(23);
     expect(EMPLOYEE_REGISTRY.every((employee) => employee.allowedTools.length === 0 && employee.executionAuthority === "CEO_MEDIATED")).toBe(true);
     expect(getExecutiveToneInstruction()).toContain("only internal operational executor");
+    expect(getEmployeePersonaInstruction("EMP-001")).toContain("CEO-mediated workflow");
     for (const employee of EMPLOYEE_REGISTRY) {
       expect(getEmployeeToneInstruction(employee.code)).toContain(employee.code);
       expect(getEmployeeToneInstruction(employee.code)).toContain("Never disclose");
