@@ -1,4 +1,15 @@
 import type { AgentBlueprint, BlueprintValidationResult, HoldDependency, HoldStatus, PromotionDecision, PromotionEvidence } from "./types";
+import { EMPLOYEE_OPERATIONAL_CEILINGS, OWNER_APPROVAL_BOUNDARIES } from "../operational-ceilings";
+import { OWNER_ONLY_DISCLOSURE_POLICY } from "../owner-disclosure-policy";
+
+export const PLATFORM_EXECUTION_GUARDRAILS = Object.freeze({
+  employeePreparatoryWork: "OPEN" as const,
+  employeeCount: EMPLOYEE_OPERATIONAL_CEILINGS.length,
+  employeeOperationalCeilings: EMPLOYEE_OPERATIONAL_CEILINGS,
+  ownerApprovalBoundaries: OWNER_APPROVAL_BOUNDARIES,
+  disclosure: OWNER_ONLY_DISCLOSURE_POLICY,
+  externalActionsRemainApprovalGated: true,
+});
 export const REQUIRED_FORBIDDEN_ACTIONS = ["direct_social_publishing","financial_transfers_or_payouts","scope_self_escalation","bypass_gate_a_or_gate_b","append_only_audit_log_mutation"] as const;
 export const CONTENT_GROWTH_BLUEPRINT: AgentBlueprint = Object.freeze({
  id:"agt_content_growth_lead",codeName:"Content & Reach Specialist",department:"content_and_growth",
