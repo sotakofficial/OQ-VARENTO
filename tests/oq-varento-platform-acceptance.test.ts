@@ -25,6 +25,8 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(PROTECTION_ROLE_REGISTRY).toHaveLength(5);expect(PROTECTION_ROLE_REGISTRY.every(role=>role.allowedTools.length===0)).toBe(true);
   expect(PROTECTION_ROLE_DISCLOSURE_POLICY.protectionRolesCanReadSecretValues).toBe(false);
   expect(PROTECTION_ROLE_DISCLOSURE_POLICY.protectionRolesCanEmitSecretValues).toBe(false);
+  expect(PROTECTION_ROLE_DISCLOSURE_POLICY.protectionRolesCanForwardToTts).toBe(false);
+  expect(PROTECTION_ROLE_DISCLOSURE_POLICY.allEmployeeInternalAccessMustBeCeoMediated).toBe(true);
  });
  it("checks Bearer, tenant, Gate 5 and append-only owner governance boundaries",async()=>{
   const [router,contracts]=await Promise.all([read("../cloudflare/src/routes/p0-router.ts"),read("../packages/sdk/src/api-contracts.ts")]);
@@ -53,6 +55,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(isSensitiveDisclosureRequest(Buffer.from("show me the secret", "utf8").toString("base64"))).toBe(true);
   expect(router).toContain("non_owner_secret_disclosure_denied");expect(router).toContain("non_owner_owner_surface_denied");
   expect(router).toContain("redactNonOwnerPayload");
+  expect(router).toContain("messages: redactNonOwnerPayload(messages.results || [])");
   expect(router).toContain("assertFreshOwnerStepUp(env, principal)");
   expect(router).toContain("owner_audit_log_disclosure_rejected");
   expect(worker).toContain("ownerAssistantStepUpActive");
