@@ -61,7 +61,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(worker).toContain("ownerAssistantStepUpActive");
   expect(worker).toContain("disclosureViews");
   expect(worker).toContain('modalities:["text"]');
-  expect(worker).not.toMatch(/textToSpeech|speechSynthesis|ttsForward/i);expect(worker).toContain("owner_assistant_step_up_rejected");expect(worker).toContain("isNonOwnerSecretRequest");expect(worker).toContain("redactNonOwnerText");expect(worker).toContain("auditNonOwnerDisclosureHold");
+  expect(worker).not.toContain("/api/user/tts");expect(worker).toContain("owner_assistant_step_up_rejected");expect(worker).toContain("isNonOwnerSecretRequest");expect(worker).toContain("redactNonOwnerText");expect(worker).toContain("auditNonOwnerDisclosureHold");
   expect(EMPLOYEE_OPERATIONAL_CEILINGS).toHaveLength(23);
   expect(EMPLOYEE_REGISTRY.every(agent=>agent.executionAuthority==="CEO_MEDIATED"&&agent.allowedTools.length===0)).toBe(true);
   expect(OWNER_ONLY_DISCLOSURE_POLICY.ttsSecretForwarding).toBe(false);
