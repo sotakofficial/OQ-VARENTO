@@ -14,6 +14,7 @@ import {
 import { handleOwnerApprovalDecision } from "./owner-approvals";
 import { handleOwnerKillSwitch } from "./owner-kill-switch";
 import { PERSONA_TONE_POLICY } from "../../../packages/agents/src/persona-policy";
+import { isSensitiveDisclosureRequest, redactNonOwnerPayload } from "../../../packages/agents/src/owner-disclosure-policy";
 
 export type GateDecision = "PASS" | "HOLD";
 
@@ -148,6 +149,12 @@ async function handleUserRoutes(request: Request, env: P0Env, principal: Authent
       try { body = await request.json() as typeof body; } catch { return safeJson({ error: "invalid_json" }, 400); }
       const content = String(body.content || "").trim();
       const modality = String(body.modality || "text");
+      if (isSensitiveDisclosureRequest(content)) {
+        const auditId = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,'non_owner_secret_disclosure_denied','security_disclosure',?,?)")
+          .bind(auditId, principal.tenant_id, principal.id, conversationId, JSON.stringify({ reason: "NON_OWNER_SECRET_DISCLOSURE_ATTEMPT", decision: "DENY_403_HOLD", values_recorded: false })).run();
+        return safeJson({ ok: false, status: "HOLD", error: "secret_disclosure_forbidden", auditId }, 403);
+      }
       if (!content || content.length > 16000 || !["text"].includes(modality)) return safeJson({ error: "message_payload_invalid" }, 400);
       const role: AuditLogEntry["actor_role"] = principal.role === "owner" ? "owner" : principal.role === "ceo" ? "ceo" : "agent";
       let killSwitchScope: "none" | "agent" | "project" | "platform" = "none";
@@ -321,6 +328,12 @@ async function handleOwnerRoutes(request: Request, env: P0Env, principal: Authen
   }
   if (url.pathname === "/api/v1/owner/audit-logs") {
     if (request.method !== "GET") return safeJson({ error: "method_not_allowed" }, 405);
+    try { await assertFreshOwnerStepUp(env, principal); }
+    catch (error) {
+      await env.DB.prepare("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,resource_id,details_json) VALUES(?,?,?,?,?,NULL,?)")
+        .bind(crypto.randomUUID(), principal.tenant_id, principal.id, "owner_audit_log_disclosure_rejected", "audit_log", JSON.stringify({ reason: "STEP_UP_REQUIRED", values_recorded: false })).run();
+      throw error;
+    }
     const rows = await env.DB.prepare("SELECT id,event_type,resource_type,resource_id,details_json,created_at FROM audit_logs WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100")
       .bind(principal.tenant_id).all();
     return safeJson({ auditLogs: rows.results || [] });
@@ -440,7 +453,15 @@ export async function dispatchP0ApiRequest(request: Request, env: P0Env): Promis
     const principal = await verifyJwtSession(request, env, isOwner ? "owner" : "user");
     await enforceCentralPolicy(env, pathname);
     if (isOwner) return await handleOwnerRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
-    return await handleUserRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
+    const userResponse = await handleUserRoutes(request, env, principal) ?? safeJson({ error: "route_not_found" }, 404);
+    const responseType = userResponse.headers.get("content-type") || "";
+    if (!responseType.includes("application/json")) return userResponse;
+    const payload = await userResponse.json() as unknown;
+    const redacted = redactNonOwnerPayload(payload);
+    const headers = new Headers(userResponse.headers);
+    headers.delete("content-length");
+    headers.set("cache-control", "no-store");
+    return new Response(JSON.stringify(redacted), { status: userResponse.status, statusText: userResponse.statusText, headers });
   } catch (error) {
     if (error instanceof P0PolicyError) return safeJson({ error: error.code, message: error.message }, error.status);
     return safeJson({ error: "p0_route_failed" }, 503);
