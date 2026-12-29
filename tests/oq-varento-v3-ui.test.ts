@@ -83,4 +83,26 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(webOwner).not.toContain("/api/v1/user/message-feedback");
   });
 
+  it("keeps owner architecture and repository portfolio documents out of public and user-facing surfaces", async () => {
+    const userApp = await read("../apps/mobile-user/App.tsx");
+    const userChat = await read("../apps/mobile-user/components/OqVarentoChatPanel.tsx");
+    const userWeb = await read("../cloudflare/user-workspace-enhancements.js");
+    const worker = await read("../cloudflare/worker-staging.js");
+    const ownerMapPath = new URL("../docs/OWNER_CEO_PROJECT_MAP.md", import.meta.url);
+    const ownerPortfolioPath = new URL("../docs/OWNER_REPOS_PORTFOLIO.md", import.meta.url);
+
+    await expect(readFile(ownerMapPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(ownerPortfolioPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+    for (const surface of [userApp, userChat, userWeb]) {
+      expect(surface).not.toContain("OWNER_CEO_PROJECT_MAP.md");
+      expect(surface).not.toContain("OWNER_REPOS_PORTFOLIO.md");
+      expect(surface).not.toContain("SEC-DLP-001");
+      expect(surface).not.toContain("EMP-023");
+    }
+    expect(worker).not.toContain("OWNER_CEO_PROJECT_MAP.md");
+    expect(worker).not.toContain("OWNER_REPOS_PORTFOLIO.md");
+    expect(worker).not.toContain("/api/v1/user/project-map");
+  });
+
 });
