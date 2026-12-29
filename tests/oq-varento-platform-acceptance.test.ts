@@ -13,7 +13,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
    read("../apps/mobile-user/components/OqVarentoChatPanel.tsx"),read("../apps/mobile-admin/components/OqVarentoChatPanel.tsx")
   ]);
   expect(userMobile).toContain('require("./assets/icon.png")');expect(ownerMobile).toContain('require("./assets/icon.png")');
-  expect(userMobile).toContain("setDrawerOpen");expect(ownerMobile).toContain("setDrawerOpen");
+  expect(userMobile).toContain("setDrawerOpen");expect(ownerMobile).toContain("setDrawerOpen");expect(ownerMobile).toContain("التحضير مفتوح؛ موافقة المالك للماليات والنشر الإنتاجي والتعاقد الملزم");
   expect(userMobile.match(/<Pressable/g)?.length??0).toBeGreaterThan(5);expect(ownerMobile.match(/<Pressable/g)?.length??0).toBeGreaterThan(10);
   expect(userWeb).toContain("oq-v3-logo");expect(userWeb).toContain("oq-v3-drawer-layer");
   expect(ownerWeb).toContain("oq-v3-owner-logo");expect(ownerWeb).toContain("oq-v3-owner-drawer-layer");
