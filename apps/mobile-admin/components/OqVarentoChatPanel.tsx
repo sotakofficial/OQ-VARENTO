@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { MobileAuthClient } from "../../../packages/sdk/src/mobile-auth-client";
 import { OWNER_API, type OwnerCeoChatResponse } from "../../../packages/sdk/src/api-contracts";
+import { selectMessageReaction } from "../../../packages/agents/src/persona-policy";
 
 type ChatMessage = { id: string; role: "user" | "assistant" | "system"; text: string };
 type Rating = "like" | "dislike";
@@ -44,7 +45,7 @@ export function OqVarentoChatPanel({ auth, ready }: { auth: MobileAuthClient; re
     <View style={styles.container}>
       <Text style={styles.header}>OQ VARENTO · Owner AI CEO</Text>
       <ScrollView style={[styles.feed,chatExpanded&&styles.feedExpanded]}>
-        {messages.map((m) => <View key={m.id} style={[styles.messageGroup,m.role==="user"?styles.userGroup:m.role==="assistant"?styles.assistantGroup:styles.systemGroup]}><View style={[styles.bubble,m.role==="user"?styles.userBubble:m.role==="assistant"?styles.assistantBubble:styles.systemBubble]}><Text style={styles.text}>{m.text}</Text></View>{m.role==="assistant"?<View style={styles.messageActions}><TouchableOpacity onPress={()=>void speakText(m.id,m.text)} style={[styles.actionButton,styles.listenButton,speakingId===m.id&&styles.actionActive]}><Text style={styles.listenText}>{speakingId===m.id?"■ إيقاف":"◖ استماع"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"like")} style={[styles.actionButton,ratings[m.id]==="like"&&styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"dislike")} style={[styles.actionButton,ratings[m.id]==="dislike"&&styles.actionActive]}><Text style={styles.actionText}>👎</Text></TouchableOpacity></View>:null}</View>)}
+        {messages.map((m) => <View key={m.id} style={[styles.messageGroup,m.role==="user"?styles.userGroup:m.role==="assistant"?styles.assistantGroup:styles.systemGroup]}><View style={[styles.bubble,m.role==="user"?styles.userBubble:m.role==="assistant"?styles.assistantBubble:styles.systemBubble]}><Text style={styles.text}>{m.text}</Text></View>{m.role==="user" && selectMessageReaction(m.text) ? <Text style={styles.actionText}>{selectMessageReaction(m.text)}</Text> : null}{m.role==="assistant"?<View style={styles.messageActions}><TouchableOpacity onPress={()=>void speakText(m.id,m.text)} style={[styles.actionButton,styles.listenButton,speakingId===m.id&&styles.actionActive]}><Text style={styles.listenText}>{speakingId===m.id?"■ إيقاف":"◖ استماع"}</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"like")} style={[styles.actionButton,ratings[m.id]==="like"&&styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity><TouchableOpacity onPress={()=>rateMessage(m.id,"dislike")} style={[styles.actionButton,ratings[m.id]==="dislike"&&styles.actionActive]}><Text style={styles.actionText}>👎</Text></TouchableOpacity></View>:null}</View>)}
       </ScrollView>
       <View style={styles.row}>
         <TouchableOpacity onPress={startDictation} style={[styles.micButton,dictating&&styles.actionActive]}><Text style={styles.actionText}>{dictating?"■":"🎙"}</Text></TouchableOpacity>

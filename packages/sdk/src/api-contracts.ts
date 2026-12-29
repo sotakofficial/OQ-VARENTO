@@ -29,6 +29,11 @@ export const OWNER_API = Object.freeze({
   stepUpChallenge: "/api/v1/owner/auth/step-up/challenge",
   totpEnroll: "/api/v1/owner/auth/mfa/totp/enroll",
   totpConfirm: "/api/v1/owner/auth/mfa/totp/confirm",
+  rollbackCeo: "/api/v1/owner/rollback/ceo",
+  rollbackPlatform: "/api/v1/owner/rollback/platform",
+  agentScope: (agentId: string) => "/api/v1/owner/agents/" + encodeURIComponent(assertPathId(agentId)) + "/scope",
+  safetyCheckpoint: "/api/v1/owner/safety-checkpoint",
+  projectMap: "/api/v1/owner/project-map",
 } as const);
 
 export type UserApiPath =
@@ -50,7 +55,12 @@ export type OwnerApiPath =
   | typeof OWNER_API.auditLogs
   | typeof OWNER_API.stepUpChallenge
   | typeof OWNER_API.totpEnroll
-  | typeof OWNER_API.totpConfirm;
+  | typeof OWNER_API.totpConfirm
+  | typeof OWNER_API.rollbackCeo
+  | typeof OWNER_API.rollbackPlatform
+  | ReturnType<typeof OWNER_API.agentScope>
+  | typeof OWNER_API.safetyCheckpoint
+  | typeof OWNER_API.projectMap;
 
 export type MobileApiPath = UserApiPath | OwnerApiPath;
 
@@ -122,13 +132,17 @@ export function assertApiPathForRole(role: "user" | "owner", path: string): void
     if (!knownUserPath) throw new TypeError("User applications may call only the declared user API contract.");
     return;
   }
-  const knownOwnerPath = Object.values(OWNER_API).some((value) => value === path);
+  const knownOwnerPath = Object.values(OWNER_API).some((value) => typeof value === "string" && value === path)
+    || /^\/api\/v1\/owner\/agents\/[A-Za-z0-9_-]{1,128}\/scope$/.test(path);
   if (!knownOwnerPath) throw new TypeError("Owner applications may call only the declared owner API contract.");
 }
 
 export function isStepUpProtectedOwnerRoute(method: ApiMethod, path: string): boolean {
   if (method === "GET") return false;
   return path === OWNER_API.approvalDecision
+    || path === OWNER_API.rollbackCeo || path === OWNER_API.rollbackPlatform
+    || path === OWNER_API.safetyCheckpoint || path === OWNER_API.projectMap
+    || /^\/api\/v1\/owner\/agents\/[A-Za-z0-9_-]{1,128}\/scope$/.test(path)
     || path === OWNER_API.killSwitch
     || path === OWNER_API.billingLock
     || path === OWNER_API.securityScan;

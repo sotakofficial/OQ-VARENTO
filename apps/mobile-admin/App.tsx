@@ -51,6 +51,7 @@ export default function App() {
   const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
   const [serverAudit, setServerAudit] = useState<OwnerAuditLog[]>([]);
   const [stepUp, setStepUp] = useState(false);
+  const [governanceStatus, setGovernanceStatus] = useState("الحالة لم تُحدّث بعد.");
   const [platformKillActive, setPlatformKillActive] = useState(false);
   const [tenantAgentKillActive, setTenantAgentKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
@@ -97,6 +98,24 @@ export default function App() {
   async function verifyStepUp() {
     try { await auth.verifyStepUp({ type: "totp", code: twoFactor }); setStepUp(true); setTwoFactor(""); setAudit((items) => ["SERVER_VERIFIED_OWNER_STEP_UP_2FA", ...items]); await refreshGateStatus(); await refreshAuditLogs(); await refreshKillSwitchStatus(); }
     catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
+  }
+
+
+  async function runGovernanceAction(path: string, method: "GET" | "POST") {
+    try {
+      if (twoFactor.trim()) await verifyStepUp();
+      const result = await auth.request<any>(method, path, method === "POST" ? {} : undefined);
+      const status = String(result.data?.status || "UNAVAILABLE");
+      const message = status === "HOLD" ? "الاستعادة متوقفة للحفاظ على سلامة البيانات."
+        : status === "UNAVAILABLE" ? "الخدمة غير متاحة حاليًا؛ لم يتم تغيير أي بيانات."
+        : "تم استلام الحالة من الخادم.";
+      setGovernanceStatus(message + " (" + status + ")");
+      Alert.alert("حالة العملية", message + "\n" + status);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "تعذر الحصول على الحالة.";
+      setGovernanceStatus("لم يتم تنفيذ أي تغيير. " + message);
+      Alert.alert("لم تكتمل العملية", message);
+    }
   }
 
   async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
@@ -172,13 +191,14 @@ export default function App() {
               </Pressable>
             ))}
             <Text style={styles.drawerSection}>الاستعادة الآمنة</Text>
-            <Pressable style={[styles.drawerItem, { opacity: 0.55 }]} disabled>
-              <Text style={styles.drawerItemText}>استعادة المدير التنفيذي · بانتظار ربط خادم</Text>
+            <Pressable style={styles.drawerItem} onPress={() => Alert.alert("تأكيد الاستعادة", "سيطلب الخادم تحقق Step-up، وقد يرفض العملية إذا لم تتوفر نقطة استعادة موثقة.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackCeo, "POST") }])}>
+              <Text style={styles.drawerItemText}>استعادة المدير التنفيذي</Text>
             </Pressable>
-            <Pressable style={[styles.drawerItem, { opacity: 0.55 }]} disabled>
-              <Text style={styles.drawerItemText}>استعادة المنصة · بانتظار ربط خادم</Text>
+            <Pressable style={styles.drawerItem} onPress={() => Alert.alert("تأكيد استعادة المنصة", "سيطلب الخادم تحقق Step-up، ولن تتم الاستعادة دون مصدر معتمد.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackPlatform, "POST") }])}>
+              <Text style={styles.drawerItemText}>استعادة المنصة</Text>
             </Pressable>
-            <Text style={styles.muted}>آخر نقطة أمان موثّقة: غير متاحة — لا يوجد Snapshot معتمد موثّق.</Text>
+            <Pressable style={styles.drawerItem} onPress={() => void runGovernanceAction(OWNER_API.safetyCheckpoint, "GET")}><Text style={styles.drawerItemText}>تحديث حالة نقطة الأمان</Text></Pressable>
+            <Text style={styles.muted}>{governanceStatus}</Text>
             <Text style={styles.drawerSection}>مساحة العمل</Text>
             <Pressable style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
               <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>

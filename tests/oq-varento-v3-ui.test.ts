@@ -1,4 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { getAllEmployeePersonaInstructions, isStrictPersonaContext, selectMessageReaction, sanitizePersonaReply } from "../packages/agents/src/persona-policy";
+import { EMPLOYEE_REGISTRY } from "../packages/agents/src/registry-23";
+import { PROTECTION_ROLE_REGISTRY } from "../packages/agents/src/protection-registry";
 import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
@@ -106,4 +109,21 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(worker).not.toContain("/api/v1/user/project-map");
   });
 
+  it("applies shared Egyptian persona and strict security mode to all 23 agents", () => {
+    const instructions = getAllEmployeePersonaInstructions();
+    expect(Object.keys(instructions)).toHaveLength(23);
+    expect(EMPLOYEE_REGISTRY).toHaveLength(23);
+    expect(PROTECTION_ROLE_REGISTRY).toHaveLength(5);
+    expect(PROTECTION_ROLE_REGISTRY.every((role) => role.allowedTools.length === 0)).toBe(true);
+    expect(Object.values(instructions).every((value) => value.includes("لهجة مصرية طبيعية راقية وودودة"))).toBe(true);
+    expect(selectMessageReaction("تمام، موافق على الخطة")).toBe("🤝");
+    expect(selectMessageReaction("هههه ممتاز 😂")).toBe("😂");
+    expect(selectMessageReaction("نجح الاختبار، شكرًا")).toBe("✨");
+    for (const context of ["401 unauthorized", "403 forbidden", "HOLD", "Kill Switch", "Step-up", "tenant_mismatch"]) {
+      expect(isStrictPersonaContext(context)).toBe(true);
+      expect(selectMessageReaction(context)).toBeNull();
+      expect(sanitizePersonaReply("تم التنفيذ 😂✨", context)).toBe("تم التنفيذ");
+    }
+    expect(Object.values(instructions).join(" ")).not.toMatch(/mcp__|sandbox:\/\/|github_pat_|Bearer [A-Za-z0-9._-]{20,}/i);
+  });
 });

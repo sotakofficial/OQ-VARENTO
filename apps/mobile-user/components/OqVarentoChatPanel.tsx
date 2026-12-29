@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import type { MobileAuthClient } from "../../../packages/sdk/src/mobile-auth-client";
 import type { ConversationMessage } from "../../../packages/sdk/src/api-contracts";
+import { selectMessageReaction } from "../../../packages/agents/src/persona-policy";
 
 type ChatMessage = { id: string; role: "user" | "assistant" | "system"; text: string };
 type Rating = "like" | "dislike";
@@ -131,6 +132,7 @@ export function OqVarentoChatPanel({ auth, roleLabel = "المدير الشخص�
                   <View style={[styles.bubble, message.role === "user" ? styles.userBubble : message.role === "assistant" ? styles.assistantBubble : styles.systemBubble]}>
                     <Text style={styles.text}>{message.text}</Text>
                   </View>
+                  {message.role === "user" && selectMessageReaction(message.text) ? <Text style={styles.actionText}>{selectMessageReaction(message.text)}</Text> : null}
                   {message.role === "assistant" ? <View style={styles.messageActions}>
                     <TouchableOpacity onPress={() => void speakText(message.id, message.text)} style={[styles.actionButton, styles.listenButton, speakingId === message.id && styles.actionActive]}><Text style={styles.listenText}>{speakingId === message.id ? "■ إيقاف" : "◖ استماع"}</Text></TouchableOpacity>
                     <TouchableOpacity onPress={() => rateMessage(message.id, "like")} style={[styles.actionButton, ratings[message.id] === "like" && styles.actionActive]}><Text style={styles.actionText}>👍</Text></TouchableOpacity>

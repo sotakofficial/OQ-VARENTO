@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
+import { dispatchP0ApiRequest } from "../cloudflare/src/routes/p0-router.ts";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "../cloudflare/tool-catalog-ui.js";
 import { register, createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -2347,4 +2348,13 @@ test('versioned mobile-user API rejects missing, cookie-only and malformed Beare
     assert.equal(response.status, 401, item.name + ' must return HTTP 401 from stagingWorker.fetch');
     assert.equal((await response.json()).error, item.error, item.name + ' must return a stable JSON auth error');
   }
+});
+
+test('owner governance routes remain behind the shared Bearer JWT owner gate at Worker Runtime', async () => {
+ const routes=[['/api/v1/owner/rollback/ceo','POST'],['/api/v1/owner/rollback/platform','POST'],['/api/v1/owner/agents/EMP-001/scope','PATCH'],['/api/v1/owner/safety-checkpoint','GET'],['/api/v1/owner/project-map','GET']];
+ for(const [path,method] of routes){
+  const response=await dispatchP0ApiRequest(new Request('https://example.test'+path,{method}),{});
+  assert.equal(response.status,401,path+' must reject requests without Bearer JWT');
+  assert.equal((await response.json()).error,'bearer_token_required',path);
+ }
 });
