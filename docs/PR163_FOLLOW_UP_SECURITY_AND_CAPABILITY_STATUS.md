@@ -144,3 +144,11 @@ This section is additive to the preceding matrix; it does not claim that externa
 - Automatic publication: HOLD.
 - Live monetization activation and direct payouts: HOLD pending provider verification and owner approval.
 - No external integration is upgraded to PASS by policy metadata or unit tests alone.
+
+
+### Legacy web/user route coverage and retained infrastructure guards
+- The legacy owner-web assistant read/write routes now require the same fresh owner Step-up session and append a redacted rejection event when Step-up is absent. Until the web session completes the shared Step-up flow, the legacy assistant correctly returns 403/HOLD rather than disclosing owner conversation data.
+- The legacy non-owner user chat route now denies recognized secret-disclosure requests with 403/HOLD, appends a reason-only audit event, redacts recognized secret formats from assistant replies and saved conversation history, and does not put request values or caller-supplied identifiers in the DLP audit event.
+- The P0 /api/v1/user route applies the same request denial and response redaction. The owner CEO route and owner audit-log route continue to require server-verified fresh Step-up and strict tenant binding.
+- The existing global AI-neuron budget and the D1 max_parallel_agents infrastructure ceiling remain unchanged. They are compute/resource safeguards, not employee daily task quotas; the durable scheduler continues queued work within its configured concurrency. Removing the shared compute budget or changing the D1 concurrency constraint would require a separately reviewed cost/capacity decision and schema migration, so neither is silently bypassed here.
+- No claim is made that 23 production employee runtimes are active. All 23 registry entries are open for preparatory work; execution tools, provider access, production publication, financial movement, and legally binding commitments remain separately gated.
