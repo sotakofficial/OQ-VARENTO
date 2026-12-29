@@ -40,7 +40,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(app).toContain('setTab(item.id); setDrawerOpen(false)');
     expect(app).not.toContain('OQ VARENTO · OWNER</Text>');
     const chat = await read("../apps/mobile-admin/components/OqVarentoChatPanel.tsx");
-    expect(chat).toContain('role: "assistant", text: result.data.assistantReply');
+    expect(chat).toContain("sanitizePersonaReply(result.data.assistantReply, content)");
     expect(chat).toContain('auth.submitMessageFeedback');
     expect(chat).toContain('m.role==="assistant"');
     expect(chat).toContain('onFocus={() => setChatExpanded(true)}');
