@@ -152,3 +152,7 @@ This section is additive to the preceding matrix; it does not claim that externa
 - The P0 /api/v1/user route applies the same request denial and response redaction. The owner CEO route and owner audit-log route continue to require server-verified fresh Step-up and strict tenant binding.
 - The existing global AI-neuron budget and the D1 max_parallel_agents infrastructure ceiling remain unchanged. They are compute/resource safeguards, not employee daily task quotas; the durable scheduler continues queued work within its configured concurrency. Removing the shared compute budget or changing the D1 concurrency constraint would require a separately reviewed cost/capacity decision and schema migration, so neither is silently bypassed here.
 - No claim is made that 23 production employee runtimes are active. All 23 registry entries are open for preparatory work; execution tools, provider access, production publication, financial movement, and legally binding commitments remain separately gated.
+
+
+### Clarification — approval scope is high-impact only
+The earlier employee matrix's generic owner-approval wording is superseded for preparatory work. In the registry, all 23 employees now have requiresOwnerApproval=false for routine preparation and carry an explicit ownerApprovalRequiredFor list limited to direct financial action, production publication, and legally binding contracts. The owner remains the final approver for those three classes; drafts, analysis, planning, experiment design, channel preparation, and proposals do not wait for those approvals.
