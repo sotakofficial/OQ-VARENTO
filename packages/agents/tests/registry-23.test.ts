@@ -10,7 +10,8 @@ describe("employee registry", () => {
 
   it("keeps employee 23 least privileged", () => {
     const employee = getEmployee("EMP-023");
-    expect(employee?.allowedTools).toContain("security:patch:prepare");
+    expect(employee?.allowedTools).toEqual([]);
+    expect(employee?.executionAuthority).toBe("CEO_MEDIATED");
     expect(canUseTool("EMP-023", "production:deploy")).toBe(false);
     expect(canUseTool("EMP-023", "billing:unlock")).toBe(false);
     expect(() => assertToolAllowed("EMP-023", "production:deploy")).toThrow("EMPLOYEE_TOOL_DENIED_BY_DEFAULT");
@@ -20,7 +21,7 @@ describe("employee registry", () => {
     expect(listEmployeesForUser()).toHaveLength(23);
     expect(listEmployeesForUser().every((employee) => employee.status !== "LOCKED")).toBe(true);
     expect(listEmployeesForUser().every((employee) => Object.values(employee.defaultQuota).every((value) => value === null))).toBe(true);
-    expect(listEmployeesForUser().every((employee) => employee.allowedTools.length === 0 || employee.code === "EMP-023")).toBe(true);
+    expect(listEmployeesForUser().every((employee) => employee.allowedTools.length === 0 && employee.executionAuthority === "CEO_MEDIATED")).toBe(true);
     expect(listEmployeesForUser().every((employee) => employee.requiresOwnerApproval === false)).toBe(true);
     expect(listEmployeesForUser().every((employee) => employee.ownerApprovalRequiredFor.length === 3)).toBe(true);
   });
