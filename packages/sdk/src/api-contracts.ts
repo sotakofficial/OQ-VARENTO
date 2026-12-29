@@ -138,7 +138,7 @@ export function assertApiPathForRole(role: "user" | "owner", path: string): void
 }
 
 export function isStepUpProtectedOwnerRoute(method: ApiMethod, path: string): boolean {
-  if (method === "GET") return false;
+  if (method === "GET") return path === OWNER_API.safetyCheckpoint || path === OWNER_API.projectMap;
   return path === OWNER_API.approvalDecision
     || path === OWNER_API.rollbackCeo || path === OWNER_API.rollbackPlatform
     || path === OWNER_API.safetyCheckpoint || path === OWNER_API.projectMap

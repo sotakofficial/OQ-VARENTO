@@ -109,7 +109,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     expect(worker).not.toContain("/api/v1/user/project-map");
   });
 
-  it("applies shared Egyptian persona and strict security mode to all 23 agents", () => {
+  it("declares all five owner governance routes under the protected owner namespace", async () => {\n    const contracts = await read("../packages/sdk/src/api-contracts.ts");\n    const router = await read("../cloudflare/src/routes/p0-router.ts");\n    for (const path of ["/api/v1/owner/rollback/ceo", "/api/v1/owner/rollback/platform", "/api/v1/owner/safety-checkpoint", "/api/v1/owner/project-map"]) expect(contracts).toContain(path);\n    expect(contracts).toContain("/api/v1/owner/agents/");\n    expect(router).toContain("ownerGovernanceRoute");\n    expect(router).toContain("NO_VERIFIED_CEO_RESTORE_SOURCE");\n    expect(router).toContain("NO_VERIFIED_PLATFORM_RESTORE_SOURCE");\n    expect(router).toContain("NO_DURABLE_AGENT_SCOPE_STORE");\n    expect(router).toContain("PRIVATE_SOURCE_NOT_CONFIGURED");\n    expect(router).toContain("appendP0GateAudit");\n  });\n  it("applies shared Egyptian persona and strict security mode to all 23 agents", () => {
     const instructions = getAllEmployeePersonaInstructions();
     expect(Object.keys(instructions)).toHaveLength(23);
     expect(EMPLOYEE_REGISTRY).toHaveLength(23);
@@ -122,7 +122,7 @@ describe("OQ VARENTO v3 surface boundaries", () => {
     for (const context of ["401 unauthorized", "403 forbidden", "HOLD", "Kill Switch", "Step-up", "tenant_mismatch"]) {
       expect(isStrictPersonaContext(context)).toBe(true);
       expect(selectMessageReaction(context)).toBeNull();
-      expect(sanitizePersonaReply("تم التنفيذ 😂✨", context)).toBe("تم التنفيذ");
+      expect(sanitizePersonaReply("تم التنفيذ 😂✨ هههه", context)).toBe("تم التنفيذ");
     }
     expect(Object.values(instructions).join(" ")).not.toMatch(/mcp__|sandbox:\/\/|github_pat_|Bearer [A-Za-z0-9._-]{20,}/i);
   });

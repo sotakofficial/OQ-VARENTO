@@ -6,7 +6,6 @@ import { spawnSync } from "node:child_process";
 import stagingWorker from "../cloudflare/worker-staging.js";
 import productionWorker from "../cloudflare/worker-production.js";
 import { userWorkspaceEnhancementsHtml } from "../cloudflare/user-workspace-enhancements.js";
-import { dispatchP0ApiRequest } from "../cloudflare/src/routes/p0-router.ts";
 import { ownerToolCatalogHtml, personalToolCatalogHtml } from "../cloudflare/tool-catalog-ui.js";
 import { register, createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -20,6 +19,7 @@ const tsLoader = "import ts from " + JSON.stringify(typescriptUrl) + ";\n" +
   " if (url.endsWith('.ts')) { const loaded = await nextLoad(url, { ...context, format: 'module' }); return { format: 'module', shortCircuit: true, source: ts.transpile(loaded.source.toString(), { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }) }; }\n" +
   " return nextLoad(url, context);\n}\n";
 await register("data:text/javascript," + encodeURIComponent(tsLoader), import.meta.url);
+const { dispatchP0ApiRequest } = await import("../cloudflare/src/routes/p0-router.ts");
 
 const auditWorkerFixture=Array.from({length:300},()=>'const ownerSession=async()=>true; const userSession=async()=>true; if(u.pathname==="/api/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/login"){ const attempts=await db.prepare("SELECT COUNT(*) n FROM login_attempts WHERE ip_hash=? AND attempted_at>=?"); } if(u.pathname==="/api/user/auth/register"){} if(u.pathname==="/api/user/auth/verify-registration"){} const password_reset_codes="password_reset_codes"; const originAllowed=()=>true; const tenant_id="tenant_id"; const permission="permission";').join("\n");
 const auditSchemaFixture="CREATE TABLE login_attempts (id TEXT, ip_hash TEXT, attempted_at TEXT, success INTEGER); CREATE TABLE auth_sessions (id TEXT, user_id TEXT, tenant_id TEXT, token_hash TEXT, expires_at TEXT);";
