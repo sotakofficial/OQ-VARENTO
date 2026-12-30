@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, pbkdf2Sync } from "node:crypto";
+import { createHash, createHmac, pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import stagingWorker from "../cloudflare/worker-staging.js";
@@ -35,9 +35,16 @@ const testOwnerToken = 'ab'.repeat(32);
 const testUserToken = 'cd'.repeat(32);
 const testOwnerHash = createHash('sha256').update(testOwnerToken).digest('hex');
 const testOwnerSessionId = 'owner-session-1';
+const testOwnerJwtSecret = 'phase-two-test-owner-jwt-secret-32-bytes';
+const jwtEncode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+const jwtNow = Math.floor(Date.now() / 1000);
+const jwtHeader = jwtEncode({ alg: 'HS256', typ: 'JWT' });
+const jwtPayload = jwtEncode({ iss: 'oq-owner-auth', aud: 'oq-owner-apps', sub: 'owner-1', tenant_id: 'oqv-stage-primary', sid: testOwnerSessionId, iat: jwtNow, exp: jwtNow + 900 });
+const testOwnerJwt = jwtHeader + '.' + jwtPayload + '.' + createHmac('sha256', testOwnerJwtSecret).update(jwtHeader + '.' + jwtPayload).digest('base64url');
 const testOwnerStepUpHash = createHash('sha256').update(testOwnerSessionId).digest('hex');
 function mockOwnerEnv() {
   return {
+    OWNER_JWT_HS256_SECRET: testOwnerJwtSecret,
     AI: { async run() { return { choices: [{ message: { content: 'تم إنشاء رد اختباري محفوظ.' } }], usage: { prompt_tokens: 5, completion_tokens: 7, neurons: 12 } }; } },
     DB: {
       prepare(sql) {
@@ -45,10 +52,11 @@ function mockOwnerEnv() {
         const statement = {
           bind(...values) { params = values; return statement; },
           async first() {
-            if (sql.includes('FROM auth_sessions') && params[0] === testOwnerHash) return {
+            if (sql.includes('FROM auth_sessions')) return {
               id: 'owner-1', email: 'owner@example.test', display_name: 'Test Owner',
-              role: 'owner', tenant_id: 'oqv-stage-primary', auth_session_id: testOwnerSessionId, expires_at: '2099-01-01T00:00:00.000Z',
+              role: 'owner', tenant_id: 'oqv-stage-primary', auth_session_id: testOwnerSessionId, expires_at: '2099-01-01T00:00:00.000Z', issuer: 'oq-owner-auth', audience: 'oq-owner-apps',
             };
+            if (sql.includes('FROM auth_trust_policies')) return { issuer: 'oq-owner-auth', audience: 'oq-owner-apps', allowed_algorithms_json: '["HS256"]', max_token_age_seconds: 900, clock_skew_seconds: 60, enabled: 1 };
             if (sql.includes('FROM owner_step_up_sessions') && params[0] === 'oqv-stage-primary' && params[1] === 'owner-1' && params[2] === testOwnerStepUpHash) return { expires_at: '2099-01-01T00:00:00.000Z' };
             if (sql.includes('FROM feature_flags')) return { enabled: 0, mode: 'disabled' };
             return null;
@@ -292,6 +300,7 @@ function ownerRequest(path, method = 'GET', body, cookieName = '__Host-oqv_stage
     method,
     headers: {
       Cookie: cookieName + '=' + testOwnerToken,
+      Authorization: 'Bearer ' + testOwnerJwt,
       Origin: 'https://example.test',
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
@@ -2360,4 +2369,49 @@ test('owner governance routes remain behind the shared Bearer JWT owner gate at 
   assert.equal(response.status,401,path+' must reject requests without Bearer JWT');
   assert.equal((await response.json()).error,'bearer_token_required',path);
  }
+});
+
+
+test("Phase 2 enumerates background tenants from D1 and keeps references unverified", async () => {
+ const source=await readFile(new URL("../cloudflare/worker-staging.js",import.meta.url),"utf8");
+ assert.match(source,/async function runScheduledTenants\(env\)/);
+ assert.match(source,/SELECT DISTINCT c\.tenant_id FROM agent_runtime_controls c/);
+ assert.match(source,/background_scheduler_tenant_cursor/);
+ assert.match(source,/ctx\.waitUntil\(runScheduledTenants\(env\)\)/);
+ assert.doesNotMatch(source,/runScheduledJobs\(env,\s*["']oqv-stage-primary["']\)/);
+ assert.match(source,/trusted_reference_time:\{status:"UNVERIFIED"/);
+ assert.match(source,/legal_reference:\{status:"UNVERIFIED"/);
+ assert.match(source,/tenant_birthdate_approvals/);
+ assert.ok(source.includes('auth.verifyJwtSession(request,env,"owner")'));
+ assert.equal(source.includes('const user=await ownerSession();if(!user){const nonOwner=await userSession();'),false);
+ assert.match(source,/OQ VARENTO فقط/);
+});
+
+
+test('write-once birthday DELETE rejection is audited after the failed D1 statement in a separate call', async () => {
+ const env=mockOwnerEnv(),calls=[],originalPrepare=env.DB.prepare;
+ env.DB.prepare=(sql)=>{
+  const statement=originalPrepare(sql);let params=[];
+  const originalBind=statement.bind,originalFirst=statement.first,originalRun=statement.run;
+  statement.bind=(...values)=>{params=values;originalBind(...values);return statement;};
+  statement.first=async()=>{
+   if(sql.includes("sqlite_master"))return {n:5};
+   if(sql.includes("FROM tenant_birthdate_approvals"))return {tenant_id:"oqv-stage-primary"};
+   return originalFirst();
+  };
+  statement.run=async()=>{
+   calls.push({sql,params:[...params]});
+   if(sql.startsWith("DELETE FROM tenant_birthdate_approvals"))throw new Error("tenant_birthdate_approval_write_once");
+   return originalRun();
+  };
+  return statement;
+ };
+ const response=await stagingWorker.fetch(ownerRequest("/api/owner/birthdate/approval","POST",{operation:"DELETE"}),env,{});
+ assert.equal(response.status,409);
+ const rejected=calls.findIndex(x=>x.sql.startsWith("DELETE FROM tenant_birthdate_approvals"));
+ const audit=calls.findIndex(x=>x.sql.startsWith("INSERT INTO audit_events"));
+ assert.ok(rejected>=0&&audit>rejected,"audit insert must happen after the rejected write returns");
+ const details=JSON.parse(calls[audit].params[4]);
+ assert.deepEqual(details,{operation:"DELETE",reason:"write_once_guard",sensitive_payload_omitted:true});
+ assert.equal(JSON.stringify(details).includes("2027-01-01"),false);
 });

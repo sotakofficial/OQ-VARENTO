@@ -70,7 +70,7 @@ describe("OQ VARENTO cross-surface acceptance boundaries",()=>{
   expect(CEO_EXECUTIVE_AUTHORITY.exclusiveInternalSystemAccess).toBe(true);
   expect(OPTIONAL_ROLE_EXTENSIONS.every(role=>role.directInternalTools.length===0&&role.executionAuthority==="CEO_MEDIATED")).toBe(true);
   expect(PLAYBOOK_PACKS.some(pack=>pack.id==="tenant-resilience-local-studio"&&pack.status==="HOLD")).toBe(true);
-  expect(CEO_EXECUTIVE_AUTHORITY.ownerFinalApprovalRequiredFor).toEqual(["direct_financial_action","production_publication","legally_binding_contract"]);
+  expect(CEO_EXECUTIVE_AUTHORITY.ownerFinalApprovalRequiredFor).toEqual(["direct_financial_action","production_publication","legally_binding_contract","external_research_or_browser_access","external_channel_or_company_operation"]);
   for(const [key,status] of [["tts_provider","UNAVAILABLE"],["quran_hadith_reference_service","UNAVAILABLE"],["external_channel_oauth","UNAVAILABLE"],["automatic_publication","HOLD"],["live_monetization_activation","HOLD"]] as const){expect(INTEGRATION_HOLD_MATRIX.find(item=>item.key===key)?.status).toBe(status)}
  });
  it("enforces zero-reaction strict mode for 401/403/HOLD/tenant mismatch/Kill Switch/Step-up",()=>{

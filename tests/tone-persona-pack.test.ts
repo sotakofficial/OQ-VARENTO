@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EMPLOYEE_REGISTRY } from "../packages/agents/src/registry-23";
+import { EMPLOYEE_DISPLAY_NAMES, getPendingEmployeeDisplayNameQuestions } from "../packages/agents/src/employee-display-names";
+import { buildReferenceAwareness } from "../packages/agents/src/reference-awareness";
+import { OQ_VARENTO_VOICE_POLICY, resolveZeroCostVoiceFallback, getVoiceProductionInstruction } from "../packages/agents/src/voice-fallback-policy";
 import { getEmployeePersonaInstruction } from "../packages/agents/src/persona-policy";
 import {
   OQ_VARENTO_TONE_PERSONA_PACK,
@@ -23,6 +26,28 @@ describe("OQ VARENTO shared tone and persona pack", () => {
     expect(() => getEmployeeToneInstruction("EMP-999")).toThrow("UNKNOWN_EMPLOYEE_TONE_PROFILE");
   });
 
+  it("keeps employee display names separate and pending owner approval", () => {
+    expect(EMPLOYEE_DISPLAY_NAMES).toHaveLength(23);
+    expect(EMPLOYEE_DISPLAY_NAMES.every(x => x.display_name === null && x.approvalStatus === "PENDING_OWNER_APPROVAL")).toBe(true);
+    expect(getPendingEmployeeDisplayNameQuestions()).toHaveLength(23);
+    expect(EMPLOYEE_DISPLAY_NAMES.map(x => x.employeeCode)).toEqual(EMPLOYEE_REGISTRY.map(x => x.code));
+  });
+  it("separates runtime time, trusted reference time and JWT identity", () => {
+    const value=buildReferenceAwareness({runtimeTime:"2026-12-30T00:00:00.000Z",verifiedJwt:{tenantId:"tenant-a",userId:"owner-a"}});
+    expect(value.runtimeTime.status).toBe("RUNTIME_TIME");
+    expect(value.trustedReferenceTime.status).toBe("UNVERIFIED");
+    expect(value.legalReference.status).toBe("UNVERIFIED");
+    expect(value.accountIdentity).toMatchObject({status:"VERIFIED_JWT",tenantId:"tenant-a",userId:"owner-a"});
+    expect(()=>buildReferenceAwareness({runtimeTime:"now",verifiedJwt:null})).toThrow("VERIFIED_JWT_IDENTITY_REQUIRED");
+  });
+  it("defines Egyptian voice and safe free fallback exhaustion", () => {
+    expect(OQ_VARENTO_VOICE_POLICY.defaultLocale).toBe("ar-EG");
+    expect(OQ_VARENTO_VOICE_POLICY.durationPolicy).toBe("NO_FIXED_DURATION_LIMIT");
+    expect(OQ_VARENTO_VOICE_POLICY.externalVoiceProviders).toBe("HOLD_UNAVAILABLE");
+    expect(resolveZeroCostVoiceFallback(["BROWSER_NATIVE_SPEECH","TEXT_AND_CAPTIONS"])).toBe("BROWSER_NATIVE_SPEECH");
+    expect(resolveZeroCostVoiceFallback([])).toBe("HOLD_EXPORT");
+    expect(getVoiceProductionInstruction({length:"LONG",orientation:"LANDSCAPE"})).toContain("لا توجد مدة ثابتة مفروضة");
+  });
   it("uses a time-aware greeting only for a valid supplied local hour", () => {
     expect(getTimeAwareGreeting(8)).toBe("صباح الخير");
     expect(getTimeAwareGreeting(15)).toBe("مساء الخير");

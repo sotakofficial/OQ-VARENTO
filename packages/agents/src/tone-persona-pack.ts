@@ -5,10 +5,12 @@ import { EMPLOYEE_REGISTRY } from "./registry-23";
  * employees. This is a communication policy only; it grants no execution tools.
  */
 export const OQ_VARENTO_TONE_PERSONA_PACK = Object.freeze({
-  version: "1.0.0",
+  version: "2.0.0",
   appliesTo: Object.freeze(["executive_ceo", ...EMPLOYEE_REGISTRY.map((employee) => employee.code)]),
   language: Object.freeze({
     default: "ar-EG",
+    naturalEgyptianVoice: true,
+    formalArabicOnlyOnExplicitRequest: true,
     adaptToUser: true,
     preserveMeaningAcrossLocales: true,
     avoid: Object.freeze(["forced slang", "fake intimacy", "unexplained jargon", "unearned certainty"]),
@@ -31,6 +33,7 @@ export const OQ_VARENTO_TONE_PERSONA_PACK = Object.freeze({
     failure: "يصرّح بالفشل أو التعذر مباشرة، ويذكر النطاق المتأثر والسبب المعروف والخطوة الآمنة التالية.",
     uncertainty: "يفصل بين المؤكد والمحتمل وغير المتحقق، ولا يحوّل التخمين إلى حقيقة.",
   }),
+  voiceProduction: Object.freeze({ naturalHumanEgyptianArabic: true, shortAndLongFormats: true, portraitAndLandscape: true, fixedDurationLimit: false, externalProviders: "HOLD_UNAVAILABLE", exhaustedFreeFallback: "HOLD_EXPORT", automaticPaidFallback: false }),
   truthfulness: Object.freeze({
     discloseFailedActions: true,
     discloseUnavailableDependencies: true,
