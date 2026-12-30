@@ -3,6 +3,54 @@ import { ownerToolCatalogHtml, personalToolCatalogHtml } from "./tool-catalog-ui
 import { handleSeoRoute, handlePublishedPageRoute } from "./src/routes/seo-routes.js";
 import { resolveIndexingPolicy } from "./src/seo/indexing-policy.js";
 import { applyPublicSeoHtml } from "./src/templates/public-html.js";
+
+// Central response boundary: sanitize every JSON response and every string Response body.
+const NativeResponse = globalThis.Response;
+const RESPONSE_SECRET_FIELDS = /(?:secret|token|password|passwd|credential|authorization|api[_-]?key|private[_-]?key|client[_-]?secret)/i;
+const RESPONSE_SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
+  /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/g,
+  /\bAIza[0-9A-Za-z_-]{30,}\b/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+  /\bBearer\s+[A-Za-z0-9._~+\/-]{12,}={0,2}/gi,
+  /\b(?:api[_-]?key|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[A-Za-z0-9._~+\/-]{12,})/gi,
+  /\b[A-Za-z0-9_-]{48,}\b/g
+];
+function redactResponseText(value) {
+  let output = String(value ?? "");
+  for (const pattern of RESPONSE_SECRET_PATTERNS) output = output.replace(pattern, "[REDACTED_SECRET]");
+  return output.replace(/(?:file:\/\/)?\/mnt\/data(?:\/[\w./-]*)?|(?:file:\/\/)?\/home\/runner\/work(?:\/[\w./-]*)?|(?:file:\/\/)?\/workspace(?:\/[\w./-]*)?|(?:file:\/\/)?\/root(?:\/[\w./-]*)?|(?:file:\/\/)?\/etc\/(?:secrets|ssl\/private)(?:\/[\w./-]*)?/gi, "[INTERNAL_PATH_REDACTED]");
+}
+function redactResponseValue(value, key = "", seen = new WeakSet()) {
+  if (RESPONSE_SECRET_FIELDS.test(key) && typeof value !== "boolean") return "[REDACTED_SECRET]";
+  if (typeof value === "string") return redactResponseText(value);
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Error) return { name: redactResponseText(value.name), message: redactResponseText(value.message) };
+  if (seen.has(value)) return "[CIRCULAR_VALUE_REDACTED]";
+  seen.add(value);
+  if (Array.isArray(value)) return value.map(item => redactResponseValue(item, "", seen));
+  const output = {};
+  for (const [childKey, childValue] of Object.entries(value)) output[childKey] = redactResponseValue(childValue, childKey, seen);
+  return output;
+}
+function safeRedactResponseValue(value) { try { return redactResponseValue(value); } catch { return "[OUTPUT_REDACTED:UNSAFE_VALUE]"; } }
+function redactResponsePaths(value) { return String(value ?? "").replace(/(?:file:\/\/)?\/mnt\/data(?:\/[\w./-]*)?|(?:file:\/\/)?\/home\/runner\/work(?:\/[\w./-]*)?|(?:file:\/\/)?\/workspace(?:\/[\w./-]*)?|(?:file:\/\/)?\/root(?:\/[\w./-]*)?|(?:file:\/\/)?\/etc\/(?:secrets|ssl\/private)(?:\/[\w./-]*)?/gi, "[INTERNAL_PATH_REDACTED]"); }
+function redactResponseHtml(value) { let output=String(value ?? ""); for (let i=0;i<RESPONSE_SECRET_PATTERNS.length;i++) if(i!==7) output=output.replace(RESPONSE_SECRET_PATTERNS[i], "[REDACTED_SECRET]"); return redactResponsePaths(output); }
+const Response = new Proxy(NativeResponse, {
+  get(target, property) {
+    if (property === "json") return (body, init) => NativeResponse.json(safeRedactResponseValue(body), init);
+    return Reflect.get(target, property, target);
+  },
+  construct(target, args) {
+    const contentType = new Headers(args[1]?.headers || {}).get("content-type") || "";
+    const body = typeof args[0] !== "string" ? args[0] : contentType.includes("text/html") ? redactResponseHtml(args[0]) : redactResponseText(args[0]);
+    return Reflect.construct(target, [body, args[1]], target);
+  }
+});
+
 async function globalKillSwitchActive(env){
  try{
   if(!env.GLOBAL_STATE)return true;
@@ -605,7 +653,8 @@ if(u.pathname==="/api/auth/login"&&request.method==="POST"){
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),tokenHash=await sha(token),expires=new Date(Date.now()+7*86400000).toISOString(),sessionId=crypto.randomUUID();
  await env.DB.batch([env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,'oqv-stage-primary',?,?,?,?)").bind(sessionId,user.id,tokenHash,expires,"oq-owner-auth","oq-owner-apps"),env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id)]);
  const mobileToken=await issueMobileAccessToken(env,user.id,"oqv-stage-primary",sessionId,"owner");
- return Response.json({ok:true,...(mobileToken||{})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
+ // Session JWT is intentionally delivered only to the authenticated login client; it is never routed to logs, employees, TTS, sandboxes or HOLD_EXPORT.
+ return NativeResponse.json({ok:true,...(mobileToken||{})},{headers:{...sec,"set-cookie":sessionCookie(token)}});
 }
 if(u.pathname==="/api/auth/change-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
@@ -711,7 +760,8 @@ if(u.pathname==="/api/user/auth/login"&&request.method==="POST"){
  await env.DB.prepare("INSERT INTO auth_sessions(id,user_id,tenant_id,token_hash,expires_at,issuer,audience) VALUES(?,?,?,?,?,?,?)").bind(sessionId,user.id,user.tenant_id,tokenHash,expires,"oq-user-auth","oq-user-apps").run();
  await env.DB.prepare("UPDATE users SET last_login_at=? WHERE id=?").bind(now,user.id).run();
  const mobileToken=await issueMobileAccessToken(env,user.id,user.tenant_id,sessionId,"user");
- return Response.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
+ // Session JWT is intentionally delivered only to the authenticated login client; it is never routed to logs, employees, TTS, sandboxes or HOLD_EXPORT.
+ return NativeResponse.json({ok:true,...(mobileToken||{mobileAuth:"server_jwt_signing_secret_unconfigured"})},{headers:{...sec,"set-cookie":userSessionCookie(token)}});
 }
 if(u.pathname==="/api/user/auth/forgot-password"&&request.method==="POST"){
  if(!originAllowed())return Response.json({error:"origin_rejected"},{status:403,headers:sec});
