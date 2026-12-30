@@ -26,10 +26,11 @@ describe("OQ VARENTO shared tone and persona pack", () => {
     expect(() => getEmployeeToneInstruction("EMP-999")).toThrow("UNKNOWN_EMPLOYEE_TONE_PROFILE");
   });
 
-  it("keeps employee display names separate and pending owner approval", () => {
+  it("uses owner-approved display names separately from immutable employee IDs", () => {
     expect(EMPLOYEE_DISPLAY_NAMES).toHaveLength(23);
-    expect(EMPLOYEE_DISPLAY_NAMES.every(x => x.display_name === null && x.approvalStatus === "PENDING_OWNER_APPROVAL")).toBe(true);
-    expect(getPendingEmployeeDisplayNameQuestions()).toHaveLength(23);
+    expect(EMPLOYEE_DISPLAY_NAMES.every(x => x.display_name.length > 0 && x.approvalStatus === "APPROVED")).toBe(true);
+    expect(EMPLOYEE_DISPLAY_NAMES.find(x => x.employeeCode === "EMP-009")?.display_name).toBe("طارق");
+    expect(getPendingEmployeeDisplayNameQuestions()).toHaveLength(0);
     expect(EMPLOYEE_DISPLAY_NAMES.map(x => x.employeeCode)).toEqual(EMPLOYEE_REGISTRY.map(x => x.code));
   });
   it("separates runtime time, trusted reference time and JWT identity", () => {

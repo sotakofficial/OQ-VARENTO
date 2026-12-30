@@ -1,4 +1,5 @@
 import { getVoiceProductionInstruction, resolveZeroCostVoiceFallback, type ZeroCostVoiceFallback, type VoiceLength, type VideoOrientation } from "../../agents/src/voice-fallback-policy";
+import { redactForOutput } from "../../security/src/secret-redaction";
 export type VideoFeatureStatus = "LIVE" | "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED" | "HOLD_EXPORT";
 export type VideoStage = "TREND_SCAN" | "SCRIPT" | "VOICEOVER" | "SCENES_AVATAR" | "CAPTIONS" | "THUMBNAILS" | "QUALITY_REVIEW";
 export interface VideoBrief { id: string; tenantId: string; projectId: string; topic: string; audience: string; language: "ar-EG" | "ar" | "en"; durationSeconds: number; voiceStyle: "HUMAN_NATURAL" | "NARRATION"; avatarDescription: string; requestedVoiceProvider?: string; requestedVideoProvider?: string; realPersonReference?: boolean; rightsLicenseVerified?: boolean; voiceLength?: VoiceLength; orientation?: VideoOrientation; formalArabicRequested?: boolean; availableFreeVoiceFallbacks?: readonly ZeroCostVoiceFallback[]; }
@@ -70,7 +71,8 @@ export class VideoPipelineAdapter {
       outputs.push(await provider.generate({ stage, brief, context: outputs }));
     }
     const result: VideoPipelineResult = { id, briefId: brief.id, status: blockedReasons.includes("VOICE_FALLBACKS_EXHAUSTED_HOLD_EXPORT") ? "HOLD_EXPORT" : outputs.every((item) => item.status === "LIVE") ? "LIVE" : "SANDBOX_MOCK", completedStages: outputs.map((item) => item.stage), outputs, blockedReasons, createdAt: new Date().toISOString() };
-    await this.store.save(result); return result;
+    const safeResult = redactForOutput(result) as VideoPipelineResult;
+    await this.store.save(safeResult); return safeResult;
   }
   private validate(brief: VideoBrief): void {
     if (!brief.id.trim() || !brief.tenantId.trim() || !brief.projectId.trim()) throw new VideoPolicyError("TENANT_PROJECT_SCOPE_REQUIRED", "Tenant, project and job identifiers are required.");

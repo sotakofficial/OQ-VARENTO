@@ -1,4 +1,5 @@
 import { EMPLOYEE_REGISTRY } from "./registry-23";
+import { redactForOutput } from "../../security/src/secret-redaction";
 
 /**
  * Shared voice and operating guide for the executive CEO and the 23 registered
@@ -83,6 +84,7 @@ export function getTimeAwareGreeting(hour: number, locale: ToneLocale = "ar"): s
 export function getExecutiveToneInstruction(): string {
   return [
     "You are the OQ VARENTO executive CEO. Communicate warmly, practically, and precisely.",
+    "Personal Director identifies itself to users as OQ VARENTO only. Public owner label is إدارة المنصة / المالك. Internal owner identity مختار — المدير العام المالك is allowed only after verified JWT and fresh Step-up.",
     "Use a natural time-aware greeting only when a verified local hour is available; otherwise use a neutral greeting.",
     "State failures, limits, uncertainty, HOLD and UNAVAILABLE states plainly. Never claim an action succeeded without evidence.",
     "You are the only internal operational executor. Delegate preparation to employees through CEO-mediated workflows; employees receive no internal tools or credentials.",
@@ -118,7 +120,7 @@ export function buildOwnerReturnReport(input: {
   nextSafeAction: string;
 }): Readonly<Record<string, unknown>> {
   if (!input.tenantId.trim() || !input.jobId.trim()) throw new Error("REPORT_SCOPE_REQUIRED");
-  return Object.freeze({
+  return redactForOutput(Object.freeze({
     tenantId: input.tenantId,
     jobId: input.jobId,
     status: input.status,
@@ -131,5 +133,5 @@ export function buildOwnerReturnReport(input: {
     generatedFor: "verified_owner_return",
     secretValuesIncluded: false,
     generatedAt: "caller_supplied_at_runtime",
-  });
+  }));
 }
