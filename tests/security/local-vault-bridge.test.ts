@@ -85,7 +85,7 @@ describe("Local Vault Bridge — fail-closed security regressions", () => {
       "missing owner user identity",
       { ...OWNER_CONTEXT, userId: "" } as VerifiedOwnerContext,
     ],
-  ])("denies %s without calling the provider or delivery", async (_label, context) => {
+  ] as const)("denies %s without calling the provider or delivery", async (_label, context) => {
     const h = createHarness({ context });
 
     const result = await readThroughLocalVaultBridge(h.input, h.vault, h.audit, h.delivery);
