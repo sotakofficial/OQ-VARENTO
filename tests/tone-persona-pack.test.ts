@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPLOYEE_REGISTRY } from "../packages/agents/src/registry-23";
-import { EMPLOYEE_DISPLAY_NAMES, getPendingEmployeeDisplayNameQuestions } from "../packages/agents/src/employee-display-names";
+import { EMPLOYEE_DISPLAY_NAMES, getEmployeeDisplayNameRecord, getPendingEmployeeDisplayNameQuestions } from "../packages/agents/src/employee-display-names";
 import { buildReferenceAwareness } from "../packages/agents/src/reference-awareness";
 import { OQ_VARENTO_VOICE_POLICY, resolveZeroCostVoiceFallback, getVoiceProductionInstruction } from "../packages/agents/src/voice-fallback-policy";
 import { getEmployeePersonaInstruction } from "../packages/agents/src/persona-policy";
@@ -26,11 +26,27 @@ describe("OQ VARENTO shared tone and persona pack", () => {
     expect(() => getEmployeeToneInstruction("EMP-999")).toThrow("UNKNOWN_EMPLOYEE_TONE_PROFILE");
   });
 
-  it("keeps employee display names separate and pending owner approval", () => {
-    expect(EMPLOYEE_DISPLAY_NAMES).toHaveLength(23);
-    expect(EMPLOYEE_DISPLAY_NAMES.every(x => x.display_name === null && x.approvalStatus === "PENDING_OWNER_APPROVAL")).toBe(true);
-    expect(getPendingEmployeeDisplayNameQuestions()).toHaveLength(23);
-    expect(EMPLOYEE_DISPLAY_NAMES.map(x => x.employeeCode)).toEqual(EMPLOYEE_REGISTRY.map(x => x.code));
+  it("keeps the 23 employee display names separate from the approved CEO display identity", () => {
+    const employeeDisplayNames = EMPLOYEE_DISPLAY_NAMES.filter((record) => record.employeeCode !== "ceo");
+    const ceoDisplayName = getEmployeeDisplayNameRecord("ceo");
+
+    expect(EMPLOYEE_DISPLAY_NAMES).toHaveLength(24);
+    expect(employeeDisplayNames).toHaveLength(23);
+    expect(employeeDisplayNames.map((record) => record.employeeCode)).toEqual(EMPLOYEE_REGISTRY.map((employee) => employee.code));
+    expect(employeeDisplayNames.every((record) => record.approvalStatus === "APPROVED" && record.displayOnly)).toBe(true);
+    expect(getEmployeeDisplayNameRecord("EMP-009")).toMatchObject({
+      employeeCode: "EMP-009",
+      display_name: "طارق",
+      approvalStatus: "APPROVED",
+      displayOnly: true,
+    });
+    expect(ceoDisplayName).toMatchObject({
+      employeeCode: "ceo",
+      display_name: "سراج",
+      approvalStatus: "APPROVED",
+      displayOnly: true,
+    });
+    expect(getPendingEmployeeDisplayNameQuestions()).toHaveLength(0);
   });
   it("separates runtime time, trusted reference time and JWT identity", () => {
     const value=buildReferenceAwareness({runtimeTime:"2026-12-30T00:00:00.000Z",verifiedJwt:{tenantId:"tenant-a",userId:"owner-a"}});
