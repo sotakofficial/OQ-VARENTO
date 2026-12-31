@@ -1,21 +1,30 @@
 # OQ VARENTO — Staging backup readiness and gap manifest
 
-**Recorded against main baseline:** `7186512a0782cd6f49e1cfa726b5ea1c9b1af562`  
+**Recorded against main baseline:** `89beab222f2c6a2bbc9d8740cfbbae4688d3a062`  
 **Date:** 2026-12-31  
-**Mode:** Record and verify only. Automatic repair is prohibited. Stop immediately on any conflict.
+**Mode:** Documentation and verification only. Automatic repair is prohibited. Stop immediately on any conflict.
 
 ## Backup approval record — conditions 1–4
 
 **Status: HOLD**
 
-The supplied values were placeholders, not evidence. No approval field is promoted to verified.
+Conditions 1–4 remain on HOLD until an approved operator workstation is available with Wrangler already installed (invoke `wrangler` directly; do not use `npx`), the operator identity and approval reference are supplied, an authorized managed AES-256 recovery-key reference is supplied, and a supported method for recording D1 bookmarks immediately before and after export is established.
 
-- Operator identity and approval reference: MISSING — no operator identity or external approval/ticket reference supplied.
-- Actual Wrangler version: MISSING — no output from `npx wrangler --version` supplied; Wrangler was not verified in the execution environment.
-- Managed AES-256 key reference: MISSING — no managed key name/reference or confirmation of authorized use supplied. No key material is recorded.
-- Export evidence: MISSING — no before/after D1 bookmarks, UTC export timestamp, artifact byte size, SHA-256, or decrypt-and-byte-compare result supplied.
+Do not use interactive `gpg --symmetric` as a substitute for the managed-key process. Never record or disclose key material, passphrases, credentials, or secret values.
 
-No export, backup artifact creation, encryption, decryption, restore, D1 write, migration, temporary database creation, or deployment is recorded as completed.
+### Unified operator handoff — five fields
+
+The operator must complete this table outside this ChatGPT session, from the approved workstation, and retain the evidence in the authorized recovery vault. Until all five fields are complete and independently verifiable, conditions 1–4 remain HOLD.
+
+| # | Required field | Operator-provided value / evidence |
+|---|---|---|
+| 1 | Operator identity / approval reference | **PENDING — complete outside session** |
+| 2 | Installed Wrangler version (direct `wrangler --version`, no `npx`) | **PENDING — complete outside session** |
+| 3 | Managed AES-256 key reference only (name/ID; no key material) and authorization evidence | **PENDING — complete outside session** |
+| 4 | D1 bookmark immediately before and after export, with UTC timestamps | **PENDING — complete outside session** |
+| 5 | Export SHA-256 and verification evidence: decrypt completed using the managed-key workflow and byte-for-byte comparison passed | **PENDING — complete outside session** |
+
+No export, backup artifact creation, encryption, decryption, restore, D1 write, migration, temporary database creation, or deployment is recorded as completed. The handoff table is a template, not evidence of execution or approval.
 
 ## Seven-gap manifest
 
@@ -29,15 +38,17 @@ No export, backup artifact creation, encryption, decryption, restore, D1 write, 
 | 6 | Run synthetic Tenant A/B negative isolation tests on a separately approved isolated restore target. | DEFERRED |
 | 7 | Compare schema, migrations, columns, indexes, triggers, foreign keys, row counts, and Kill Switch state between source and isolated target. | OPEN |
 
-## Guardrail verification at the recorded main baseline
+## Guardrail verification
 
-- Local Vault Bridge: fail-closed denial path remains `DENY_403_HOLD`; successful secret delivery is restricted to the verified owner's local session. No employee, TTS, or external-channel secret forwarding is enabled.
-- Requested 46 owner-supervised reference tools: `HOLD / REFERENCE_ONLY / DISABLED`; external execution, network fetch, and secret forwarding are disabled in the registry.
+Verified against the current `main` source at the time of this documentation update:
+
+- Local Vault Bridge: denial path remains `DENY_403_HOLD`; successful secret delivery is restricted to the verified owner's local session. No employee, TTS, or external-channel secret forwarding is enabled.
+- Requested 46 owner-supervised reference tools: `HOLD / REFERENCE_ONLY / DISABLED`; registry validation requires exactly 46 requested tools, and external execution, network fetch, and secret forwarding are disabled.
 - Billing, monetization, external integrations, and deployment: `HOLD / UNAVAILABLE`.
 - PR #168: open Draft; documentation-only proposal, not merged.
 
 ## Explicit non-actions
 
-No temporary D1 database was created. No restore was performed. Migrations 0032–0035 were not applied. No deployment was performed. No changes were made to `wrangler.production.toml`, `.github/workflows/ci.yml`, or the billing implementation.
+No export was run. No temporary D1 database was created. No restore was performed. Migrations 0032–0035 were not applied. No deployment was performed. No changes were made to `wrangler.production.toml`, `.github/workflows/ci.yml`, or the billing implementation.
 
-This manifest records readiness gaps; it does not authorize export, restore, migration, billing activation, or deployment.
+This manifest records readiness gaps and an operator handoff template; it does not authorize export, restore, migration, billing activation, or deployment.
