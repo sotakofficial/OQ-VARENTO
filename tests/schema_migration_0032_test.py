@@ -50,8 +50,15 @@ class Migration0032Tests(unittest.TestCase):
           CREATE TABLE project_repository_connections(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT NOT NULL);
           CREATE TABLE tasks(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,project_id TEXT,agent_id TEXT);
           CREATE TABLE agent_runs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,agent_id TEXT NOT NULL,task_id TEXT);
-          CREATE TABLE agent_jobs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,task_id TEXT NOT NULL);
+          CREATE TABLE agent_jobs(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,task_id TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'queued');
+          CREATE TABLE agent_runtime_controls(tenant_id TEXT PRIMARY KEY,kill_switch_enabled INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE agent_job_events(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,job_id TEXT NOT NULL);
+          -- Simulate deployed legacy objects whose names would collide.
+          CREATE UNIQUE INDEX idx_repository_signed_approval_nonce ON repository_signed_approvals(tenant_id,nonce) WHERE nonce IS NOT NULL;
+          CREATE TRIGGER trg_repository_signed_approval_nonce_insert BEFORE INSERT ON repository_signed_approvals
+            WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 BEGIN SELECT RAISE(ABORT,'legacy_nonce_guard'); END;
+          CREATE TRIGGER trg_repository_signed_approval_immutable_binding BEFORE UPDATE OF commit_sha ON repository_signed_approvals
+            WHEN OLD.used_at IS NOT NULL OR OLD.consumed_at IS NOT NULL BEGIN SELECT RAISE(ABORT,'legacy_binding_guard'); END;
           INSERT INTO tenants VALUES('tenant-a'),('tenant-b');
           INSERT INTO users VALUES('owner-a');
           INSERT INTO projects VALUES('project-a','tenant-a'),('project-b','tenant-b');
@@ -68,13 +75,22 @@ class Migration0032Tests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def test_existing_auth_trust_policies_keep_enabled_and_add_hs256(self):
+    def test_existing_auth_trust_policies_keep_enabled_and_reject_symmetric_algorithms(self):
         rows = self.db.execute("SELECT session_surface,allowed_algorithms_json,enabled FROM auth_trust_policies ORDER BY session_surface").fetchall()
         self.assertEqual(len(rows), 4)
         self.assertEqual({surface for surface, _, _ in rows}, {"owner", "personal"})
         for surface, algorithms_json, enabled in rows:
             self.assertEqual(enabled, 1)
-            self.assertIn("HS256", json.loads(algorithms_json))
+            algorithms = json.loads(algorithms_json)
+            self.assertTrue(algorithms)
+            self.assertTrue(set(algorithms).issubset({"EdDSA", "RS256", "ES256"}))
+            self.assertNotIn("HS256", algorithms)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "auth_trust_asymmetric_algorithms_only"):
+            self.db.execute("""INSERT INTO auth_trust_policies
+              (id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
+              VALUES ('bad-alg','tenant-b','owner','oq-owner-auth','oq-owner-apps','["HS256"]',1)""")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "auth_trust_asymmetric_algorithms_only"):
+            self.db.execute("UPDATE auth_trust_policies SET allowed_algorithms_json='[\"HS256\"]' WHERE id='trust-owner'")
 
     def test_missing_runtime_tables_are_created_and_kill_state_defaults_off(self):
         self.assertEqual(self.db.execute("SELECT active FROM global_kill_state WHERE id=1").fetchone()[0], 0)
@@ -88,22 +104,61 @@ class Migration0032Tests(unittest.TestCase):
             {"mode": "paid", "paid_services_allowed": True, "automatic_upgrades_allowed": True},
         )
 
-    def test_replay_and_audit_immutability_triggers_are_installed(self):
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_nonce_and_full_commit_required"):
+    def test_nonce_generation_commit_sha_validation_and_immutable_bindings(self):
+        values = ("sig1","tenant-a","approval-a","project-a","employee-a","owner","repo","main",
+                  "a" * 40,"b" * 64,"A" * 44,"v1","2099-01-01T00:00:00Z","short")
+        self.db.execute("""INSERT INTO repository_signed_approvals
+          (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values)
+        nonce = self.db.execute("SELECT nonce FROM repository_signed_approvals WHERE id='sig1'").fetchone()[0]
+        self.assertEqual(len(nonce), 48)
+
+        for commit_sha in ("a" * 40, "b" * 64):
             self.db.execute("""INSERT INTO repository_signed_approvals
-              (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce)
-              VALUES ('sig1','tenant-a','approval-a','project-a','employee-a','owner','repo','main',?, ?, ?, 'v1','2099-01-01T00:00:00Z','short')""",
-              ("a" * 40, "b" * 64, "A" * 44))
+              (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+              ("sig-" + str(len(commit_sha)), "tenant-a", "approval", "project-a", "employee-a",
+               "owner", "repo", "main", commit_sha, "c" * 64, "A" * 44, "v1", "2099-01-01T00:00:00Z"))
+
+        for invalid_sha in ("a" * 39, "a" * 65, "g" * 40):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_commit_sha_invalid"):
+                self.db.execute("""INSERT INTO repository_signed_approvals
+                  (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at)
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  ("invalid-" + str(len(invalid_sha)) + invalid_sha[0], "tenant-a", "approval", "project-a", "employee-a",
+                   "owner", "repo", "main", invalid_sha, "c" * 64, "A" * 44, "v1", "2099-01-01T00:00:00Z"))
+
         self.db.execute("INSERT INTO audit_logs(id,tenant_id,actor_user_id,event_type,resource_type,details_json) VALUES('log1','tenant-a','owner-a','test','system','{}')")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "audit_logs_are_append_only"):
             self.db.execute("UPDATE audit_logs SET details_json='{}' WHERE id='log1'")
 
-        self.db.execute("""INSERT INTO repository_signed_approvals
-          (id,tenant_id,approval_id,project_id,employee_agent_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,payload_sha256,signature_b64,signing_key_version,expires_at,nonce,used_at,consumed_at)
-          VALUES ('sig-used','tenant-a','approval-used','project-a','employee-a','owner','repo','https://github.com/owner/repo','main',?,'b' || printf('%063d',0),'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=','v1','2099-01-01T00:00:00Z','nonce-012345678901234567890123456789','2099-01-01T00:00:00Z','2099-01-01T00:00:00Z')""",
-          ("a" * 40,))
+        self.db.execute("UPDATE repository_signed_approvals SET used_at='2099-01-01T00:00:00Z',consumed_at='2099-01-01T00:00:00Z' WHERE id='sig1'")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "signed_approval_binding_immutable_after_consumption"):
-            self.db.execute("UPDATE repository_signed_approvals SET commit_sha=? WHERE id='sig-used'", ("c" * 40,))
+            self.db.execute("UPDATE repository_signed_approvals SET commit_sha=? WHERE id='sig1'", ("d" * 40,))
+
+    def test_legacy_nonce_and_binding_objects_are_reconciled(self):
+        names = {row[0] for row in self.db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        self.assertIn("trg_repository_signed_approval_immutable_binding", names)
+        self.assertNotIn("trg_repository_signed_approval_nonce_insert", names)
+        index_sql = self.db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_repository_signed_approval_nonce'").fetchone()[0]
+        self.assertIn("length(nonce)>=32", index_sql.replace(" ", ""))
+
+    def test_global_and_tenant_kill_switches_are_independent_hard_stops(self):
+        self.db.execute("INSERT INTO agent_runtime_controls(tenant_id,kill_switch_enabled) VALUES('tenant-a',0)")
+        self.db.execute("INSERT INTO tasks(id,tenant_id,project_id,agent_id) VALUES('task-a','tenant-a','project-a','employee-a')")
+        self.db.execute("INSERT INTO agent_jobs(id,tenant_id,task_id,status) VALUES('job-a','tenant-a','task-a','queued')")
+        self.db.execute("UPDATE global_kill_state SET active=1 WHERE id=1")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "effective_runtime_kill_switch_active"):
+            self.db.execute("UPDATE agent_jobs SET status='running' WHERE id='job-a'")
+        self.db.execute("UPDATE global_kill_state SET active=0 WHERE id=1")
+        self.db.execute("UPDATE agent_runtime_controls SET kill_switch_enabled=1 WHERE tenant_id='tenant-a'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "effective_runtime_kill_switch_active"):
+            self.db.execute("UPDATE agent_jobs SET status='running' WHERE id='job-a'")
+        self.db.execute("INSERT INTO agent_runtime_controls(tenant_id,kill_switch_enabled) VALUES('tenant-b',0)")
+        self.db.execute("INSERT INTO tasks(id,tenant_id,project_id,agent_id) VALUES('task-b','tenant-b','project-b','employee-b')")
+        self.db.execute("INSERT INTO manager_assignments(id,tenant_id,project_id,employee_agent_id,status) VALUES('assignment-b','tenant-b','project-b','employee-b','queued')")
+        self.db.execute("INSERT INTO agent_jobs(id,tenant_id,task_id,status) VALUES('job-b','tenant-b','task-b','queued')")
+        self.db.execute("UPDATE agent_jobs SET status='running' WHERE id='job-b'")
 
     def test_migration_is_safe_to_apply_twice(self):
         sql = MIGRATION_32.read_text(encoding="utf-8")

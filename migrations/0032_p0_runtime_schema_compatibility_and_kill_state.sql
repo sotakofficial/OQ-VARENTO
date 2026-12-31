@@ -34,17 +34,38 @@ UPDATE repository_signed_approvals
 SET nonce=lower(hex(randomblob(24)))
 WHERE nonce IS NULL OR length(nonce)<32;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_repository_signed_approvals_nonce
+-- Reconcile legacy objects by name before recreating canonical definitions.
+-- IF NOT EXISTS alone would silently preserve an obsolete predicate/body.
+DROP TRIGGER IF EXISTS trg_repository_signed_approval_nonce_insert;
+DROP TRIGGER IF EXISTS trg_repository_signed_approval_immutable_binding;
+DROP TRIGGER IF EXISTS trg_repository_signed_approval_immutable_binding_p0;
+DROP INDEX IF EXISTS idx_repository_signed_approval_nonce;
+DROP INDEX IF EXISTS idx_repository_signed_approvals_nonce_min32;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_repository_signed_approval_nonce
   ON repository_signed_approvals(tenant_id,nonce)
   WHERE nonce IS NOT NULL AND length(nonce)>=32;
 
-CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_insert
+-- Generate a safe nonce after insertion; remove the legacy BEFORE INSERT
+-- validator above because it would reject an empty/default nonce too early.
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_nonce_min32_after_insert
+AFTER INSERT ON repository_signed_approvals
+WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32
+BEGIN
+  UPDATE repository_signed_approvals
+  SET nonce=lower(hex(randomblob(24)))
+  WHERE id=NEW.id AND tenant_id=NEW.tenant_id;
+END;
+
+-- Accept SHA-1 and SHA-256 commit identifiers only, with hexadecimal content.
+CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_input_guard
 BEFORE INSERT ON repository_signed_approvals
-WHEN NEW.nonce IS NULL OR length(NEW.nonce)<32 OR length(NEW.commit_sha)<>40
+WHEN length(NEW.commit_sha) NOT BETWEEN 40 AND 64
   OR NEW.commit_sha GLOB '*[^0-9a-fA-F]*'
 BEGIN
-  SELECT RAISE(ABORT,'signed_approval_nonce_and_full_commit_required');
+  SELECT RAISE(ABORT,'signed_approval_commit_sha_invalid');
 END;
+
 CREATE TRIGGER IF NOT EXISTS trg_repository_signed_approval_immutable_binding
 BEFORE UPDATE OF project_id,repository_owner,repository_name,repo_url,branch_name,commit_sha,expires_at,signature_b64,payload_sha256,signing_key_version,nonce
 ON repository_signed_approvals
@@ -262,25 +283,83 @@ BEGIN SELECT RAISE(ABORT,'agent_job_event_tenant_mismatch'); END;
 
 -- Billing policy is intentionally not read or written by this migration.
 
--- The P0 Worker verifier currently supports HS256 with per-realm secrets stored
--- as Worker secrets. Preserve existing algorithms and append HS256 for staged rollout.
+-- JWT trust is asymmetric-only. Normalize legacy rows to the strict allowlist
+-- and reject future INSERT/UPDATE attempts to add any other algorithm.
 UPDATE auth_trust_policies
-SET allowed_algorithms_json = json_insert(allowed_algorithms_json,'$[#]','HS256')
-WHERE json_valid(allowed_algorithms_json)
-  AND NOT EXISTS (
-    SELECT 1 FROM json_each(auth_trust_policies.allowed_algorithms_json)
-    WHERE json_each.value='HS256'
-  );
+SET allowed_algorithms_json = CASE
+  WHEN json_valid(allowed_algorithms_json) THEN (
+    SELECT CASE WHEN COUNT(*)=0 THEN '["EdDSA","RS256","ES256"]'
+                ELSE json_group_array(value) END
+    FROM json_each(auth_trust_policies.allowed_algorithms_json)
+    WHERE value IN ('EdDSA','RS256','ES256')
+  )
+  ELSE '["EdDSA","RS256","ES256"]'
+END;
 
 INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'p0-owner-trust-' || t.id,t.id,'owner','oq-owner-auth','oq-owner-apps','["HS256"]',1
+SELECT 'p0-owner-trust-' || t.id,t.id,'owner','oq-owner-auth','oq-owner-apps','["EdDSA","RS256","ES256"]',1
 FROM tenants t
 WHERE NOT EXISTS (SELECT 1 FROM auth_trust_policies p WHERE p.tenant_id=t.id AND p.session_surface='owner');
 
 INSERT INTO auth_trust_policies(id,tenant_id,session_surface,issuer,audience,allowed_algorithms_json,enabled)
-SELECT 'p0-personal-trust-' || t.id,t.id,'personal','oq-user-auth','oq-user-apps','["HS256"]',1
+SELECT 'p0-personal-trust-' || t.id,t.id,'personal','oq-user-auth','oq-user-apps','["EdDSA","RS256","ES256"]',1
 FROM tenants t
 WHERE NOT EXISTS (SELECT 1 FROM auth_trust_policies p WHERE p.tenant_id=t.id AND p.session_surface='personal');
+
+CREATE TRIGGER IF NOT EXISTS trg_auth_trust_algorithms_asymmetric_insert
+BEFORE INSERT ON auth_trust_policies
+WHEN NOT json_valid(NEW.allowed_algorithms_json)
+  OR NOT EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(NEW.allowed_algorithms_json) THEN NEW.allowed_algorithms_json ELSE '[]' END)
+  )
+  OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(NEW.allowed_algorithms_json) THEN NEW.allowed_algorithms_json ELSE '[]' END)
+    WHERE value NOT IN ('EdDSA','RS256','ES256')
+  )
+BEGIN
+  SELECT RAISE(ABORT,'auth_trust_asymmetric_algorithms_only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_auth_trust_algorithms_asymmetric_update
+BEFORE UPDATE OF allowed_algorithms_json ON auth_trust_policies
+WHEN NOT json_valid(NEW.allowed_algorithms_json)
+  OR NOT EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(NEW.allowed_algorithms_json) THEN NEW.allowed_algorithms_json ELSE '[]' END)
+  )
+  OR EXISTS (
+    SELECT 1 FROM json_each(CASE WHEN json_valid(NEW.allowed_algorithms_json) THEN NEW.allowed_algorithms_json ELSE '[]' END)
+    WHERE value NOT IN ('EdDSA','RS256','ES256')
+  )
+BEGIN
+  SELECT RAISE(ABORT,'auth_trust_asymmetric_algorithms_only');
+END;
+
+-- Kill-switch precedence: global_kill_state.active is a platform-wide hard stop;
+-- agent_runtime_controls.kill_switch_enabled remains an independent tenant stop.
+-- Effective stop = global active OR tenant kill enabled. Never mirror the flags:
+-- releasing one scope must not release the other. Workers must re-check both
+-- before leasing and before every external side effect.
+CREATE TRIGGER IF NOT EXISTS trg_agent_jobs_global_kill_gate_insert
+BEFORE INSERT ON agent_jobs
+WHEN NEW.status='running'
+  AND (
+    COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+    OR COALESCE((SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=NEW.tenant_id),0)=1
+  )
+BEGIN
+  SELECT RAISE(ABORT,'effective_runtime_kill_switch_active');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_agent_jobs_global_kill_gate_update
+BEFORE UPDATE OF status ON agent_jobs
+WHEN NEW.status='running'
+  AND (
+    COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+    OR COALESCE((SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=NEW.tenant_id),0)=1
+  )
+BEGIN
+  SELECT RAISE(ABORT,'effective_runtime_kill_switch_active');
+END;
 
 INSERT INTO schema_migrations(version,name)
 SELECT 32,'p0_runtime_schema_compatibility_and_kill_state'
