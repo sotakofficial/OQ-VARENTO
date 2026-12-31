@@ -340,17 +340,23 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_agent_jobs_global_kill_gate_insert
 BEFORE INSERT ON agent_jobs
 WHEN NEW.status='running'
-  AND COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+  AND (
+    COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+    OR COALESCE((SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=NEW.tenant_id),0)=1
+  )
 BEGIN
-  SELECT RAISE(ABORT,'global_kill_switch_active');
+  SELECT RAISE(ABORT,'effective_runtime_kill_switch_active');
 END;
 
 CREATE TRIGGER IF NOT EXISTS trg_agent_jobs_global_kill_gate_update
 BEFORE UPDATE OF status ON agent_jobs
 WHEN NEW.status='running'
-  AND COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+  AND (
+    COALESCE((SELECT active FROM global_kill_state WHERE id=1),0)=1
+    OR COALESCE((SELECT kill_switch_enabled FROM agent_runtime_controls WHERE tenant_id=NEW.tenant_id),0)=1
+  )
 BEGIN
-  SELECT RAISE(ABORT,'global_kill_switch_active');
+  SELECT RAISE(ABORT,'effective_runtime_kill_switch_active');
 END;
 
 INSERT INTO schema_migrations(version,name)
