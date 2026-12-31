@@ -4,7 +4,9 @@ export type EmployeeDisplayApprovalStatus = "PENDING_OWNER_APPROVAL" | "APPROVED
 export interface EmployeeDisplayNameRecord {
   readonly employeeCode: EmployeeCode | "ceo";
   readonly display_name: string;
+  readonly specialty: string;
   readonly approvalStatus: EmployeeDisplayApprovalStatus;
+  readonly ownerApprovalQuestion: string;
   readonly displayOnly: true;
 }
 
@@ -23,13 +25,17 @@ export const EMPLOYEE_DISPLAY_NAMES: readonly EmployeeDisplayNameRecord[] = Obje
   ...EMPLOYEE_REGISTRY.map((employee) => Object.freeze({
     employeeCode: employee.code,
     display_name: APPROVED_EMPLOYEE_NAMES[employee.code] ?? employee.code,
+    specialty: employee.specialty,
     approvalStatus: "APPROVED" as const,
+    ownerApprovalQuestion: "",
     displayOnly: true as const,
   })),
   Object.freeze({
     employeeCode: "ceo" as const,
     display_name: "سراج",
+    specialty: "CEO_MEDIATED executive display identity",
     approvalStatus: "APPROVED" as const,
+    ownerApprovalQuestion: "",
     displayOnly: true as const,
   }),
 ]);
