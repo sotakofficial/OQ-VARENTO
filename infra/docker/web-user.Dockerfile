@@ -7,6 +7,8 @@ WORKDIR /app
 COPY apps/mobile-user/ ./apps/mobile-user/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/agents/ ./packages/agents/
+COPY packages/ads/ ./packages/ads/
+RUN test -s /app/packages/ads/src/top-ad-rotation.ts
 RUN test -s /app/apps/mobile-user/assets/icon.png && test -s /app/apps/mobile-user/assets/adaptive-icon.png
 WORKDIR /app/apps/mobile-user
 RUN npx expo export --platform web --output-dir /out

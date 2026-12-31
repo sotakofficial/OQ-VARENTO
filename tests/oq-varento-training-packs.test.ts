@@ -18,6 +18,10 @@ describe("OQ VARENTO locale, brand and operating playbooks", () => {
     const userDocker = await read("../infra/docker/web-user.Dockerfile"); const ownerDocker = await read("../infra/docker/web-admin.Dockerfile");
     for (const app of [user, owner]) { expect(app).toContain('require("./assets/icon.png")'); expect(app).not.toContain("<Text style={styles.logoText}>V</Text>"); expect(app).not.toContain("I18nManager.forceRTL(true)"); expect(app).toContain("UI_LANGUAGE_OPTIONS.map"); expect(app).toContain("SecureStore.setItemAsync"); }
     expect(userDocker).toContain("/app/apps/mobile-user/assets/icon.png"); expect(ownerDocker).toContain("/app/apps/mobile-admin/assets/icon.png");
+    expect(userDocker).toContain("COPY packages/ads/ ./packages/ads/");
+    expect(userDocker).toContain("test -s /app/packages/ads/src/top-ad-rotation.ts");
+    expect(user).toContain('const topAdsEnabled = process.env.EXPO_PUBLIC_TOP_ADS_ENABLED === "true"');
+    expect(user).toContain("const topAds: TopAd[] = []");
   });
   it("preserves all employees and protection-role deny-by-default", () => {
     expect(EMPLOYEE_REGISTRY).toHaveLength(23); expect(PROTECTION_ROLE_REGISTRY).toHaveLength(5);
