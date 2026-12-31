@@ -282,4 +282,50 @@ html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
  if(form&&field&&mic&&!root.querySelector('#oqUserLiveVoice')){const live=document.createElement('button');live.type='button';live.id='oqUserLiveVoice';live.className=mic.className;live.textContent='LIVE';live.setAttribute('aria-label','محادثة صوتية مباشرة');mic.insertAdjacentElement('afterend',live);let active=false,rec=null,providerSession=null;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   live.addEventListener('click',()=>{if(active){active=false;try{providerSession?.stop?.()}catch{}providerSession=null;try{rec?.stop()}catch{}rec=null;window.OQVARENTO_VOICE_PROVIDER?.stopSpeaking?.();live.textContent='LIVE';if(status)status.textContent='تم إنهاء جلسة الصوت.';return}const provider=window.OQVARENTO_VOICE_PROVIDER;if(provider&&typeof provider.startLive==='function'){active=true;live.textContent='■ إنهاء';Promise.resolve(provider.startLive({language:'ar-EG',style:'young-egyptian-professional',onTranscript:spoken=>{if(spoken){speakNext=true;field.value=(field.value+' '+spoken).trim();field.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()}},onState:state=>{if(state==='closed'||state==='error'){active=false;live.textContent='LIVE'}}})).then(session=>{providerSession=session}).catch(()=>{active=false;live.textContent='LIVE';if(status)status.textContent='تعذر تشغيل مزوّد الصوت؛ استخدم الإملاء الصوتي.'});return}if(!SR){if(status)status.textContent='الصوت المباشر غير مدعوم في هذا المتصفح؛ استخدم الإملاء أو هيّئ مزوّدًا صوتيًا.';return}try{rec=new SR();rec.lang='ar-EG';rec.continuous=false;rec.interimResults=false;rec.onstart=()=>{active=true;live.textContent='■ إنهاء';if(status)status.textContent='جلسة صوتية نشطة — تحدث الآن.'};rec.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||'';if(spoken){speakNext=true;field.value=(field.value+' '+spoken).trim();field.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()}};rec.onerror=()=>{if(status)status.textContent='تعذر التعرف على الصوت.'};rec.onend=()=>{active=false;rec=null;live.textContent='LIVE'};rec.start()}catch{active=false;live.textContent='LIVE';if(status)status.textContent='تعذر بدء جلسة الصوت.'}});window.addEventListener('pagehide',()=>{active=false;try{rec?.stop();micRec?.stop()}catch{}providerSession?.stop?.();window.speechSynthesis?.cancel()},{once:true})}
 })();
-</script>`;
+</script>
+<style>
+#oqTopAdBanner{display:none;box-sizing:border-box;width:100%;padding:9px 14px;margin:0;background:#171A22;border-bottom:1px solid rgba(212,175,55,.38);color:#E9D28C;text-align:center;font:700 12px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+#oqTopAdBanner[data-visible="true"]{display:block}
+#oqTopAdBanner .oq-top-ad-description{display:block;color:#AEB8C8;font-size:10px;font-weight:400}
+</style>
+<script>
+(function(){
+ const enabled=window.OQVARENTO_TOP_ADS_ENABLED===true;
+ const source=Array.isArray(window.OQVARENTO_TOP_ADS)?window.OQVARENTO_TOP_ADS:[];
+ const root=document.getElementById('userChatPanel');
+ if(!root||!enabled||!source.length)return;
+ const banner=document.createElement('div');
+ banner.id='oqTopAdBanner';banner.setAttribute('role','region');banner.setAttribute('aria-live','polite');banner.setAttribute('aria-label','إعلانات المستخدم');
+ const title=document.createElement('span');
+ const description=document.createElement('span');description.className='oq-top-ad-description';
+ banner.append(title,description);
+ const body=root.querySelector('.oq-user-chat-body');
+ root.insertBefore(banner,body||root.firstChild);
+ let currentId=null,timer=null,index=0,active=true;
+ const expiryOf=ad=>{if(ad.expiresAt===undefined||ad.expiresAt===null)return null;const n=typeof ad.expiresAt==='number'?ad.expiresAt:Date.parse(ad.expiresAt);return Number.isFinite(n)?n:0};
+ const valid=now=>source.filter(ad=>ad&&typeof ad.id==='string'&&ad.id&&typeof ad.title==='string'&&ad.title.trim()&&Number.isFinite(ad.durationSec)&&ad.durationSec>0&&(expiryOf(ad)===null||expiryOf(ad)>now));
+ const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null}};
+ const hide=()=>{clear();currentId=null;banner.dataset.visible='false';title.textContent='';description.textContent=''};
+ const render=()=>{
+  clear();
+  if(!active||document.visibilityState!=='visible'){return}
+  const now=Date.now(),items=valid(now);
+  if(!items.length){hide();return}
+  if(index>=items.length)index=0;
+  const ad=items[index];currentId=ad.id;title.textContent=ad.title;description.textContent=ad.description||'';banner.dataset.visible='true';
+  const expiry=expiryOf(ad),duration=Math.max(1,Math.floor(ad.durationSec*1000));
+  const delay=expiry===null?duration:Math.max(0,Math.min(duration,expiry-now));
+  timer=setTimeout(()=>{
+   const fresh=valid(Date.now());
+   const previous=fresh.findIndex(item=>item.id===currentId);
+   if(previous<0){index=0}else{index=(previous+1)%fresh.length}
+   render();
+  },delay);
+ };
+ const visibility=()=>{active=document.visibilityState==='visible';if(active)render();else clear()};
+ document.addEventListener('visibilitychange',visibility);
+ window.addEventListener('pagehide',()=>{active=false;hide();document.removeEventListener('visibilitychange',visibility)},{once:true});
+ render();
+})();
+</script>
+`;

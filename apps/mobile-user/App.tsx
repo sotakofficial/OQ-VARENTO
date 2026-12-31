@@ -4,6 +4,7 @@ import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet,
 import { MobileAuthClient, type MobileKeyValueStore, type MobileTransport } from "../../packages/sdk/src/mobile-auth-client";
 import { PushNotificationService } from "../../packages/sdk/src/push-notifications";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
+import { TopAdBanner, type TopAd } from "./components/TopAdBanner";
 import { UI_LANGUAGE_OPTIONS, resolveUiLocale, resolveLocaleDirection, translateShell, type UiLocalePreference } from "../../packages/agents/src/locale-policy";
 
 class SecureMobileStore implements MobileKeyValueStore {
@@ -26,6 +27,9 @@ const userTransport: MobileTransport | undefined = apiBaseUrl ? async (request) 
 } : undefined;
 const auth = new MobileAuthClient({ role: "user", storage: new SecureMobileStore(), transport: userTransport, allowSandbox: false });
 const push = new PushNotificationService();
+// Ads stay disabled until an approved, non-billing source supplies active items.
+const topAdsEnabled = process.env.EXPO_PUBLIC_TOP_ADS_ENABLED === "true";
+const topAds: TopAd[] = [];
 type Tab = "assistant" | "tasks" | "channels" | "notifications";
 const palette = { bg: "#070A12", panel: "#111827", gold: "#D4AF37", text: "#F5F1E8", muted: "#AEB8C8", line: "#293449" };
 const initialTasks = [
@@ -74,6 +78,8 @@ export default function App() {
         </Pressable>
         <Text style={styles.brand}>OQ VARENTO AI</Text>
       </View>
+
+      <TopAdBanner enabled={topAdsEnabled} ads={topAds} />
 
       {drawerOpen && (
         <View style={styles.drawerLayer}>
