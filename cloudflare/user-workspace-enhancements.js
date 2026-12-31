@@ -313,7 +313,7 @@ html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
   if(!items.length){hide();return}
   if(index>=items.length)index=0;
   const ad=items[index];currentId=ad.id;title.textContent=ad.title;description.textContent=ad.description||'';banner.dataset.visible='true';
-  const expiry=expiryOf(ad),duration=Math.max(1000,Math.floor(ad.durationSec*1000));
+  const expiry=expiryOf(ad),duration=Math.max(1,Math.floor(ad.durationSec*1000));
   const delay=expiry===null?duration:Math.max(0,Math.min(duration,expiry-now));
   timer=setTimeout(()=>{
    const fresh=valid(Date.now());
