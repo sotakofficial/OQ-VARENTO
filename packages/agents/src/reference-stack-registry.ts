@@ -35,7 +35,7 @@ export interface ReferenceTool {
 const OWNER_SUPERVISED_TOOL_NAMES = [
   "Gemini/Nano Banana","Muse","FLUX","Viralio","Leonardo","Ideogram","ChatGPT","Grok","Canva","Figma",
   "Krea","Flow","HeyGen","Luma","Kling","Vidnoz","Akool","sync.so","FreeLipSync","ElevenLabs",
-  "Gemini TTS","Antigravity","Claude","Qwen","DeepSeek","Perplexity","NotebookLM","Clay","PWABuilder",
+  "Gemini TTS","Antigravity","Claude","Qwen","DeepSeek","Perplexity","NotebookLM","n8n","Clay","PWABuilder",
   "decompiler.com","Sentry","Codemagic","Diawi","Appetize","gofile","apksigner","Instinct","VidoGrid",
   "Google AI Studio","GitHub","Apktool M","Code on the Go","Shizuku","MarkItDown","MCP",
 ] as const;
@@ -44,7 +44,7 @@ const OWNER_TOOL_SECTORS: readonly Sector[] = [
   "الجودة والحوكمة","الجودة والحوكمة","التصميم وتجربة المستخدم","التصميم وتجربة المستخدم","الصور والفيديو","الصور والفيديو",
   "الصور والفيديو","الصور والفيديو","الصور والفيديو","الصور والفيديو","الصور والفيديو","الصوت والإنتاج","الصوت والإنتاج",
   "الصوت والإنتاج","الصوت والإنتاج","الهندسة والبرمجة","الهندسة والبرمجة","البحث والتحليل","الهندسة والبرمجة",
-  "البحث والتحليل","التعليم والتدريب","العمليات","الهندسة والبرمجة","الهندسة والبرمجة","الجودة والحوكمة",
+  "البحث والتحليل","التعليم والتدريب","العمليات","العمليات","الهندسة والبرمجة","الهندسة والبرمجة","الجودة والحوكمة",
   "الهندسة والبرمجة","الهندسة والبرمجة","الهندسة والبرمجة","البنية التحتية","الهندسة والبرمجة","البنية التحتية",
   "الصور والفيديو","البحث والتحليل","الهندسة والبرمجة","الهندسة والبرمجة","الهندسة والبرمجة","البنية التحتية",
   "البيانات والقياس","البنية التحتية",
@@ -71,10 +71,14 @@ export const OWNER_TOOL_EXCEPTIONS = Object.freeze({
   "MCP":"HOLD",
 } as const);
 
-export const REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze([...TOOL_NAMES.map((name, i) => Object.freeze({
+const BASE_REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(TOOL_NAMES.map((name, i) => Object.freeze({
   name, sector: TOOL_SECTORS[i]!, responsibleEmployee: EMPLOYEES[i % EMPLOYEES.length]!,
   status: "HOLD" as const, execution: "DISABLED" as const, sourceRef: `reference-only:${name}`,
-})), ...OWNER_SUPERVISED_REFERENCE_TOOLS]);
+})));
+const ALL_REFERENCE_TOOLS = [...BASE_REFERENCE_TOOLS, ...OWNER_SUPERVISED_REFERENCE_TOOLS];
+export const REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(
+  ALL_REFERENCE_TOOLS.filter((tool, index) => ALL_REFERENCE_TOOLS.findIndex(candidate => candidate.name === tool.name) === index),
+);
 export const REFERENCE_STACK_REGISTRY = Object.freeze({
   status: "HOLD" as const,
   stacks: Object.freeze([
@@ -95,7 +99,7 @@ export function validateReferenceStackRegistry(): readonly string[] {
   if (SECTORS.length!==25) errors.push("SECTOR_COUNT_INVALID");
   if (EMPLOYEES.length!==23) errors.push("EMPLOYEE_COUNT_INVALID");
   if (REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("REFERENCE_TOOL_NOT_HELD");
-  if (REQUESTED_46_TOOL_NAMES.length!==45) errors.push("OWNER_REFERENCE_TOOL_COUNT_INVALID");
+  if (REQUESTED_46_TOOL_NAMES.length!==46) errors.push("OWNER_REFERENCE_TOOL_COUNT_INVALID");
   if (OWNER_SUPERVISED_REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("OWNER_REFERENCE_TOOL_NOT_HELD");
   return Object.freeze(errors);
 }
