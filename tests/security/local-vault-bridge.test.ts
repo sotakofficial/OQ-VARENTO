@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   readThroughLocalVaultBridge,
@@ -48,14 +49,8 @@ function createHarness(overrides: Partial<VaultBridgeInput> = {}) {
   return { input, vault, audit, delivery, auditEntries };
 }
 
-async function expectedSha256(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+function expectedSha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 describe("Local Vault Bridge — fail-closed security regressions", () => {
@@ -182,7 +177,7 @@ describe("Local Vault Bridge — fail-closed security regressions", () => {
       actorUserId: OWNER_CONTEXT.userId,
       event: "owner_vault_read_allowed",
       reason: "OWNER_LOCAL_SESSION_ONLY",
-      secretRefHash: await expectedSha256(SECRET_REF),
+      secretRefHash: expectedSha256(SECRET_REF),
       valuesRecorded: false,
     });
 
