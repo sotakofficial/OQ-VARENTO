@@ -36,8 +36,8 @@ describe("OQ VARENTO phase three governance", () => {
   const queue=new TrainingQueue(repo,()=>10);
   await expect(queue.enterGate("tenant-b","task-1",1)).rejects.toThrow("TRAINING_TASK_NOT_FOUND");
   await queue.enterGate("tenant-a","task-1",1);
-  await expect(queue.transition("tenant-a","task-1","CERTIFIED",false)).rejects.toThrow("INVALID_TRAINING_TRANSITION");
-  expect(audit).not.toHaveBeenCalled();
+  await expect(queue.transition("tenant-a","task-1","CERTIFIED",false)).rejects.toThrow("UNVERIFIED_SOURCE");
+  expect(audit).toHaveBeenCalledWith(expect.objectContaining({tenantId:"tenant-a",taskId:"task-1",reason:"UNVERIFIED_SOURCE_BLOCKED"}));
  });
  it("isolates tenant concurrency with bulkhead",async()=>{
   const gate= new Promise<void>(resolve=>setTimeout(resolve,20));
