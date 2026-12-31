@@ -28,7 +28,7 @@ const TOOL_SECTORS: readonly Sector[] = [
 const EMPLOYEES = Array.from({ length: 23 }, (_, i) => `EMP-${String(i + 1).padStart(3,"0")}` as EmployeeCode);
 export interface ReferenceTool {
   readonly name: string; readonly sector: Sector; readonly responsibleEmployee: EmployeeCode;
-  readonly status: ReferenceStatus; readonly execution: "DISABLED"; readonly sourceRef: string;
+  readonly status: "HOLD"; readonly classification: "REFERENCE_ONLY"; readonly execution: "DISABLED"; readonly sourceRef: string;
 }
 
 
@@ -49,13 +49,13 @@ const OWNER_TOOL_SECTORS: readonly Sector[] = [
   "الصور والفيديو","البحث والتحليل","الهندسة والبرمجة","الهندسة والبرمجة","الهندسة والبرمجة","البنية التحتية",
   "البيانات والقياس","البنية التحتية",
 ] as const;
-const OWNER_HOLD_ONLY = new Set(["ElevenLabs","Gemini TTS","Zero-Shot Voice Cloning","apksigner","Shizuku","n8n","MCP"]);
 const OWNER_SUPERVISED_REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(
   OWNER_SUPERVISED_TOOL_NAMES.map((name, i) => Object.freeze({
     name,
     sector: OWNER_TOOL_SECTORS[i]!,
     responsibleEmployee: EMPLOYEES[(i + 7) % EMPLOYEES.length]!,
     status: "HOLD" as const,
+    classification: "REFERENCE_ONLY" as const,
     execution: "DISABLED" as const,
     sourceRef: `owner-reference-only:${name}`,
   })),
@@ -73,7 +73,7 @@ export const OWNER_TOOL_EXCEPTIONS = Object.freeze({
 
 const BASE_REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(TOOL_NAMES.map((name, i) => Object.freeze({
   name, sector: TOOL_SECTORS[i]!, responsibleEmployee: EMPLOYEES[i % EMPLOYEES.length]!,
-  status: "HOLD" as const, execution: "DISABLED" as const, sourceRef: `reference-only:${name}`,
+  status: "HOLD" as const, classification: "REFERENCE_ONLY" as const, execution: "DISABLED" as const, sourceRef: `reference-only:${name}`,
 })));
 const ALL_REFERENCE_TOOLS = [...BASE_REFERENCE_TOOLS, ...OWNER_SUPERVISED_REFERENCE_TOOLS];
 export const REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(
@@ -98,7 +98,7 @@ export function validateReferenceStackRegistry(): readonly string[] {
   const errors:string[]=[];
   if (SECTORS.length!==25) errors.push("SECTOR_COUNT_INVALID");
   if (EMPLOYEES.length!==23) errors.push("EMPLOYEE_COUNT_INVALID");
-  if (REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("REFERENCE_TOOL_NOT_HELD");
+  if (REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.classification!=="REFERENCE_ONLY"||t.execution!=="DISABLED")) errors.push("REFERENCE_TOOL_NOT_HELD");
   if (REQUESTED_46_TOOL_NAMES.length!==46) errors.push("OWNER_REFERENCE_TOOL_COUNT_INVALID");
   if (OWNER_SUPERVISED_REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("OWNER_REFERENCE_TOOL_NOT_HELD");
   return Object.freeze(errors);
