@@ -31,3 +31,9 @@ export function validatePlaybookRegistry():readonly string[] {
  for(const pack of PLAYBOOK_PACKS){if(ids.has(pack.id))errors.push("DUPLICATE_PLAYBOOK_ID:"+pack.id);ids.add(pack.id);if(pack.version!=="1.0.0")errors.push("UNSUPPORTED_PLAYBOOK_VERSION:"+pack.id);if(pack.defaultMode!=="sandbox"||pack.externalExecution!==false)errors.push("UNSAFE_EXECUTION_DEFAULT:"+pack.id);if(!pack.checks.some(check=>check.required))errors.push("MISSING_REQUIRED_CHECK:"+pack.id);}
  return Object.freeze(errors);
 }
+
+export * from "../employee-display-names";
+export * from "../reference-stack-registry";
+export * from "../training-queue";
+export * from "../developments-radar";
+export * from "../ceo-resilience";
