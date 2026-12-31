@@ -30,10 +30,51 @@ export interface ReferenceTool {
   readonly name: string; readonly sector: Sector; readonly responsibleEmployee: EmployeeCode;
   readonly status: ReferenceStatus; readonly execution: "DISABLED"; readonly sourceRef: string;
 }
-export const REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(TOOL_NAMES.map((name, i) => Object.freeze({
+
+
+const OWNER_SUPERVISED_TOOL_NAMES = [
+  "Gemini/Nano Banana","Muse","FLUX","Viralio","Leonardo","Ideogram","ChatGPT","Grok","Canva","Figma",
+  "Krea","Flow","HeyGen","Luma","Kling","Vidnoz","Akool","sync.so","FreeLipSync","ElevenLabs",
+  "Gemini TTS","Antigravity","Claude","Qwen","DeepSeek","Perplexity","NotebookLM","Clay","PWABuilder",
+  "decompiler.com","Sentry","Codemagic","Diawi","Appetize","gofile","apksigner","Instinct","VidoGrid",
+  "Google AI Studio","GitHub","Apktool M","Code on the Go","Shizuku","MarkItDown","MCP",
+] as const;
+const OWNER_TOOL_SECTORS: readonly Sector[] = [
+  "الصور والفيديو","التصميم وتجربة المستخدم","الصور والفيديو","الصور والفيديو","الصور والفيديو","التصميم وتجربة المستخدم",
+  "الجودة والحوكمة","الجودة والحوكمة","التصميم وتجربة المستخدم","التصميم وتجربة المستخدم","الصور والفيديو","الصور والفيديو",
+  "الصور والفيديو","الصور والفيديو","الصور والفيديو","الصور والفيديو","الصور والفيديو","الصوت والإنتاج","الصوت والإنتاج",
+  "الصوت والإنتاج","الصوت والإنتاج","الهندسة والبرمجة","الهندسة والبرمجة","البحث والتحليل","الهندسة والبرمجة",
+  "البحث والتحليل","التعليم والتدريب","العمليات","الهندسة والبرمجة","الهندسة والبرمجة","الجودة والحوكمة",
+  "الهندسة والبرمجة","الهندسة والبرمجة","الهندسة والبرمجة","البنية التحتية","الهندسة والبرمجة","البنية التحتية",
+  "الصور والفيديو","البحث والتحليل","الهندسة والبرمجة","الهندسة والبرمجة","الهندسة والبرمجة","البنية التحتية",
+  "البيانات والقياس","البنية التحتية",
+] as const;
+const OWNER_HOLD_ONLY = new Set(["ElevenLabs","Gemini TTS","Zero-Shot Voice Cloning","apksigner","Shizuku","n8n","MCP"]);
+const OWNER_SUPERVISED_REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze(
+  OWNER_SUPERVISED_TOOL_NAMES.map((name, i) => Object.freeze({
+    name,
+    sector: OWNER_TOOL_SECTORS[i]!,
+    responsibleEmployee: EMPLOYEES[(i + 7) % EMPLOYEES.length]!,
+    status: "HOLD" as const,
+    execution: "DISABLED" as const,
+    sourceRef: `owner-reference-only:${name}`,
+  })),
+);
+export const REQUESTED_46_TOOL_NAMES = OWNER_SUPERVISED_TOOL_NAMES;
+export const OWNER_TOOL_EXCEPTIONS = Object.freeze({
+  "ElevenLabs":"HOLD",
+  "Gemini TTS":"HOLD",
+  "Zero-Shot Voice Cloning":"HOLD",
+  "apksigner":"HOLD",
+  "Shizuku":"HOLD",
+  "n8n":"HOLD",
+  "MCP":"HOLD",
+} as const);
+
+export const REFERENCE_TOOLS: readonly ReferenceTool[] = Object.freeze([...TOOL_NAMES.map((name, i) => Object.freeze({
   name, sector: TOOL_SECTORS[i]!, responsibleEmployee: EMPLOYEES[i % EMPLOYEES.length]!,
   status: "HOLD" as const, execution: "DISABLED" as const, sourceRef: `reference-only:${name}`,
-})));
+})), ...OWNER_SUPERVISED_REFERENCE_TOOLS]);
 export const REFERENCE_STACK_REGISTRY = Object.freeze({
   status: "HOLD" as const,
   stacks: Object.freeze([
@@ -43,6 +84,8 @@ export const REFERENCE_STACK_REGISTRY = Object.freeze({
   sectors: SECTORS,
   employees: EMPLOYEES,
   tools: REFERENCE_TOOLS,
+  requested46ToolNames: REQUESTED_46_TOOL_NAMES,
+  ownerToolExceptions: OWNER_TOOL_EXCEPTIONS,
   externalExecutionEnabled: false,
   networkFetchEnabled: false,
   secretForwardingEnabled: false,
@@ -52,5 +95,7 @@ export function validateReferenceStackRegistry(): readonly string[] {
   if (SECTORS.length!==25) errors.push("SECTOR_COUNT_INVALID");
   if (EMPLOYEES.length!==23) errors.push("EMPLOYEE_COUNT_INVALID");
   if (REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("REFERENCE_TOOL_NOT_HELD");
+  if (REQUESTED_46_TOOL_NAMES.length!==45) errors.push("OWNER_REFERENCE_TOOL_COUNT_INVALID");
+  if (OWNER_SUPERVISED_REFERENCE_TOOLS.some(t=>t.status!=="HOLD"||t.execution!=="DISABLED")) errors.push("OWNER_REFERENCE_TOOL_NOT_HELD");
   return Object.freeze(errors);
 }
