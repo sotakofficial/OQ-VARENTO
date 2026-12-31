@@ -94,3 +94,9 @@ Production and staging are separate databases. Never copy credentials, sessions,
 A dedicated review branch corrects the 0024/0025/0033 ledger entries, makes the 0025 column preflight conditional, adds project scope to employee memories/events, removes duplicate 0032 memory triggers, and removes billing-policy/column writes from the 0030/0032 application path. See `docs/D1-MIGRATIONS-21-33-REPAIR.md`.
 
 The Production state-20 test fixture is schema-only (no live data). The migration chain is dry-run against that exact schema plus synthetic test records. A full data export was intentionally not started because D1 export locks the source database and requires D1 Write permission; Production remains untouched. The branch is not a Production migration approval.
+
+
+- `0034_tenant_d1_dispatch_store.sql`: adds tenant-scoped dispatch idempotency and neuron reservations, database-enforced queue backpressure, immutable reservation metadata, and tenant-scoped circuit-breaker state. The migration is additive and leaves migrations 0020 and 0032–0033 unchanged. Apply to Staging only after CI and schema acceptance; Production is not included.
+
+
+- Dispatch scope clarification: Migration 0034's queue-depth and 8,000-neuron reservations apply only to project AI dispatch jobs marked with a non-null `idempotency_key`. Legacy/manual/non-AI `agent_jobs` rows without that marker are excluded from dispatch queue depth and neuron reservations. Tenant/JWT/RBAC/RLS isolation remains applicable to user data and tenant-owned records independently of dispatch budgets. The existing `UNIQUE(tenant_id, task_id)` invariant is supplied by migration 0020 and is not redefined by 0034.

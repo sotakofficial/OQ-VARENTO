@@ -1,4 +1,4 @@
-import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, USER_API, type ApiMethod, type StepUpProof, type ConversationListResponse, type ConversationCreateResponse, type ConversationMessagesResponse, type ConversationSendResponse } from "./api-contracts";
+import { assertApiPathForRole, isStepUpProtectedOwnerRoute, OWNER_API, USER_API, type ApiMethod, type StepUpProof, type ConversationListResponse, type ConversationCreateResponse, type ConversationMessagesResponse, type ConversationSendResponse, type UserAssistantChatResponse } from "./api-contracts";
 
 export type MobileFeatureStatus = "LIVE" | "SANDBOX_MOCK" | "BETA_STAGING" | "LOCKED";
 export type MobileRole = "user" | "owner";
@@ -30,6 +30,8 @@ export interface MobileHttpRequest {
 export interface MobileHttpResponse { status: number; body: unknown; }
 export type MobileTransport = (request: MobileHttpRequest) => Promise<MobileHttpResponse>;
 export interface MobileAuthOptions {
+  feedbackAdapter?: import("./api-contracts").MessageFeedbackAdapter;
+  voiceProvider?: import("./api-contracts").OqVarentoVoiceProvider;
   role: MobileRole;
   storage: MobileKeyValueStore;
   transport?: MobileTransport;
@@ -52,6 +54,7 @@ const parseSession = (raw: string | null): MobileSession | null => {
 export class MobileAuthClient {
   readonly scope: MobileScope;
   readonly environment: MobileEnvironment;
+  get voiceProvider(): import("./api-contracts").OqVarentoVoiceProvider | undefined { return this.options.voiceProvider; }
   private readonly now: () => number;
   private readonly sessionKey: string;
   private session: MobileSession | null = null;
@@ -160,6 +163,12 @@ export class MobileAuthClient {
     if (response.status < 200 || response.status >= 300) throw new MobileAuthError("API_REQUEST_FAILED", "The API request failed with status " + response.status + ".");
     return { status: "LIVE", data: response.body as T };
   }
+  async submitMessageFeedback(event: import("./api-contracts").MessageFeedbackEvent): Promise<"SENT" | "LOCAL_ONLY"> {
+    if (event.role !== "assistant" || !String(event.messageId || "").trim()) return "LOCAL_ONLY";
+    if (!this.options.feedbackAdapter) return "LOCAL_ONLY";
+    await this.options.feedbackAdapter(event);
+    return "SENT";
+  }
   async listConversations(): Promise<{ status: MobileFeatureStatus; data: ConversationListResponse }> {
     return this.request<ConversationListResponse>("GET", USER_API.conversations);
   }
@@ -168,6 +177,11 @@ export class MobileAuthClient {
   }
   async getConversationMessages(conversationId: string): Promise<{ status: MobileFeatureStatus; data: ConversationMessagesResponse }> {
     return this.request<ConversationMessagesResponse>("GET", USER_API.conversationMessages(conversationId));
+  }
+  async sendPersonalAssistantMessage(conversationId: string, content: string): Promise<{ status: MobileFeatureStatus; data: UserAssistantChatResponse }> {
+    const trimmed = content.trim();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(conversationId) || !trimmed || trimmed.length > 5000) throw new MobileAuthError("MESSAGE_INVALID", "A valid conversation and 1–5000 characters are required.");
+    return this.request<UserAssistantChatResponse>("POST", USER_API.personalAssistantChat, { message: trimmed, conversation_id: conversationId, mode: "conversation" });
   }
   async sendConversationMessage(conversationId: string, content: string): Promise<{ status: MobileFeatureStatus; data: ConversationSendResponse }> {
     const trimmed = content.trim();

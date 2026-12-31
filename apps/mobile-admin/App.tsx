@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager } from "react-native";
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, I18nManager, Image } from "react-native";
 import { MobileAuthClient, type MobileKeyValueStore } from "../../packages/sdk/src/mobile-auth-client";
 import { OqVarentoChatPanel } from "./components/OqVarentoChatPanel";
+import { UI_LANGUAGE_OPTIONS, resolveUiLocale, resolveLocaleDirection, translateShell, type UiLocalePreference } from "../../packages/agents/src/locale-policy";
 import { OWNER_API, type OwnerP0GateStatus, type OwnerAuditLog } from "../../packages/sdk/src/api-contracts";
+import { EMPLOYEE_REGISTRY } from "../../packages/agents/src/registry-23";
+import { PROTECTION_ROLE_REGISTRY } from "../../packages/agents/src/protection-registry";
 
 class SecureMobileStore implements MobileKeyValueStore {
   getItem(key: string) { return SecureStore.getItemAsync(key); }
@@ -12,7 +15,6 @@ class SecureMobileStore implements MobileKeyValueStore {
 }
 
 I18nManager.allowRTL(true);
-I18nManager.forceRTL(true);
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || "").replace(/\/+$/, "");
 const ownerTransport = async (request: any) => {
   if (!API_BASE_URL) throw new Error("EXPO_PUBLIC_API_BASE_URL is not configured; owner API remains locked.");
@@ -28,17 +30,22 @@ type Approval = { id: string; title: string; commit_sha: string; expires_at: str
 const initialApprovals: Approval[] = [
 
 ];
-const employees = Array.from({ length: 23 }, (_, index) => ({
-  code: "EMP-" + String(index + 1).padStart(3, "0"),
-  name: index === 22 ? "SEC-PATCHER" : "موظف متخصص " + (index + 1),
-  status: index === 22 ? "BETA_STAGING" : "SANDBOX_MOCK"
-}));
+const employees = EMPLOYEE_REGISTRY;
+const employeeStatusLabel = (status: string) => status === "SANDBOX_MOCK"
+  ? "HITL · Sandbox فقط"
+  : status === "BETA_STAGING" ? "قيد الربط · Staging" : "HOLD · مقفول";
 
-type AdminTab = "director" | "approvals" | "security";
+type AdminTab = "overview" | "agents" | "approvals" | "killswitch" | "audit";
 
 export default function App() {
-  const [tab, setTab] = useState<AdminTab>("director");
+  const [tab, setTab] = useState<AdminTab>("overview");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [localePreference, setLocalePreference] = useState<UiLocalePreference>("auto");
+  const locale = resolveUiLocale(localePreference, Intl.DateTimeFormat().resolvedOptions().locale);
+  const direction = resolveLocaleDirection(locale);
+  useEffect(() => { let active = true; SecureStore.getItemAsync("oq:owner:locale").then((saved) => { if (!active) return; const valid = saved === "auto" || UI_LANGUAGE_OPTIONS.some((item) => item.code === saved); setLocalePreference(valid ? saved as UiLocalePreference : "auto"); }).catch(() => { if (active) setLocalePreference("auto"); }); return () => { active = false; }; }, []);
+  const changeLocale = (next: UiLocalePreference) => { setLocalePreference(next); void SecureStore.setItemAsync("oq:owner:locale", next).catch(() => {}); };
   const [approvals, setApprovals] = useState(initialApprovals);
   const [twoFactor, setTwoFactor] = useState("");
   const [email, setEmail] = useState("");
@@ -48,6 +55,7 @@ export default function App() {
   const [gateStatus, setGateStatus] = useState<OwnerP0GateStatus | null>(null);
   const [serverAudit, setServerAudit] = useState<OwnerAuditLog[]>([]);
   const [stepUp, setStepUp] = useState(false);
+  const [governanceStatus, setGovernanceStatus] = useState("الحالة لم تُحدّث بعد.");
   const [platformKillActive, setPlatformKillActive] = useState(false);
   const [tenantAgentKillActive, setTenantAgentKillActive] = useState(false);
   const [audit, setAudit] = useState<string[]>(["BOOT: Billing Kill-Lock=true; paidFallbackAllowed=false"]);
@@ -96,6 +104,24 @@ export default function App() {
     catch (error) { setStepUp(false); Alert.alert("فشل التحقق", error instanceof Error ? error.message : "تعذر التحقق"); }
   }
 
+
+  async function runGovernanceAction(path: string, method: "GET" | "POST") {
+    try {
+      if (twoFactor.trim()) await verifyStepUp();
+      const result = await auth.request<any>(method, path, method === "POST" ? {} : undefined);
+      const status = String(result.data?.status || "UNAVAILABLE");
+      const message = status === "HOLD" ? "الاستعادة متوقفة للحفاظ على سلامة البيانات."
+        : status === "UNAVAILABLE" ? "الخدمة غير متاحة حاليًا؛ لم يتم تغيير أي بيانات."
+        : "تم استلام الحالة من الخادم.";
+      setGovernanceStatus(message + " (" + status + ")");
+      Alert.alert("حالة العملية", message + "\n" + status);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "تعذر الحصول على الحالة.";
+      setGovernanceStatus("لم يتم تنفيذ أي تغيير. " + message);
+      Alert.alert("لم تكتمل العملية", message);
+    }
+  }
+
   async function decide(id: string, decision: "APPROVED" | "REJECTED" | "MODIFIED") {
     const target = approvals.find((item) => item.id === id);
     if (!target) return;
@@ -137,52 +163,63 @@ export default function App() {
   }
 
   const tabs: { id: AdminTab; label: string }[] = [
-    { id: "director", label: "المدير التنفيذي" },
-    { id: "approvals", label: "الموافقات (" + pendingCount + ")" },
-    { id: "security", label: "الأمن #23" }
+    { id: "overview", label: translateShell(locale, "overview") },
+    { id: "agents", label: translateShell(locale, "agents") },
+    { id: "approvals", label: translateShell(locale, "approvals") + " (" + pendingCount + ")" },
+    { id: "killswitch", label: translateShell(locale, "killSwitch") },
+    { id: "audit", label: translateShell(locale, "audit") }
   ];
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme === "dark" ? colors.bg : "#F3F5F9", direction }]}>
+      <StatusBar barStyle={theme === "dark" ? "light-content" : "dark-content"} backgroundColor={theme === "dark" ? colors.bg : "#F3F5F9"} />
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="فتح القائمة" onPress={() => setDrawerOpen((open) => !open)} style={styles.headerButton}>
-          <Text style={styles.headerButtonText}>☰</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="فتح الستارة" onPress={() => setDrawerOpen((open) => !open)} style={styles.logoButton}>
+          <Image source={require("./assets/icon.png")} style={styles.logoImage} resizeMode="contain" />
         </Pressable>
-        <Text numberOfLines={1} style={styles.brand}>OQ VARENTO · OWNER</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="حساب المالك" onPress={() => setDrawerOpen((open) => !open)} style={styles.headerButton}>
-          <Text style={styles.headerButtonText}>◉</Text>
-        </Pressable>
+        <Text numberOfLines={1} style={styles.brand}>{translateShell(locale, "ownerPanel")}</Text>
       </View>
 
       {drawerOpen && (
-        <View style={styles.drawer}>
-          <View style={styles.drawerTop}>
-            <Text style={styles.drawerTitle}>لوحة المالك</Text>
-            <Pressable onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
+        <View style={styles.drawerLayer}>
+          <Pressable accessibilityRole="button" accessibilityLabel="إغلاق الستارة" style={styles.drawerBackdrop} onPress={() => setDrawerOpen(false)} />
+          <View style={styles.drawer}>
+            <View style={styles.drawerTop}>
+              <Text style={styles.drawerTitle}>{translateShell(locale, "ownerPanel")}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القائمة" onPress={() => setDrawerOpen(false)} style={styles.closeButton}><Text style={styles.secondaryText}>إغلاق ×</Text></Pressable>
+            </View>
+            <ScrollView style={styles.drawerScroll} contentContainerStyle={styles.drawerContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text style={styles.drawerSection}>الحوكمة</Text>
+              {tabs.map((item) => (
+                <Pressable key={item.id} accessibilityRole="button" style={[styles.drawerItem, tab === item.id && styles.drawerItemActive]} onPress={() => { setTab(item.id); setDrawerOpen(false); }}>
+                  <Text style={styles.drawerItemText}>{item.label}</Text>
+                </Pressable>
+              ))}
+              <Text style={styles.drawerSection}>الاستعادة الآمنة</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => Alert.alert("تأكيد الاستعادة", "سيطلب الخادم تحقق Step-up، وقد يرفض العملية إذا لم تتوفر نقطة استعادة موثقة.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackCeo, "POST") }])}>
+                <Text style={styles.drawerItemText}>استعادة المدير التنفيذي</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => Alert.alert("تأكيد استعادة المنصة", "سيطلب الخادم تحقق Step-up، ولن تتم الاستعادة دون مصدر معتمد.", [{ text: "إلغاء" }, { text: "متابعة", onPress: () => void runGovernanceAction(OWNER_API.rollbackPlatform, "POST") }])}>
+                <Text style={styles.drawerItemText}>استعادة المنصة</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => void runGovernanceAction(OWNER_API.safetyCheckpoint, "GET")}><Text style={styles.drawerItemText}>تحديث حالة نقطة الأمان</Text></Pressable>
+              <Text style={styles.muted}>{governanceStatus}</Text>
+              <Text style={styles.drawerSection}>مساحة العمل</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => { setTab("overview"); setDrawerOpen(false); }}>
+                <Text style={styles.drawerItemText}>Canvas · مساحة العمل</Text>
+              </Pressable>
+              <Text style={styles.drawerSection}>{translateShell(locale, "appearance")}</Text>
+              <Pressable accessibilityRole="button" style={styles.drawerItem} onPress={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+                <Text style={styles.drawerItemText}>داكن / فاتح · {theme === "dark" ? "داكن" : "فاتح"}</Text>
+              </Pressable>
+              <Text style={styles.drawerSection}>{translateShell(locale, "language")}</Text>
+              {UI_LANGUAGE_OPTIONS.map((item) => <Pressable key={item.code} accessibilityRole="button" style={[styles.drawerItem, localePreference === item.code && styles.languageItemActive]} onPress={() => changeLocale(item.code)}><Text style={styles.drawerItemText}>{item.nativeLabel}{localePreference === item.code ? " ✓" : ""}</Text></Pressable>)}
+              <Text style={styles.muted}>{translateShell(locale, direction === "rtl" ? "rtl" : "ltr")}</Text>
+              <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
+            </ScrollView>
           </View>
-          {tabs.map((item) => (
-            <Pressable key={item.id} style={styles.drawerItem} onPress={() => { setTab(item.id); setDrawerOpen(false); }}>
-              <Text style={styles.drawerItemText}>{item.label}</Text>
-            </Pressable>
-          ))}
-          <Text style={styles.drawerHint}>Owner Executive Director · LIVE AUTH GATED</Text>
         </View>
       )}
-
-      <View style={styles.securityBanner}>
-        <Text style={styles.bannerTitle}>Billing Kill-Lock: LOCKED</Text>
-        <Text style={styles.muted}>Paid fallback: BLOCKED · User/Owner realms منفصلان</Text>
-        <Text style={styles.muted}>Issuer: oq-owner-auth · Audience: oq-owner-apps</Text>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-        {tabs.map((item) => (
-          <Pressable key={item.id} onPress={() => setTab(item.id)} style={[styles.tab, tab === item.id && styles.activeTab]}>
-            <Text style={[styles.tabText, tab === item.id && styles.activeTabText]}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
 
       {!authenticated ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>تسجيل دخول المالك — Bearer JWT</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="البريد الإلكتروني" placeholderTextColor="#778397" style={styles.input} /><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="كلمة المرور" placeholderTextColor="#778397" style={styles.input} /><Pressable disabled={authBusy || !email.trim() || !password} onPress={loginOwner} style={[styles.button, authBusy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{authBusy ? "جارٍ التحقق..." : "تسجيل الدخول عبر الخادم"}</Text></Pressable><Text style={styles.muted}>لا توجد جلسة محلية أو Sandbox. يلزم عنوان API صالح وإصدار JWT من خادم المالك.</Text></View>) : !stepUp ? (<View style={[styles.panel, { margin: 12 }]}><Text style={styles.heading}>التحقق الثنائي مطلوب قبل دخول لوحة المالك</Text><TextInput value={twoFactor} onChangeText={setTwoFactor} placeholder="رمز TOTP الحالي" placeholderTextColor="#778397" secureTextEntry style={styles.input} /><Pressable disabled={!twoFactor.trim()} onPress={verifyStepUp} style={styles.button}><Text style={styles.buttonText}>تحقق 2FA من الخادم</Text></Pressable><Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>إلغاء وتسجيل الخروج</Text></Pressable><Text style={styles.muted}>لن تظهر لوحة الإدارة أو أوامر CEO قبل إثبات 2FA صالح والتحقق منه على الخادم.</Text></View>) : (<ScrollView style={styles.mainScroll} contentContainerStyle={styles.content}>
         <View style={styles.panel}>
@@ -194,21 +231,29 @@ export default function App() {
           <Pressable onPress={logoutOwner} style={styles.secondary}><Text style={styles.secondaryText}>تسجيل الخروج</Text></Pressable>
         </View>
 
-        {tab === "director" && (
+        {tab === "overview" && (
           <View style={styles.panel}>
             <OqVarentoChatPanel auth={auth} ready={stepUp} />
             <Text style={styles.heading}>فريق العمل · 23 موظفاً</Text>
             {employees.map((employee) => (
               <View key={employee.code} style={styles.employeeCard}>
                 <Text style={styles.itemTitle}>{employee.code} · {employee.name}</Text>
-                <Text style={styles.status}>{employee.status}</Text>
+                <Text style={styles.muted}>{employee.specialty}</Text>
+                <Text style={styles.status}>{employeeStatusLabel(employee.status)} · التحضير مفتوح؛ موافقة المالك للماليات والنشر الإنتاجي والتعاقد الملزم</Text>
+                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · بانتظار ربط خادم</Text></Pressable>
               </View>
             ))}
-            <Pressable style={[styles.kill, platformKillActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
-              <Text style={styles.killText}>{platformKillActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
-            </Pressable>
-            <Pressable style={[styles.kill, tenantAgentKillActive && styles.killActive]} onPress={() => triggerKillSwitch("agent")}><Text style={styles.killText}>{tenantAgentKillActive ? "Tenant Agent Kill Switch مفعّل" : "إيقاف وكلاء هذا الـ Tenant"}</Text></Pressable>
-            <Text style={styles.muted}>Project Kill Switch غير متاح حاليًا: لا يوجد حقل تحكم مستقل بالمشروع في المخطط الحالي، لذلك يرفضه الخادم بدل محاكاة الإيقاف.</Text>
+            <Text style={styles.heading}>فرق الحماية المستقلة · 5 أدوار</Text>
+            {PROTECTION_ROLE_REGISTRY.map((role) => (
+              <View key={role.id} style={styles.employeeCard}>
+                <Text style={styles.itemTitle}>{role.id} · {role.name}</Text>
+                <Text style={styles.muted}>{role.responsibility}</Text>
+                <Text style={styles.status}>{role.status === "BETA_STAGING" ? "قيد الربط" : role.status === "HITL" ? "HITL · موافقة بشرية" : "HOLD · متوقف بأمان"}</Text>
+                <Text style={styles.muted}>{role.boundary}</Text>\n                <Pressable style={[styles.actionSecondary, { opacity: 0.5 }]} disabled><Text style={styles.secondaryText}>تقييد / إيقاف النطاق · HOLD</Text></Pressable>
+              </View>
+            ))}
+            <Text style={styles.muted}>الحالة «مفعّل» لا تُعرض لأي وكيل قبل إثبات تشغيل حي واختبار قبول. هذه المصفوفة لا تمنح صلاحيات تنفيذ أو وصول للأسرار.</Text>
+            <Text style={styles.muted}>إدارة Kill Switch محصورة في تبويب Gate 5 داخل الستارة، وتتطلب تحقق Step-up من الخادم.</Text>
           </View>
         )}
 
@@ -232,7 +277,7 @@ export default function App() {
           </View>
         )}
 
-        {tab === "security" && (
+        {tab === "overview" && (
           <View style={styles.panel}>
             <Text style={styles.heading}>EMP-023-SEC-PATCHER</Text>
             <Text style={styles.status}>BETA_STAGING · لا يملك صلاحية اعتماد أو دمج أو نشر</Text>
@@ -247,12 +292,31 @@ export default function App() {
           </View>
         )}
 
-        <View style={styles.panel}>
-          <Text style={styles.heading}>Server Audit Log · Tenant scoped</Text>
-          {serverAudit.map((entry) => <Text key={entry.id} style={styles.audit}>{entry.created_at} · {entry.event_type} · {entry.resource_type} · {entry.resource_id || "—"}</Text>)}
-          {serverAudit.length === 0 && <Text style={styles.muted}>اضغط تحديث سجل التدقيق لقراءة الأحداث المحفوظة على الخادم.</Text>}
-          <Text style={styles.muted}>واجهة الأحداث المحلية: {audit.length} حدثًا (ليست سجل التدقيق المعتمد).</Text>
-        </View>
+        {tab === "killswitch" && (
+          <View style={styles.panel}>
+            <Text style={styles.heading}>Kill Switch · Gate 5</Text>
+            <Text style={styles.muted}>يتطلب Step-up صالحًا. لا يُعرض نجاح العملية إلا بعد استجابة الخادم.</Text>
+            <Pressable onPress={refreshKillSwitchStatus} style={styles.secondary}><Text style={styles.secondaryText}>تحديث الحالة من الخادم</Text></Pressable>
+            <Text style={styles.status}>Platform: {platformKillActive ? "ACTIVE" : "INACTIVE"}</Text>
+            <Pressable style={[styles.kill, platformKillActive && styles.killActive]} onPress={() => triggerKillSwitch("platform")}>
+              <Text style={styles.killText}>{platformKillActive ? "Platform Kill Switch مفعّل" : "إيقاف المنصة بالكامل — طوارئ"}</Text>
+            </Pressable>
+            <Text style={styles.status}>Tenant agents: {tenantAgentKillActive ? "ACTIVE" : "INACTIVE"}</Text>
+            <Pressable style={[styles.kill, tenantAgentKillActive && styles.killActive]} onPress={() => triggerKillSwitch("agent")}>
+              <Text style={styles.killText}>{tenantAgentKillActive ? "Tenant Agent Kill Switch مفعّل" : "إيقاف وكلاء هذا الـ Tenant"}</Text>
+            </Pressable>
+            <Text style={styles.muted}>Project Kill Switch غير متاح حاليًا: لا يوجد حقل تحكم مستقل بالمشروع في المخطط الحالي، لذلك يرفضه الخادم بدل محاكاة الإيقاف.</Text>
+          </View>
+        )}
+        {tab === "audit" && (
+          <View style={styles.panel}>
+            <Text style={styles.heading}>Server Audit Log · Tenant scoped</Text>
+            <Pressable onPress={refreshAuditLogs} style={styles.secondary}><Text style={styles.secondaryText}>تحديث سجل التدقيق</Text></Pressable>
+            {serverAudit.map((entry) => <Text key={entry.id} style={styles.audit}>{entry.created_at} · {entry.event_type} · {entry.resource_type} · {entry.resource_id || "—"}</Text>)}
+            {serverAudit.length === 0 && <Text style={styles.muted}>اضغط تحديث سجل التدقيق لقراءة الأحداث المحفوظة على الخادم.</Text>}
+            <Text style={styles.muted}>واجهة الأحداث المحلية: {audit.length} حدثًا (ليست سجل التدقيق المعتمد).</Text>
+          </View>
+        )}
         <Text style={styles.footer}>Owner storage namespace: oq:owner: · هذا التطبيق منفصل عن تطبيق المستخدم.</Text>
       </ScrollView>)}
     </SafeAreaView>
@@ -261,11 +325,20 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg, direction: "rtl" },
-  header: { minHeight: 54, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomColor: colors.line, borderBottomWidth: 1, gap: 10 },
+  header: { minHeight: 54, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-start", borderBottomColor: colors.line, borderBottomWidth: 1, gap: 12 },
+  logoButton: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#111622", borderWidth: 1, borderColor: colors.gold },
+  logoImage: { width: 34, height: 34 },
+  languageItemActive: { borderColor: colors.gold, backgroundColor: "#241D0B" },
+  drawerLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, justifyContent: "flex-start" },
+  drawerBackdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.62)" },
   brand: { color: colors.gold, fontSize: 16, fontWeight: "900", flex: 1, textAlign: "center" },
   headerButton: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   headerButtonText: { color: colors.gold, fontSize: 20, fontWeight: "900" },
-  drawer: { marginHorizontal: 12, marginTop: 8, padding: 13, borderRadius: 13, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.gold },
+  drawer: { width: "88%", maxWidth: 360, height: "100%", maxHeight: "100%", padding: 16, backgroundColor: colors.panel, borderRightWidth: 1, borderColor: colors.gold, zIndex: 2, elevation: 24, overflow: "hidden" },
+  drawerScroll: { flex: 1, minHeight: 0 },
+  drawerContent: { paddingBottom: 18 },
+  drawerSection: { color: colors.gold, fontWeight: "900", marginTop: 18, marginBottom: 5 },
+  drawerItemActive: { borderColor: colors.gold, backgroundColor: "#211d12" },
   drawerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 7 },
   drawerTitle: { color: colors.gold, fontSize: 16, fontWeight: "900" },
   closeButton: { padding: 7 },

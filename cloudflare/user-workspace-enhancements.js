@@ -177,4 +177,109 @@ export const userWorkspaceEnhancementsHtml = String.raw`
    else if(event.key==='Escape'&&!overlay.hidden)closePalette();
  });
 })();
+</script>
+<style>
+body:has(#userChatPanel) > header,body:has(#userChatPanel) .foot{display:none!important}
+body:has(#userChatPanel) main.wrap{max-width:none!important;width:100%;margin:0!important;padding:0!important}
+body:has(#userChatPanel) .apphero{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+body:has(#userChatPanel) .apphero > .ey,body:has(#userChatPanel) .apphero > h1,body:has(#userChatPanel) .apphero > p{display:none!important}
+#userChatPanel{display:flex;flex-direction:column;min-height:calc(100dvh - 54px);margin:0;border:0;border-radius:0;background:#0A0D14;box-shadow:none}
+#userChatPanel .oq-user-chat-head{display:none!important}
+#userChatPanel .oq-user-chat-body{flex:1;min-height:0;grid-template-columns:minmax(0,1fr)}
+#userChatPanel .oq-user-chat-list{display:none}
+#userChatPanel .oq-v3-drawer .oq-user-chat-list{display:block!important;max-height:260px;overflow:auto;padding:0;border:0;background:transparent}
+#userChatPanel .oq-v3-drawer .oq-user-chat-list-items{display:flex;flex-direction:column;overflow:auto}
+#userChatPanel .oq-v3-drawer .oq-user-conv{width:100%;max-width:100%}
+#userChatPanel .oq-user-chat-main{min-height:0}
+#userChatPanel .oq-user-messages{flex:1;min-height:0;max-height:none}
+#userChatPanel .oq-v3-header{height:54px;display:flex;align-items:center;padding:6px 12px;background:#0A0D14;border-bottom:1px solid rgba(212,175,90,.16)}
+#userChatPanel .oq-v3-logo{width:42px;height:42px;border:1px solid rgba(212,175,90,.45);border-radius:13px;background:#111622;color:#D4AF5A;font-size:27px;font-weight:900;cursor:pointer}
+#userChatPanel .oq-v3-drawer-layer{position:fixed;inset:0;z-index:1001;background:rgba(3,6,11,.62);backdrop-filter:blur(3px)}
+#userChatPanel .oq-v3-drawer-layer[hidden]{display:none}
+#userChatPanel .oq-v3-drawer{width:min(340px,88vw);height:100%;overflow:auto;padding:16px;background:#111622;border-inline-end:1px solid rgba(212,175,90,.4);box-shadow:0 18px 55px rgba(0,0,0,.5)}
+#userChatPanel .oq-v3-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+#userChatPanel .oq-v3-drawer-head strong{color:#D4AF5A}
+#userChatPanel .oq-v3-close,#userChatPanel .oq-v3-setting{display:block;width:100%;margin:6px 0;padding:10px 12px;text-align:start;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#171E2E;color:#F3F5F8;cursor:pointer;font:inherit}
+#userChatPanel .oq-v3-close{width:auto;margin:0}
+#userChatPanel .oq-v3-section{display:block;margin:18px 0 7px;color:#D4AF5A;font-size:11px;font-weight:800}
+#userChatPanel .oq-v3-drawer a{display:block;margin:5px 0;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:9px;color:#e5eaf1;text-decoration:none}
+#userChatPanel .oq-v3-locked{opacity:.55;cursor:not-allowed}
+#userChatPanel .oq-v3-header + .oq-user-chat-head{display:none}
+#userChatPanel .oq-user-composer{flex-shrink:0}
+@media(max-width:760px){#userChatPanel{min-height:calc(100dvh - 58px)}#userChatPanel .oq-user-messages{min-height:0;max-height:none}}
+html[data-theme="light"] #userChatPanel{background:#F3F5F9;color:#0F172A}
+html[data-theme="light"] #userChatPanel .oq-user-chat-main,html[data-theme="light"] #userChatPanel .oq-user-composer{background:#fff}
+html[data-theme="light"] #userChatPanel .oq-user-message{color:#0F172A}
+</style>
+<script>
+(function(){
+ const root=document.getElementById('userChatPanel');
+ if(!root||root.dataset.oqV3Drawer==='true')return;
+ root.dataset.oqV3Drawer='true';
+ const siteHeader=document.querySelector('body > header');if(siteHeader)siteHeader.hidden=true;
+ const siteFooter=document.querySelector('main.wrap > .foot');if(siteFooter)siteFooter.hidden=true;
+ const pageWrap=document.querySelector('main.wrap');if(pageWrap){pageWrap.style.maxWidth='none';pageWrap.style.width='100%';pageWrap.style.margin='0';pageWrap.style.padding='0';}
+ const oldHead=root.querySelector('.oq-user-chat-head');
+ const tools=oldHead&&oldHead.querySelector('.oq-user-chat-head-tools');
+ const newChat=root.querySelector('#newUserChat');
+ const memory=oldHead&&oldHead.querySelector('button[aria-expanded]');
+ const previewToggle=tools&&tools.querySelector('button[aria-expanded]');
+ const previewAction=tools&&tools.querySelector('button');
+ if(oldHead)oldHead.hidden=true;
+ let before=root.previousElementSibling;while(before){before.hidden=true;before=before.previousElementSibling;}
+ if(tools)tools.remove();
+ const top=document.createElement('header');top.className='oq-v3-header';
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='oq-v3-logo';toggle.textContent='V';toggle.setAttribute('aria-label','فتح الستارة');toggle.setAttribute('aria-expanded','false');
+ top.appendChild(toggle);root.prepend(top);
+ const layer=document.createElement('div');layer.className='oq-v3-drawer-layer';layer.hidden=true;
+ const drawer=document.createElement('aside');drawer.className='oq-v3-drawer';drawer.setAttribute('aria-label','إعدادات مساحة المستخدم');
+ const head=document.createElement('div');head.className='oq-v3-drawer-head';
+ const title=document.createElement('strong');title.textContent='مساحة المستخدم';
+ const close=document.createElement('button');close.type='button';close.className='oq-v3-close';close.textContent='إغلاق';
+ head.append(title,close);drawer.appendChild(head);
+ const section=(label)=>{const el=document.createElement('strong');el.className='oq-v3-section';el.textContent=label;drawer.appendChild(el)};
+ const nav=document.querySelector('.appaside');
+ if(nav){section('التنقل');drawer.appendChild(nav);nav.style.display='block';}
+ const conversations=root.querySelector('.oq-user-chat-list');
+ if(conversations){section('محادثاتك');drawer.appendChild(conversations);}
+ section('المحادثة وCanvas');
+ if(newChat)drawer.appendChild(newChat);
+ if(previewToggle)drawer.appendChild(previewToggle);
+ if(memory)drawer.appendChild(memory);
+ const canvasNote=document.createElement('p');canvasNote.textContent='Canvas يعرض معاينة آمنة لردود المحادثة فقط؛ لا يشغّل شيفرات أو تعليمات مضمنة.';canvasNote.style.cssText='color:#9AA5B4;font-size:11px;line-height:1.8';drawer.appendChild(canvasNote);
+ section('الملكية والعلامة المائية');
+ const ownership=document.createElement('p');ownership.textContent='العلامة الإلزامية في الخطة المجانية: OQ VARENTO.';ownership.style.cssText='color:#cbd5e1;font-size:12px;line-height:1.8';drawer.appendChild(ownership);
+ const watermark=document.createElement('button');watermark.type='button';watermark.className='oq-v3-setting oq-v3-locked';watermark.disabled=true;watermark.textContent='إزالة العلامة — مقفلة حتى تأكيد استحقاق مدفوع من الخادم';drawer.appendChild(watermark);
+ section('العرض');
+ const theme=document.createElement('button');theme.type='button';theme.className='oq-v3-setting';theme.textContent='داكن / فاتح';theme.addEventListener('click',()=>{const html=document.documentElement;html.dataset.theme=html.dataset.theme==='light'?'dark':'light'});drawer.appendChild(theme);
+ const dir=document.createElement('button');dir.type='button';dir.className='oq-v3-setting';dir.textContent='RTL / LTR';dir.addEventListener('click',()=>{document.documentElement.dir=document.documentElement.dir==='rtl'?'ltr':'rtl'});drawer.appendChild(dir);
+ layer.appendChild(drawer);root.appendChild(layer);
+ function closeDrawer(){layer.hidden=true;toggle.setAttribute('aria-expanded','false')}
+ toggle.addEventListener('click',()=>{layer.hidden=!layer.hidden;toggle.setAttribute('aria-expanded',String(!layer.hidden))});
+ close.addEventListener('click',closeDrawer);
+ layer.addEventListener('click',e=>{if(e.target===layer)closeDrawer()});
+ drawer.addEventListener('click',e=>{if(e.target.closest('a,.oq-user-conv,#newUserChat'))closeDrawer()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!layer.hidden)closeDrawer()});
+})();
+</script><script>
+(function(){
+ const root=document.getElementById('userChatPanel');if(!root||root.dataset.oqFeedbackBound==='true')return;root.dataset.oqFeedbackBound='true';
+ const status=root.querySelector('#userChatStatus');const key='oqv:assistant-feedback:v1';let ratings={},speakNext=false;try{ratings=JSON.parse(sessionStorage.getItem(key)||'{}')||{}}catch{}
+ const save=()=>{try{sessionStorage.setItem(key,JSON.stringify(ratings))}catch{}};
+ function speak(text,button){const g=window;if(button.dataset.speaking==='true'){try{g.speechSynthesis?.cancel();g.OQVARENTO_VOICE_PROVIDER?.stopSpeaking?.()}catch{}button.dataset.speaking='false';button.textContent='◖ استماع';return}
+  if(g.OQVARENTO_VOICE_PROVIDER&&typeof g.OQVARENTO_VOICE_PROVIDER.speak==='function'){button.dataset.speaking='true';button.textContent='■ إيقاف';Promise.resolve(g.OQVARENTO_VOICE_PROVIDER.speak(text,{language:'ar-EG',style:'young-egyptian-professional'})).catch(()=>{}).finally(()=>{button.dataset.speaking='false';button.textContent='◖ استماع'});return}
+  if(!('speechSynthesis'in g)||typeof SpeechSynthesisUtterance==='undefined'){if(status)status.textContent='الاستماع غير مدعوم؛ يمكن تهيئة OQVARENTO_VOICE_PROVIDER.';return}
+  try{g.speechSynthesis.cancel();const utter=new SpeechSynthesisUtterance(text);utter.lang='ar-EG';utter.rate=.97;utter.pitch=.98;const voices=g.speechSynthesis.getVoices();utter.voice=voices.find(v=>/^ar[-_]eg/i.test(v.lang))||voices.find(v=>/^ar/i.test(v.lang))||null;button.dataset.speaking='true';button.textContent='■ إيقاف';utter.onend=()=>{button.dataset.speaking='false';button.textContent='◖ استماع'};utter.onerror=utter.onend;g.speechSynthesis.speak(utter)}catch{button.dataset.speaking='false';button.textContent='◖ استماع'}
+ }
+ function attach(node){if(!node||node.dataset.oqFeedbackReady==='true'||node.classList.contains('typing'))return;const body=node.querySelector('.oq-user-message-content')||node.querySelector('.user-chat-message-content');if(!body)return;node.dataset.oqFeedbackReady='true';
+  const id=node.dataset.messageId||((window.crypto&&crypto.randomUUID)?crypto.randomUUID():'ai-'+Date.now()+'-'+Math.random().toString(36).slice(2));node.dataset.messageId=id;
+  let actions=node.querySelector('.oq-user-message-actions,.user-chat-message-actions');if(!actions){actions=document.createElement('div');actions.className='user-chat-message-actions';node.appendChild(actions)}actions.classList.add('oq-feedback-actions');
+  const priorListen=Array.from(actions.querySelectorAll('button')).find(b=>/استمع|إيقاف/.test(b.textContent||''));if(priorListen)priorListen.remove();const listen=document.createElement('button');listen.type='button';listen.textContent='◖ استماع';listen.className='oq-feedback-listen';listen.addEventListener('click',()=>speak(body.innerText||body.textContent||'',listen));actions.prepend(listen);
+  for(const [rating,label] of [['like','👍'],['dislike','👎']]){if(actions.querySelector('[data-oq-rating="'+rating+'"]'))continue;const button=document.createElement('button');button.type='button';button.dataset.oqRating=rating;button.textContent=label;button.setAttribute('aria-label',rating==='like'?'تقييم إيجابي':'تقييم سلبي');const render=()=>{const active=ratings[id]===rating;button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active)};button.addEventListener('click',()=>{ratings[id]=ratings[id]===rating?null:rating;save();render();const adapter=window.OQVARENTO_FEEDBACK_ADAPTER;if(typeof adapter==='function')Promise.resolve(adapter({messageId:id,rating:ratings[id],role:'assistant'})).catch(()=>{})});render();actions.appendChild(button)}
+ }
+ const logs=[root.querySelector('#userChatMessages'),root.querySelector('#userMessages')].filter(Boolean);logs.forEach(log=>{log.querySelectorAll('.oq-user-message.assistant,.user-chat-message.assistant').forEach(attach);new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType!==1)return;if(node.matches?.('.oq-user-message.assistant,.user-chat-message.assistant'))attach(node);node.querySelectorAll?.('.oq-user-message.assistant,.user-chat-message.assistant').forEach(attach);const target=node.matches?.('.oq-user-message.assistant,.user-chat-message.assistant')?node:node.querySelector?.('.oq-user-message.assistant,.user-chat-message.assistant');if(speakNext&&target){speakNext=false;target.querySelector('.oq-feedback-listen')?.click()}}))).observe(log,{childList:true,subtree:true})});
+ const form=root.querySelector('#userChatForm'),field=root.querySelector('#userChatInput')||root.querySelector('#userMessage');let mic=root.querySelector('#userChatMic')||root.querySelector('#userMic'),micRec=null;const micLabel=mic?.textContent||'🎙';if(mic){const replacement=mic.cloneNode(true);mic.replaceWith(replacement);mic=replacement;const MicSR=window.SpeechRecognition||window.webkitSpeechRecognition;mic.addEventListener('click',()=>{if(micRec){try{micRec.stop()}catch{}return}if(!MicSR){if(status)status.textContent='الإملاء الصوتي غير مدعوم في هذا المتصفح.';return}try{micRec=new MicSR();micRec.lang='ar-EG';micRec.continuous=false;micRec.interimResults=false;micRec.onstart=()=>{mic.textContent='■';if(status)status.textContent='استمع إليك الآن… اضغط مرة أخرى للإيقاف.'};micRec.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||'';if(spoken){field.value=(field.value+' '+spoken).trim();field.dispatchEvent(new Event('input',{bubbles:true}));}};micRec.onerror=()=>{if(status)status.textContent='تعذر تشغيل الإملاء الصوتي.'};micRec.onend=()=>{micRec=null;mic.textContent=micLabel};micRec.start()}catch{micRec=null;mic.textContent=micLabel;if(status)status.textContent='تعذر بدء الإملاء الصوتي.'}})}
+ if(form&&field&&mic&&!root.querySelector('#oqUserLiveVoice')){const live=document.createElement('button');live.type='button';live.id='oqUserLiveVoice';live.className=mic.className;live.textContent='LIVE';live.setAttribute('aria-label','محادثة صوتية مباشرة');mic.insertAdjacentElement('afterend',live);let active=false,rec=null,providerSession=null;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  live.addEventListener('click',()=>{if(active){active=false;try{providerSession?.stop?.()}catch{}providerSession=null;try{rec?.stop()}catch{}rec=null;window.OQVARENTO_VOICE_PROVIDER?.stopSpeaking?.();live.textContent='LIVE';if(status)status.textContent='تم إنهاء جلسة الصوت.';return}const provider=window.OQVARENTO_VOICE_PROVIDER;if(provider&&typeof provider.startLive==='function'){active=true;live.textContent='■ إنهاء';Promise.resolve(provider.startLive({language:'ar-EG',style:'young-egyptian-professional',onTranscript:spoken=>{if(spoken){speakNext=true;field.value=(field.value+' '+spoken).trim();field.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()}},onState:state=>{if(state==='closed'||state==='error'){active=false;live.textContent='LIVE'}}})).then(session=>{providerSession=session}).catch(()=>{active=false;live.textContent='LIVE';if(status)status.textContent='تعذر تشغيل مزوّد الصوت؛ استخدم الإملاء الصوتي.'});return}if(!SR){if(status)status.textContent='الصوت المباشر غير مدعوم في هذا المتصفح؛ استخدم الإملاء أو هيّئ مزوّدًا صوتيًا.';return}try{rec=new SR();rec.lang='ar-EG';rec.continuous=false;rec.interimResults=false;rec.onstart=()=>{active=true;live.textContent='■ إنهاء';if(status)status.textContent='جلسة صوتية نشطة — تحدث الآن.'};rec.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||'';if(spoken){speakNext=true;field.value=(field.value+' '+spoken).trim();field.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()}};rec.onerror=()=>{if(status)status.textContent='تعذر التعرف على الصوت.'};rec.onend=()=>{active=false;rec=null;live.textContent='LIVE'};rec.start()}catch{active=false;live.textContent='LIVE';if(status)status.textContent='تعذر بدء جلسة الصوت.'}});window.addEventListener('pagehide',()=>{active=false;try{rec?.stop();micRec?.stop()}catch{}providerSession?.stop?.();window.speechSynthesis?.cancel()},{once:true})}
+})();
 </script>`;
