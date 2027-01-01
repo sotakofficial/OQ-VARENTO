@@ -2415,3 +2415,14 @@ test('write-once birthday DELETE rejection is audited after the failed D1 statem
  assert.deepEqual(details,{operation:"DELETE",reason:"write_once_guard",sensitive_payload_omitted:true});
  assert.equal(JSON.stringify(details).includes("2027-01-01"),false);
 });
+
+
+test('staging Worker applies noindex to versioned API authentication and P0 response boundary', async () => {
+  const source = await readFile(new URL('../cloudflare/worker-staging.js', import.meta.url), 'utf8');
+  assert.match(source, /const p0Headers=new Headers\(p0Response\.headers\)/);
+  assert.match(source, /p0Headers\.set\("x-robots-tag",sec\["x-robots-tag"\]\)/);
+  assert.match(source, /return new Response\(p0Response\.body,\{status:p0Response\.status,statusText:p0Response\.statusText,headers:p0Headers\}\)/);
+  const response = await stagingWorker.fetch(new Request('https://oqvarento.eu.org/api/v1/user/conversations'), {}, {});
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+});
