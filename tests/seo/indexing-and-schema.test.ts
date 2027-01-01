@@ -65,6 +65,19 @@ describe("OQ VARENTO indexing policy", () => {
     expect(robots?.headers.get("x-robots-tag")).toBe("index, follow");
   });
 
+  it("keeps all private admin, API and app paths noindex while preserving approved public pages", () => {
+    for (const path of ["/admin", "/admin/users", "/owner", "/owner/assistant", "/api", "/api/v1/user/conversations", "/api/v1/owner/project-map", "/app", "/app/chat"]) {
+      const policy = resolveIndexingPolicy(new Request("https://oqvarento.eu.org" + path));
+      expect(policy.allowIndexing, path).toBe(false);
+      expect(policy.robotsHeader, path).toBe("noindex, nofollow, noarchive");
+    }
+    for (const path of ["/", "/plans"]) {
+      const policy = resolveIndexingPolicy(new Request("https://oqvarento.eu.org" + path));
+      expect(policy.allowIndexing, path).toBe(true);
+      expect(policy.robotsHeader, path).toBe("index, follow");
+    }
+  });
+
   it("generates valid sitemap XML with ISO lastmod and excludes private paths", async () => {
     const sitemap = await handleSeoRoute(new Request("https://oqvarento.eu.org/sitemap.xml"), fakeEnv);
     const xml = await sitemap?.text() ?? "";
