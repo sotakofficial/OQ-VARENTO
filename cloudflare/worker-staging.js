@@ -478,7 +478,11 @@ if(u.pathname.startsWith("/api/v1/user/")||u.pathname.startsWith("/api/v1/owner/
  if(bearerMatch[1].split(".").length!==3)return Response.json({error:"jwt_malformed",message:"JWT structure is invalid."},{status:401,headers:sec});
  const {dispatchP0ApiRequest}=await import("./src/routes/p0-router.ts");
  const p0Response=await dispatchP0ApiRequest(request,env);
- return p0Response||Response.json({error:"versioned_api_route_not_dispatched"},{status:503,headers:sec});
+ if(!p0Response)return Response.json({error:"versioned_api_route_not_dispatched"},{status:503,headers:sec});
+ const p0Headers=new Headers(p0Response.headers);
+ p0Headers.set("x-robots-tag",sec["x-robots-tag"]);
+ p0Headers.set("cache-control","no-store");
+ return new Response(p0Response.body,{status:p0Response.status,statusText:p0Response.statusText,headers:p0Headers});
 }
 if(request.method!=="GET"&&request.method!=="HEAD"&&/(?:^|\/)(?:tools?|tool-calls|dispatch|router|execute|run|agents?\/(?:run|dispatch)|tasks?\/(?:run|dispatch)|assistant\/(?:tools|dispatch|execute)|github\/(?:write|commit|push|merge)|project-repositories\/(?:write|sync))(?:\/|$)/i.test(u.pathname)&&!u.pathname.endsWith("/kill-switch")&&await globalKillSwitchActive(env)){
  return Response.json({error:"global_kill_switch_active",message:"New task, tool and router dispatch is blocked by the global kill switch."},{status:423,headers:sec});
